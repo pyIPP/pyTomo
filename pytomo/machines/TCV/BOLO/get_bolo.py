@@ -246,6 +246,6 @@ def get_bolo(connect,shotno,**kwarg):
 
 
 
-#liší se raw.tau
+# raw.tau differs
 
 

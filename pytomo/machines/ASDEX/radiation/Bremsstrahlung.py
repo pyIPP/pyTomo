@@ -172,7 +172,7 @@ def CalcBackgroundRadiation(ne_data,te_data,Zeff,filt=5,main_ion='D',version='pu
 
     #ne,te,coeff = LoadAtomData( file)
     
-    #int_fun = RectBivariateSpline(te,ne,coeff[-1],kx=3, ky=3, s=0)  #BUG!!! je tu jen poslední iont! 
+    #int_fun = RectBivariateSpline(te,ne,coeff[-1],kx=3, ky=3, s=0)  # BUG: only the last ion is used here
     
     #prsx5 = int_fun.ev( log10(te_data).ravel(),log10(ne_data).ravel())
     

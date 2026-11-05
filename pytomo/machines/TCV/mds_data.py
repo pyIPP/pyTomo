@@ -22,7 +22,7 @@ from pytomo.utils import tqdm
 def mds_load(connect, nodes,chns, chnfmt=None, tmin=-np.inf,tmax=np.inf,step=1,raw=True,
              remove_offset=False,offset_time_min = -np.inf, offset_time_max=0):
 
-    #TODO načítat celé listy nodů?? 
+    # TODO: load whole node lists?
 
     #[y,t,f_Nyq]=mdsdownload(kvl) - Download data through open mds connection
     #

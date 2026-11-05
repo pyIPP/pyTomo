@@ -108,9 +108,6 @@ def calc_zeff(shot,Z=[6,8],pZ=[.8,.2]):
         E = dead*zxpro_emix(z,Te0,thickness)
         D+=pz*(E-z*emix)
     
-    import IPython
-    IPython.embed()
-    
     plt.plot( Emix0.mean(1))
     plt.plot(np.nanmean( ne0**2*emix,1))
     plt.show()

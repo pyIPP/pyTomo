@@ -305,7 +305,7 @@ def mpxdata(connect, shot,action,**kwarg):
             else:
                 time=definitions.time
             
-            #BUG použít k loudění tu rychlou metodu!!
+            # TODO: use the fast loading method here
             
             #echant=['[' num2str(time(1)) ':' num2str(time(2)) ':*]']
             
@@ -321,7 +321,7 @@ def mpxdata(connect, shot,action,**kwarg):
                 DTNE1=r'\ATLAS::DT100_SOUTHWEST_001:CHANNEL_0'
                 DTNE2=r'\ATLAS::DT100_SOUTHWEST_002:CHANNEL_0'
                 DTNE1_fast=r'\ATLAS::DT100_SOUTHWEST_001:SELECTED:CHANNEL_0'
-                DTNE2_fast='r\ATLAS::DT100_SOUTHWEST_002:SELECTED:CHANNEL_0'
+                DTNE2_fast=r'\ATLAS::DT100_SOUTHWEST_002:SELECTED:CHANNEL_0'
             
             #     
             # Test the DTACQ trigering mode
@@ -713,7 +713,7 @@ def mpxdata(connect, shot,action,**kwarg):
                 
             if detec in ['bot', 'both']:
                 #mpx.bot.voltage=pmds.mdsvalue('\VSYSTEM::TCV_PUBLICDB_R["ILOT:DAC_V_02"]')*mm
-                mpx.bot.voltage=float(connect.get('\VSYSTEM::TCV_PUBLICDB_R["ILOT:DAC_V_02"]'))*mm
+                mpx.bot.voltage=float(connect.get(r'\VSYSTEM::TCV_PUBLICDB_R["ILOT:DAC_V_02"]'))*mm
 
                 if shot==32035: #special case were mpx voltage was switched of before the acquisition was finished
                     mpx.top.voltage=2000
@@ -972,7 +972,7 @@ def mpxdata(connect, shot,action,**kwarg):
                     #print 'BUGGGG!!'
                     
                     #a = [pmds.mdsvalue('\VSYSTEM::TCV_PUBLICDB_B["ILOT_NEB:A%d"]'%i).strip() == 'OFF' for i in  arange(4)]
-                    a = [connect.get('\VSYSTEM::TCV_PUBLICDB_B["ILOT_NEB:A%d"]'%i).strip() == 'OFF' for i in  np.arange(4)]
+                    a = [connect.get(r'\VSYSTEM::TCV_PUBLICDB_B["ILOT_NEB:A%d"]'%i).strip() == 'OFF' for i in  np.arange(4)]
 
                     
                                 #connect.openTree('tcv_shot',shot)

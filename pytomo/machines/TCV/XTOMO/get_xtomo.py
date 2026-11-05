@@ -141,7 +141,7 @@ def dget_xtomo(connect, shot,tmin=-np.inf,tmax=np.inf):
                             
     #import IPython
     #IPython.embed()
-    #print 'Jak zkontrolovat že je to dobře?? nějaký hodně protažený výboj? '
+    # TODO: validate on a strongly elongated discharge
     eta = TOMOCal(shot)
     calib = np.ones(all_data.shape[1])
     

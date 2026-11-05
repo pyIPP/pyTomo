@@ -72,9 +72,9 @@ def get_axuv(connect, shotno,tbegin=None,tend=None, shotno_offset= None):
         raise Exception('The routine is not suitable for downloading these data.')
 
     connect.openTree('tcv_shot',shotno)
-    t0=float(connect.get('\ATLAS::DT196_AXUV_001:STOP_TRIG'))        #triggering time
-    per=float(connect.get('slope_of(\ATLAS::DT196_AXUV_001:EXT_CLOCK_IN)'))  #acquisition period (maybe sampling time)
-    ns=int(connect.get('\ATLAS::DT196_AXUV_001:MAX_SAMPLES*1000') )        #ns is number of samples acquired
+    t0=float(connect.get(r'\ATLAS::DT196_AXUV_001:STOP_TRIG'))        #triggering time
+    per=float(connect.get(r'slope_of(\ATLAS::DT196_AXUV_001:EXT_CLOCK_IN)'))  #acquisition period (maybe sampling time)
+    ns=int(connect.get(r'\ATLAS::DT196_AXUV_001:MAX_SAMPLES*1000') )        #ns is number of samples acquired
     connect.closeTree('tcv_shot',shotno)
     #pmds.mdsopen('tcv_shot',shotno)
     #t0=pmds.mdsvalue('\ATLAS::DT196_AXUV_001:STOP_TRIG')        #triggering time

@@ -40,7 +40,7 @@ def get_fir(connect, shot):
     fir_data = r'\results::fir_lin_int_dens_array'
     tvec = np.asarray(connect.get('_t=dim_of('+fir_data+') '))
     fir_data = np.asarray(connect.get('_x=data('+fir_data+') '))
-    R = np.asarray(connect.get('\diagz::fir_array:radii'))
+    R = np.asarray(connect.get(r'\diagz::fir_array:radii'))
     Z = -0.75, 0.75
     connect.closeTree('tcv_shot',shot)
     

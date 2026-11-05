@@ -161,9 +161,6 @@ def main():
     shotno = 40412
     psi_dow,cnt  = get_psi(shotno)
     
-    import IPython
-    IPython.embed()
-
     it = psi_dow.time.searchsorted(1.)
     from matplotlib.patches import Rectangle
     rec = Rectangle([psi_dow.vessel_x[0],psi_dow.vessel_y[0]],

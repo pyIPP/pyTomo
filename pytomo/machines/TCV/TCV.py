@@ -8,7 +8,7 @@ from collections import OrderedDict
 from pytomo import config
 #AUTOR: Tomas Odstrcil  tomas.odstrcil@ipp.mpg.de
 
-#BUG xtomo ignuruje ten čas začátku a konce!!
+# BUG: XTOMO ignores the start and end times
  
 class TCV(Tokamak):
     """
@@ -148,7 +148,7 @@ class TCV(Tokamak):
         
     def XTOMO(self):
 
-        #BUG kalibrace - mám etendue, ale chybí mi konvezní faktor z V do A a pak ddo W a pak na plochu diody,, W/m^2
+        # BUG calibration: etendue is known, but the conversion V -> A -> W -> W/m^2 (diode area) is missing
 
 
         
@@ -459,7 +459,7 @@ class TCV(Tokamak):
         from pytomo.machines.TCV.AXUV import get_axuv
         #import MDSplus as mds
         
-        #lapší odhad errorbarů? relativní komponenty vysokou? 
+        # TODO: better error estimate? relative component too high?
         
         self.detectors_dict=OrderedDict()
         self.boundary_lcfs = False
