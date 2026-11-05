@@ -185,35 +185,35 @@ def create_derivation_matrix(g, Bmat,BdMat, regularization, danis, Tok, compute_
 
     W=spdiags(g_tmp_inv,0, npix,npix,format='csr')
 
-    if regularization  in [0,5]:  # izotropic MFI
+    if regularization in ('mfi_iso', 'mngr_iso'):
         H = Bmat[0].T*(W*Bmat[0]) +  Bmat[1].T*(W*Bmat[1])
         
-    elif regularization in [1,6]:# anizotropic MFI
+    elif regularization in ('mfi_aniso', 'mngr_aniso'):
         H = sigmoid(-danis)*( Bmat[0].T*(W*Bmat[0]) + Bmat[2].T*(W*Bmat[2]))\
             +sigmoid(danis) *(Bmat[1].T*(W*Bmat[1]) +Bmat[3].T*(W*Bmat[3]))
         
 
-    elif regularization  in [2]:  # izotropic MDIFF
+    elif regularization == 'mdiff_iso':
         if compute_2nd_deriv:
             Bmat = [b.T*b for b in Bmat]
         H = Bmat[0].T*(W*Bmat[0]) +  Bmat[1].T*(W*Bmat[1])
 
-    elif regularization in [3]:# anizotropic MDIFF
+    elif regularization == 'mdiff_aniso':
         if compute_2nd_deriv:
             Bmat = [b.T*b for b in Bmat]
         H = sigmoid(-danis)*( Bmat[0].T*(W*Bmat[0]) + Bmat[2].T*(W*Bmat[2]))\
             +sigmoid(danis) *(Bmat[1].T*(W*Bmat[1]) + Bmat[3].T*(W*Bmat[3]))
 
-    elif regularization in [4]:  # ENERGY
+    elif regularization == 'max_entropy':
         H = Bmat[0]
         
-    elif regularization in [7]: #INGESSON anisotropic
+    elif regularization == 'imgesson':  # anisotropic, Ingesson
         H = Bmat[0].T*(W*Bmat[0])+Bmat[1]
         
     else:
-        raise Exception('regularization not found ')
+        raise ValueError('unknown regularization %r' % (regularization,))
     
-    if regularization in [5,6]:  #squared
+    if regularization in ('mngr_iso', 'mngr_aniso'):  # squared
         H = H.T*H
 
     if Tok.beta!= 0 :  # press reconstruction to zero 

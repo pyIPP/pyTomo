@@ -61,7 +61,7 @@ def tomography(inputs, tokamak, progress = None):
     # ================== PREPROCESSING,CALIBRATION ===========
 
     #special option for the reconstruction of the MHD modes
-    if inputs['rem_back'] and inputs['presolver'] == 0 and  not inputs['substitute_back']:
+    if inputs['rem_back'] and inputs['presolver'] == 'none' and  not inputs['substitute_back']:
         tokamak.allow_negative = True
     if tokamak.allow_negative:
         inputs['positive_constrain'] = False
@@ -81,7 +81,7 @@ def tomography(inputs, tokamak, progress = None):
     Tmat  =  Tmat_all[dets]
 
     if tokamak.default_calb != 'none':# and  tokamak.allow_self_calibration:
-        if inputs['ratiosolver'] != 0:
+        if inputs['ratiosolver'] != 'none':
             calb = pre_calibrate(tokamak, inputs, inputs['ratiosolver'], inputs['ifishmax'], 
                                     data, error, data_all,error_all, tvec, dets,Tmat, normData)
             cams = list(tokamak.detectors_dict.keys())
@@ -95,14 +95,14 @@ def tomography(inputs, tokamak, progress = None):
     tsteps = len(tvec)
 
 
-    if inputs['solver'] == 0 or tsteps == 1 or 2*inputs['rapid_blocks'] >= tsteps:
+    if tsteps == 1 or 2*inputs['rapid_blocks'] >= tsteps:
         numSteps = tsteps
     else:
         numSteps = inputs['rapid_blocks']
     nx,ny = inputs['nx'], inputs['ny']
     
-    num_iter = np.sum(np.r_[(inputs['ratiosolver']!=0), inputs['plot_all']*(1+inputs['plot_svd']),inputs['postprocessing'],inputs['rem_back'],\
-            inputs['presolver']!= 0 and inputs['solver'] == 0,inputs['asymmetry'],
+    num_iter = np.sum(np.r_[(inputs['ratiosolver']!='none'), inputs['plot_all']*(1+inputs['plot_svd']),inputs['postprocessing'],inputs['rem_back'],\
+            inputs['asymmetry'],
         inputs['sawtooths'],inputs['impurities'],inputs['plot_poloidal_spectrum'],2])
     if not progress is None:   #try to determine progress of reconstruction
         progress.setNumSteps(num_iter)
@@ -116,7 +116,7 @@ def tomography(inputs, tokamak, progress = None):
     if isinstance(inputs['use_phantom_data'],  np.ndarray):
         use_phantom_data = np.array_str(use_phantom_data)
 
-    if str(use_phantom_data) != "None" or inputs['solver'] == 7:
+    if str(use_phantom_data) != "None" or inputs['solver'] == 'phantom':
 
         if str(use_phantom_data) == "None": use_phantom_data = 'Asymmetric'
 
@@ -143,7 +143,7 @@ def tomography(inputs, tokamak, progress = None):
         if use_phantom_data == 'moving_circle':
             error[:] = 1
             
-        elif inputs['solver'] != 7 and inputs['error_scale'] >  0.01:
+        elif inputs['solver'] != 'phantom' and inputs['error_scale'] >  0.01:
 
             data[np.isfinite(error)] += error[np.isfinite(error)]*np.random.randn(np.sum(np.isfinite(error)))
             
@@ -171,17 +171,17 @@ def tomography(inputs, tokamak, progress = None):
         
     ifishmax = inputs['ifishmax']
     lam0 = 3*np.ones(numSteps)
-    if inputs['solver']!= 7 and (inputs['solver'] == 0 or inputs['rem_back'] or inputs['rotation_tomography']):
+    if inputs['solver'] != 'phantom' and (inputs['rem_back'] or inputs['rotation_tomography']):
         print("="*10+" PRESOLVE" +"="*10)
  
         G0,retro_fit, lam0 = presolve(tokamak, data[:,subst_ind], error[:,subst_ind], tvec[subst_ind],
                     Tmat, dets,  normData, inputs['regularization'], ifishmax, inputs, inputs['presolver'],inputs['rapid_blocks'])
         if not progress is None: progress.iterateStep()
 
-        if inputs['presolver'] != 0:  ifishmax = 1 #will increase the stability
+        if inputs['presolver'] != 'none':  ifishmax = 1 #will increase the stability
         debug( 'ifishmax in presolve is set to 1!!'  )
         debug('--------Prepare TIME - time  %g' % (time.time()-TotTime))
-    elif inputs['solver'] != 7 or str(inputs['use_phantom_data']) == "None": #None solver
+    elif inputs['solver'] != 'phantom' or str(inputs['use_phantom_data']) == "None": #None solver
         try:
             G0 = np.single(tokamak.emiss_0*np.mean(data)/np.mean(Tmat*tokamak.emiss_0)) #make a size of profile more similar
         except:
@@ -191,7 +191,7 @@ def tomography(inputs, tokamak, progress = None):
     
     #===================== Remove background (if requested) ==================================  
 
-    if inputs['rem_back'] and (inputs['presolver']!= 0 or (tokamak.allow_negative and tsteps > 1)):
+    if inputs['rem_back'] and (inputs['presolver'] != 'none' or (tokamak.allow_negative and tsteps > 1)):
         debug( 'rem back')
         if hasattr( tokamak,'mag_axis') and tokamak.name != 'DIIID' :
 
@@ -238,7 +238,7 @@ def tomography(inputs, tokamak, progress = None):
             if not tokamak.allow_negative:
                 data += Tmat*G0_[:,None]
             
-            if str(use_phantom_data) != "None" or inputs['solver'] == 7:
+            if str(use_phantom_data) != "None" or inputs['solver'] == 'phantom':
                 G_phantom-= np.mean(G_phantom[:,subst_ind],axis=1)[:,None]
             corrupted = np.isinf(error)
             error = np.tile(data[:,subst_ind].std(1)*inputs['error_scale'], (len(tvec),1)).T
@@ -257,7 +257,7 @@ def tomography(inputs, tokamak, progress = None):
             if not tokamak.allow_negative:
                 data += Tmat*G0
 
-            if str(use_phantom_data) != "None" or inputs['solver'] == 7:
+            if str(use_phantom_data) != "None" or inputs['solver'] == 'phantom':
                 G_phantom-= np.mean(G_phantom[:,subst_ind],axis=1)[:,None]
                 
                 G0 = G_phantom
@@ -267,7 +267,7 @@ def tomography(inputs, tokamak, progress = None):
 
     ##==============MAIN CYCLE =======================
 
-    if inputs['solver'] in np.r_[0:8]:
+    if inputs['solver'] in config.SOLVERS:
         print("="*10+" MAIN SOLVE "+"="*10)
         time_0 = time.time()
 
@@ -366,7 +366,7 @@ def tomography(inputs, tokamak, progress = None):
         debug('--------Prepare TIME 3 - time  %g' % (time.time()-TotTime))
 
     else:
-        raise Exception('solver %d not implemented yet'%inputs['solver'])
+        raise ValueError('solver %r not implemented' % inputs['solver'])
     
     
     TotTime = time.time()-TotTime
@@ -442,12 +442,7 @@ def pre_calibrate(tokamak, inputs, solver,ifishmax, data, error,
 
     :param class tok: ``Class`` of  tokamak with all important data.
     :param dict inputs:  dictionary with all setting generated by `main` and `loadSetting`
-    :param int solver:  Type of presolving method
-                       0 - Use default values
-                       1 - Rapid
-                       2 - SVD
-                       ....
-    :param int solver:     
+    :param str solver:  solver used for the calibration, 'svd2' or 'qr'
     
     """
 
@@ -517,12 +512,9 @@ def pre_calibrate(tokamak, inputs, solver,ifishmax, data, error,
 def presolve(tokamak, data, error, tvec, Tmat, dets,  normData, 
              regularization,ifishmax, inputs, solver,rapid_blocks,G0=None):
     """
-    Function containing all usable presolve methods : Rapid, small  resolution, SVD
+    Initial guess of the emissivity (for background removal and rotation tomography).
 
-    :param bool solver:  Type of presolving method
-                       0 - no presolve
-                       1,2,3,4,5,6 -  MFI rapid, SVD,SVD2, QR, GEV,GSVD
-                       7 - SMALL RESOLUTION PRESOLVE
+    :param str solver:  presolver, 'none' (scaled initial profile), 'svd2' or 'qr'
 
     :param array data:      Measured data
     :param array error:     Expected errors of data
@@ -544,7 +536,7 @@ def presolve(tokamak, data, error, tvec, Tmat, dets,  normData,
     ny = tokamak.ny
     tsteps = len(tvec)
 
-    if solver == 0 or tsteps == 1 or  2*rapid_blocks > tsteps:
+    if solver == 'none' or tsteps == 1 or  2*rapid_blocks > tsteps:
         numSteps = tsteps
     else:
         numSteps = rapid_blocks
@@ -557,7 +549,7 @@ def presolve(tokamak, data, error, tvec, Tmat, dets,  normData,
     if hasattr(tokamak, 'MDSconn' ):
         del tokamak.MDSconn
         
-    if solver in np.r_[1:7]:  # MFI rapid, SVD,SVD2, QR, GEV,GSVD   #(numSteps > 10 and solver == 1) or solver == 2:
+    if solver in ('svd2', 'qr'):
         if G0 == None:
             G0 = np.single(tokamak.emiss_0)
         time_0 = time.time()
@@ -603,69 +595,12 @@ def presolve(tokamak, data, error, tvec, Tmat, dets,  normData,
         
 
 
-    if solver == 0:
+    if solver == 'none':
         print("NO PRESOLVE")
         G0 = tokamak.emiss_0
         G0*= np.mean(data)/np.mean(Tmat*G0) #make a size of profile more similar 
         retro_fit = Tmat*G0
         
-    if solver == 7:
-        print("SMALL RESOLUTION PRESOLVE")
-
-        
-        tokamak_tmp = deepcopy(tokamak)
-        tokamak_tmp.nx = nx//2
-        tokamak_tmp.ny = ny//2
-        
-  
-
-        Tmat = np.array(Tmat.todense())
-        Tmat = sparse.csr_matrix(Tmat.reshape(-1,2,ny//2,2,nx//2,order='F').sum(3).sum(1).reshape(np.size(Tmat,0),-1,order='F'))
-
-        from scipy.ndimage import zoom
-        G0 = zoom(tokamak.emiss_0.reshape(ny,nx,order='F'),0.5).reshape(-1,1,order='F')
-
-
-        
-        tokamak_tmp.normTmat = tokamak.normTmat
-        tokamak_tmp.npix = tokamak.npix//4
-        if tokamak.transform_index != 0:
-            Warning('Presolving with nontrivial transformation is not yet supported')
-            
-        tokamak_tmp.Transform = np.ones(1)  
-        tokamak_tmp.transform_index = 0  
-     
-     
-        lam0 = 3*np.ones(numSteps)
-        time_0 = time.time()
-        
-        nt = np.size(tvec)
-        ind = [slice(i*nt//numSteps,(i+1)*nt//numSteps) for i in range(numSteps)]
-        
-        sequence = [(i,data[:,ii],error[:,ii],tvec[ii],Tmat,dets, normData[ii], G0,lam0[i],0, numSteps,
-                     False,inputs, tokamak_tmp,0, ifishmax, time_0,postprocessing)  for i,ii in enumerate(ind)]
-    
-   
-        try:
-            pool = Pool(min(inputs['n_cpu'],numSteps))
-            out =  pool.map(main_cycle, sequence)
-        except:
-            print('multiprocessing in preprocessing has failured, turning it off')
-            out =  list(map(main_cycle, sequence))
-        finally:
-            pool.close()
-            pool.join() 
-
-        sys.stdout.write("\r DONE\n")
-
-            
-        lam0 = np.concatenate([d['lam0'] for d in out],0)
-        G0 = np.concatenate([d['g'] for d in out],0).T
-        retro = np.concatenate([d['retro'] for d in out],0)
-
-        G0 = G_interpolate(G0, nx/2, ny/2,  nx, ny)
-        sys.stdout.write("\r\n")
-
     gc.collect()
     
 
@@ -714,7 +649,7 @@ def main_cycle(input):
     error = error.T
 
     
-    if G0.ndim >= 2 and solver!= 7:
+    if G0.ndim >= 2 and solver != 'phantom':
         G0 = np.mean(G0,-1)
         
      
@@ -722,17 +657,12 @@ def main_cycle(input):
     lam0 = np.median(lam0)
     output = {}
 
-    if solver in [0,1]:  #direct inversion
-        from pytomo.minfisher import minfisher
-        tvec, g,retro, chi2, lam0,bnd,SigmaGsample = minfisher(data, error,tvec,Tmat,dets,
-                        normData, G0,lam0, tokamak, reg_params, boundary,
-                        regularization,_ifishmax, _postprocessing)
-    elif solver in [2,3,4,5,6]: #SVD,SVD2, QR, GEV,GSVD solver
+    if solver in ('svd2', 'qr'):
         from pytomo.core.linear_methods import linear_methods
         tvec, g , chi2, lam0,retro,bnd,SigmaGsample  =  linear_methods(tokamak,inputs,
                 data, error, tvec, Tmat,dets, normData, G0,  reg_params, boundary,regularization,
                 solver,  True,_ifishmax, _postprocessing)
-    elif solver in [7,]: # no solver - return phantom. Useful for testing of the postprocessing methods
+    elif solver == 'phantom':  # no inversion, return the phantom (testing of the postprocessing)
         if (G0.shape[-1] == 1 and  len(tvec)!= 1) or G0.ndim == 1:
             g = np.tile(G0, (1,len(tvec)))
         else: g = G0
@@ -743,12 +673,12 @@ def main_cycle(input):
         SigmaGsample = G0
 
     else:
-        raise Exception( "\n\n Missing solver %d"%solver)
+        raise ValueError('unknown solver %r' % solver)
 
     if np.isscalar(chi2): chi2 = np.ones_like(tvec)*chi2
     if np.isscalar(lam0): lam0 = np.ones_like(tvec)*lam0
 
-    if tokamak.transform_index!=0 and solver!= 7:
+    if tokamak.transform_index!=0 and solver != 'phantom':
         g = tokamak.Transform*g
         if SigmaGsample is not None:
             SigmaGsample = tokamak.Transform*SigmaGsample

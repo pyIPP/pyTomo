@@ -114,7 +114,7 @@ def test_rho_field_and_boundary(aux):
 def test_anisotropic_derivative_matrices(aux):
     from pytomo.core.mat_deriv_B import mat_deriv_B
     tok, psin = aux
-    Bmat, diag_mat = mat_deriv_B(tok, 0, 1, {})
+    Bmat, diag_mat = mat_deriv_B(tok, 0, 'mfi_aniso', {})
     assert len(Bmat) == 4 and len(diag_mat) == 5
     assert all(sparse.issparse(B) and B.shape == (tok.npix, tok.npix) for B in Bmat)
     f = np.exp(-3 * psin).ravel(order='F')  # flux function
@@ -123,7 +123,7 @@ def test_anisotropic_derivative_matrices(aux):
     assert np.linalg.norm((Bpar @ f)[core]) < 0.1 * np.linalg.norm((Bper @ f)[core])
 
 
-@pytest.mark.parametrize('reg,n', [(0, 2), (2, 2), (4, 1)])
+@pytest.mark.parametrize('reg,n', [('mfi_iso', 2), ('mdiff_iso', 2), ('max_entropy', 1)])
 def test_isotropic_derivative_matrices(aux, reg, n):
     from pytomo.core.mat_deriv_B import mat_deriv_B
     tok, _ = aux
@@ -133,7 +133,7 @@ def test_isotropic_derivative_matrices(aux, reg, n):
     inner = np.zeros((tok.ny, tok.nx), dtype=bool)
     inner[1:-1, 1:-1] = True  # vertical derivative wraps around between columns at the grid edge
     inner = inner.ravel(order='F')
-    if reg != 4:  # derivative of a constant vanishes
+    if reg != 'max_entropy':  # derivative of a constant vanishes
         for B in Bmat:
             assert np.abs(B @ const)[inner].max() < 1e-10
 
@@ -190,7 +190,7 @@ def test_roto_tomo_regularization_pipeline(roto_tomo, d3d_server, d3d_sxr):
     rho_mat = get_rho_field_mat(aux, T0)
     BdMat = get_bd_mat(aux, time=T0).reshape(tok.ny, tok.nx, order='F')
     T = prune_geo_matrix(T_full, BdMat)
-    Bmat, _ = mat_deriv_B(aux, 0, 1, {})
+    Bmat, _ = mat_deriv_B(aux, 0, 'mfi_aniso', {})
     Ht = roto_tomo.build_reg_mat_time(rho_mat, theta_star_rz, theta_star, rhop, magr, magz,
                                       xgridc, ygridc, BdMat, 2 * np.pi / 100)
     assert T.shape == T_full.shape == (tok.nl, tok.npix)

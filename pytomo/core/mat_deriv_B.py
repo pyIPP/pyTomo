@@ -19,7 +19,7 @@ def mat_deriv_B(Tok, tvec, regularization,reg_params, nx=None, ny=None):
 
     :param class Tok: ``Class`` of  tokamak with all important data.
     :param array tvec: time vector of selected time range, matrix uses mean field during this time
-    :param int regularization: Determine what type of derivation will be the result
+    :param str regularization: name from config.REGULARIZATIONS
     :var array magx,magy: Coordinater of magnetic field contours
     :var array atan2: Arctan of magnetic lines, "main result", slowest step
     :var spmatrix Bper, Bpar: Matrices of derivation
@@ -56,7 +56,7 @@ def mat_deriv_B(Tok, tvec, regularization,reg_params, nx=None, ny=None):
     danis = reg_params.get('danis',4)
     
 
-    if regularization in (-1,1,3,6):
+    if regularization in ('mfi_aniso', 'mdiff_aniso', 'mngr_aniso'):
         try:
     
             t = time.time()
@@ -84,24 +84,21 @@ def mat_deriv_B(Tok, tvec, regularization,reg_params, nx=None, ny=None):
                 Bmat[i] = Bmat[i] + corr
                 
       
-        except IOError:
-            raise
         except Exception as e:
             print('Anisotropic smoothing unavailable - Error: ' + str(e))
-            regularization -= 1
             raise
 
-    if regularization in (0,2,5):
+    if regularization in ('mfi_iso', 'mdiff_iso', 'mngr_iso'):
         # find B for the rectangular mesh (normal smoothing)
         W = 1
         debug('This is MFR Classics (rectangular smoothing).')
         Bmat = rect_smoothing(Tok, coord, diam,diar, diao ,W)
 
-    if regularization  == 4:
+    if regularization == 'max_entropy':
         debug('This is tikhonov Classics  (no smoothing)')
         Bmat = [eye(npix, npix)]
         
-    if regularization  == 7:
+    if regularization == 'imgesson':
 
         rhop,magx, magy = Tok.mag_equilibrium(tvec, return_mean = True,surf_slice=slice(-1,None),rho=1)
 

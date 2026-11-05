@@ -188,6 +188,7 @@ s
     from pytomo.shared_modules import read_config
     print('Load config from: ', local_path+cfg_file+".cfg")
     inputs = read_config(local_path+cfg_file+".cfg")
+    config.normalize_options(inputs)  # old numeric codes -> names
  
     inputs['program_path']= program_path
     inputs['local_path']  = local_path
@@ -396,28 +397,24 @@ def main():
                         help="Boundary regularization (0 = off)" )
     parser.add_argument("-s", "--separated-plots", action='store_true', default=inputs['plot_all'],
                         dest='plot_all', help="Plot each timeslice separately. It can be slow"  )
-    parser.add_argument("--solver", dest='solver', default=inputs['solver'] , type=int,
-                        help='Used main solver for tomography, \n0 - MFI\n 1 - Rapid MFI\n 2 - SVD,'+\
-                        ' 3 - Fast SVD\n 4 - QR\n 5 - GEV\n 6 - GSVD\n 7 - None')
-    parser.add_argument("--ratiosolver", dest='ratiosolver', default=inputs['ratiosolver'] ,
-                        help='Used abel like solver for determination of ratio of '+\
-                            'dets, 0 - None, 1 - Rapid MFI, 2 - SVD, 3 - Fast SVD,'+\
-                                '  4 - QR, 5 - GEV,\n 6 - GSVD\n  7 - small resolution', type=int)
-    parser.add_argument("--presolver", dest='presolver', default=inputs['presolver'] ,  type=int,
-                        help='Used main presolver for separated MFI solver, 0 - None, '+\
-                            '1 - Rapid MFI, 2 - SVD, 3 - Fast SVD, 4 - QR, 5 - GEV,'+\
-                                '\n 6 - GSVD\n 7 - small resolution')
+    parser.add_argument("--solver", default=inputs['solver'],
+                        help='linear solver: %s (default %%(default)s)' % ', '.join(config.SOLVERS))
+    parser.add_argument("--solver_precision", default=inputs.get('solver_precision', 'float64'),
+                        choices=('float64', 'float32'),
+                        help='precision of the decomposition and regularization search (default %(default)s)')
+    parser.add_argument("--ratiosolver", default=inputs['ratiosolver'],
+                        help='solver for the self-calibration of camera ratios: %s' % ', '.join(config.PRESOLVERS))
+    parser.add_argument("--presolver", default=inputs['presolver'],
+                        help='solver of the initial guess (background removal, rotation tomography): %s'
+                        % ', '.join(config.PRESOLVERS))
     parser.add_argument("--lambda_solver", dest='lambda_solver', default=inputs['lambda_solver'] ,
                         type=str, help='Method to find optimal regularization parameter,'+\
                             ' gcv, press, chi2, or any number between 0 and 1 for manual regularization')
     parser.add_argument("--phantom", dest='use_phantom_data', default=inputs['use_phantom_data'] ,
                         type=str, help='Use artificial phantom instead of a real data:'+\
                         ' Asymmetric, Hollow,Gaussian, Hamming,Flat,Peaked ,shepp_logan,Asymmetric_full,snake,mode')
-    parser.add_argument("-S", "--regularization", default=inputs['regularization'],  type=int, 
-                        help="Apriory regularization used for minimalization, indexes "+\
-                        "are following: 0    MFI, 1 Anisotropic MFI, 2    MDIFF, "+\
-                            "3    Anis. MDIFF, 4  No derivation, 5 Isotropic MNGR,"+\
-                                " 6 Anisotropic MNGR, 7 Anisotropic Imgesson ")
+    parser.add_argument("-S", "--regularization", default=inputs['regularization'],
+                        help="regularization: %s (default %%(default)s)" % ', '.join(config.REGULARIZATIONS))
     parser.add_argument("-t", "--tokamak", dest='tok_index',default=inputs['tok_index'],  type=int, 
                 help="Index of choosen tokamak, possible indexes are following:0:"+\
                     "Golem - BOLO    1:Golem - Camera    2:COMPASS - BOLO    "+\
@@ -511,6 +508,10 @@ def main():
 
     for a in vars(args):
         inputs[a] = getattr(args,a)
+    try:
+        config.normalize_options(inputs)
+    except ValueError as e:
+        parser.error(str(e))
 
     if inputs['error_scale'] <= 0: inputs['error_scale'] = 1e-2
  

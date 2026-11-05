@@ -163,7 +163,7 @@ def test_reconstruction_matches_baseline(d3d_server, d3d_sxr, name):
 def test_svd2_reconstruction_accuracy(d3d_server, d3d_sxr):
     _, eq = d3d_server
     _, tok = d3d_sxr
-    _, out = reconstruct(tok, solver=3, regularization=1)
+    _, out = reconstruct(tok, solver='svd2', regularization='mfi_aniso')
     P = phantom_on_grid(tok, eq, out['tvec'])
     assert rel(out['g'].T, P) < 0.10
     # total emitted power (sum over pixels) within 3%
@@ -172,17 +172,24 @@ def test_svd2_reconstruction_accuracy(d3d_server, d3d_sxr):
 
 
 def test_output_dtypes(d3d_sxr):
-    """Documents the current dtypes; the spec asks for float32 emissivity (see README/report)."""
     _, tok = d3d_sxr
-    _, out = reconstruct(tok, solver=3, regularization=1)
+    _, out = reconstruct(tok, solver='svd2', regularization='mfi_aniso')
     assert out['data'].dtype == np.float32
-    assert out['g'].dtype in (np.float32, np.float64)
+    assert out['g'].dtype == np.float32
+
+
+@pytest.mark.parametrize('solver', ['svd2', 'qr'])
+def test_solver_precision_float32_vs_float64(d3d_sxr, solver):
+    _, tok = d3d_sxr
+    g64 = reconstruct(tok, solver=solver, regularization='mfi_aniso', solver_precision='float64')[1]['g']
+    g32 = reconstruct(tok, solver=solver, regularization='mfi_aniso', solver_precision='float32')[1]['g']
+    assert rel(g32, g64) < 1e-3
 
 
 def test_saved_profiles_file(d3d_sxr):
     from pytomo.make_graphs import make_graphs
     inputs, tok = d3d_sxr
-    inp, out = reconstruct(tok, solver=3, regularization=1, plot_all=False)
+    inp, out = reconstruct(tok, solver='svd2', regularization='mfi_aniso', plot_all=False)
     tmp = inp['tmp_folder']
     for f in glob.glob(os.path.join(tmp, 'Emissivity_*.npz')):
         os.remove(f)
@@ -204,7 +211,7 @@ def test_saved_profiles_file(d3d_sxr):
 def test_pedestal_profile_current_accuracy(d3d_server, d3d_sxr_pedestal):
     _, eq = d3d_server
     _, tok = d3d_sxr_pedestal
-    _, out = reconstruct(tok, solver=3, regularization=1)
+    _, out = reconstruct(tok, solver='svd2', regularization='mfi_aniso')
     err = rel(out['g'].T, phantom_on_grid(tok, eq, out['tvec'], 'pedestal'))
     assert err < 0.30  # baseline 0.28: the edge gradient is smeared by MFI smoothing
 
@@ -213,13 +220,13 @@ def test_pedestal_profile_current_accuracy(d3d_server, d3d_sxr_pedestal):
 def test_pedestal_profile_target_accuracy(d3d_server, d3d_sxr_pedestal):
     _, eq = d3d_server
     _, tok = d3d_sxr_pedestal
-    _, out = reconstruct(tok, solver=3, regularization=1)
+    _, out = reconstruct(tok, solver='svd2', regularization='mfi_aniso')
     assert rel(out['g'].T, phantom_on_grid(tok, eq, out['tvec'], 'pedestal')) < 0.15
 
 
 @pytest.mark.xfail(strict=True, reason='positivity is a soft penalty, not a hard constraint (spec section 9.2)')
 def test_positivity_is_enforced(d3d_sxr_pedestal):
     _, tok = d3d_sxr_pedestal
-    _, out = reconstruct(tok, solver=3, regularization=7, positive_constrain=True)
+    _, out = reconstruct(tok, solver='svd2', regularization='imgesson', positive_constrain=True)
     g = out['g']
     assert g.min() >= -1e-3 * g.max()

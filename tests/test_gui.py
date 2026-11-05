@@ -24,7 +24,7 @@ def window(qapp, d3d_server):
     mp.setattr(QMessageBox, 'question', staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
     mp.setattr(QMessageBox, 'warning', staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
     _, tok = _get_d3d_sxr(D3D_SHOT)
-    inputs = default_inputs(solver=3, regularization=1, plot_all=False, postprocessing=False,
+    inputs = default_inputs(solver='svd2', regularization='mfi_aniso', plot_all=False, postprocessing=False,
                             screen_width=1920, screen_height=1080)
     inputs['tokamak_tmp'] = tok
     win = GUI.MainWindow(inputs, tok)

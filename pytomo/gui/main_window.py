@@ -44,6 +44,12 @@ Tomáš Odstrčil,(Michal Odstrčil), IPP, 2015
 
 
 
+
+def is_anisotropic(regularization):
+    """Regularizations that smooth along the magnetic flux surfaces (use the danis parameter)."""
+    return regularization in ('mfi_aniso', 'mdiff_aniso', 'mngr_aniso', 'imgesson')
+
+
 class MainWindow(QMainWindow):
     def __init__(self, setting, tokamak):
         QMainWindow.__init__(self, None)
@@ -534,14 +540,9 @@ class MainWindow(QMainWindow):
         self.ratioSolversLabel = QLabel("Ratio presolvers:")
         self.horizontalLayout_solver_1.addWidget(self.ratioSolversLabel)
         self.chooseRatioSolver = QComboBox(self.tab_widget_solve)
-        self.chooseRatioSolver.addItem("None")
-        self.chooseRatioSolver.addItem("Tikhonov rapid")
-        self.chooseRatioSolver.addItem("SVD decomposition")
-        self.chooseRatioSolver.addItem("SVD2 decomposition")
-        self.chooseRatioSolver.addItem("QR decomposition")
-        self.chooseRatioSolver.addItem("GEV decomposition")
-        self.chooseRatioSolver.addItem("GSVD decomposition")
-        self.chooseRatioSolver.addItem("Tikhonov small resolution")
+        self.chooseRatioSolver.addItem('None', 'none')
+        self.chooseRatioSolver.addItem('SVD2 decomposition', 'svd2')
+        self.chooseRatioSolver.addItem('QR decomposition', 'qr')
 
         #presolves
         self.horizontalLayout_solver_1.addWidget(self.chooseRatioSolver)
@@ -552,14 +553,9 @@ class MainWindow(QMainWindow):
         self.presolverLabel = QLabel("Presolvers:")
         self.horizontalLayout_solver_2.addWidget(self.presolverLabel)
         self.choosePreSolver = QComboBox(self.tab_widget_solve)
-        self.choosePreSolver.addItem("None")
-        self.choosePreSolver.addItem("Tikhonov rapid")
-        self.choosePreSolver.addItem("SVD decomposition")
-        self.choosePreSolver.addItem("SVD2 decomposition")
-        self.choosePreSolver.addItem("QR decomposition")
-        self.choosePreSolver.addItem("GEV decomposition")
-        self.choosePreSolver.addItem("GSVD decomposition")
-        self.choosePreSolver.addItem("Tikhonov small resolution")
+        self.choosePreSolver.addItem('None', 'none')
+        self.choosePreSolver.addItem('SVD2 decomposition', 'svd2')
+        self.choosePreSolver.addItem('QR decomposition', 'qr')
 
         #solvers
 
@@ -570,14 +566,9 @@ class MainWindow(QMainWindow):
         self.solverLabel = QLabel("Solvers:")
         self.horizontalLayout_solver_3.addWidget(self.solverLabel)
         self.chooseSolver = QComboBox(self.tab_widget_solve)
-        self.chooseSolver.addItem("Tikhonov separate")
-        self.chooseSolver.addItem("Tikhonov rapid")
-        self.chooseSolver.addItem("SVD decomposition")
-        self.chooseSolver.addItem("SVD2 decomposition")
-        self.chooseSolver.addItem("QR decomposition")
-        self.chooseSolver.addItem("GEV decomposition")
-        self.chooseSolver.addItem("GSVD decomposition")
-        self.chooseSolver.addItem("None")
+        self.chooseSolver.addItem('SVD2 decomposition', 'svd2')
+        self.chooseSolver.addItem('QR decomposition', 'qr')
+        self.chooseSolver.addItem('None (return phantom)', 'phantom')
 
         self.horizontalLayout_solver_3.addWidget(self.chooseSolver)
         self.verticalLayout_solve.addLayout(self.horizontalLayout_solver_3)
@@ -817,10 +808,8 @@ class MainWindow(QMainWindow):
 
         self.horizontalLayout_4 = QHBoxLayout()
         self.chooseRegularization = QComboBox(self.groupBox_4)
-        regularizations = ["Isotropic MFI","Anisotropic MFI","Isotropic MDIFF","Anisotropic MDIFF",
-                           "Max Entrophy",'Isotropic MNGR',"Anisotropic MNGR","Anisotropic IMGES"]
-        for r in regularizations:
-            self.chooseRegularization.addItem(r)
+        for name, label in zip(config.REGULARIZATIONS, config.REGULARIZATION_LABELS):
+            self.chooseRegularization.addItem(label, name)
         
 
         self.spacerItem5 = QSpacerItem(40, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
@@ -998,9 +987,8 @@ class MainWindow(QMainWindow):
 
 
     def toggle_presolver(self, value):
-        value = self.chooseSolver.currentIndex()==0 or self.Background.isChecked()
-        self.choosePreSolver.setEnabled(value)
-        if self.chooseSolver.currentIndex() in [0,1,7]:
+        self.choosePreSolver.setEnabled(self.Background.isChecked())
+        if self.chooseSolver.currentData() == 'phantom':
             self.manual_regularization.setEnabled(False)
             self.chooseLamSolver.setEnabled(False)
         else:
@@ -1096,10 +1084,7 @@ class MainWindow(QMainWindow):
             self.lineEdit_output.setText(str(DirectoryNameOutput))
 
     def regularizationChanged(self, value):
-        if value in (0,2,4,5):
-            state = False
-        else:
-            state=True
+        state = is_anisotropic(self.chooseRegularization.currentData())
         self.Anis_spin.setEnabled(state)
         self.Anis_label.setEnabled(state)
         
@@ -1143,15 +1128,15 @@ class MainWindow(QMainWindow):
         self.ifishmax = self.Fisher_spin.value()
         self.man_regularization = self.manual_regularization.value()
 
-        self.solver =self.chooseSolver.currentIndex()
-        self.presolver =self.choosePreSolver.currentIndex()
-        self.ratiosolver = self.chooseRatioSolver.currentIndex()
+        self.solver = self.chooseSolver.currentData()
+        self.presolver = self.choosePreSolver.currentData()
+        self.ratiosolver = self.chooseRatioSolver.currentData()
         self.lambda_solver = self.chooseLamSolver.currentIndex()
         self.lambda_solver = ['gcv','press','aic','aicc','bic','chi2','manual'][self.lambda_solver]
         if self.lambda_solver == 'manual':
             self.lambda_solver = str(self.man_regularization)
  
-        if self.ratiosolver == 0 and self.tokamak.allow_self_calibration:
+        if self.ratiosolver == 'none' and self.tokamak.allow_self_calibration:
             config.calb = np.ones(self.tokamak.Ndets)
             for i in range(self.tokamak.Ndets):
                 try:
@@ -1162,7 +1147,7 @@ class MainWindow(QMainWindow):
                 
         self.nx=self.nx_spin.value()
         self.ny=self.ny_spin.value()
-        self.regularization= self.chooseRegularization.currentIndex()
+        self.regularization = self.chooseRegularization.currentData()
         self.plot_all = self.PlotAll.isChecked()
         self.rem_back = self.Background.isChecked()
         self.plot_loglin = self.loglin.isChecked()
@@ -1238,11 +1223,11 @@ class MainWindow(QMainWindow):
         self.lineEdit_output.setText(self.output_path)
         self.lineEdit_Shot.setText(str(self.shot))
         self.chooseTokamak.setCurrentIndex(self.tok_index)
-        self.chooseRegularization.setCurrentIndex(self.regularization)
+        self.chooseRegularization.setCurrentIndex(self.chooseRegularization.findData(self.regularization))
 
-        self.chooseSolver.setCurrentIndex(self.solver)
-        self.choosePreSolver.setCurrentIndex(self.presolver)
-        self.chooseRatioSolver.setCurrentIndex(self.ratiosolver)
+        self.chooseSolver.setCurrentIndex(self.chooseSolver.findData(self.solver))
+        self.choosePreSolver.setCurrentIndex(self.choosePreSolver.findData(self.presolver))
+        self.chooseRatioSolver.setCurrentIndex(self.chooseRatioSolver.findData(self.ratiosolver))
         
         lam_solvers = ['gcv','press','aic', 'aicc','bic','chi2','manual']
         if self.lambda_solver in lam_solvers:
@@ -1265,7 +1250,7 @@ class MainWindow(QMainWindow):
                     self.Calb_spins[i].setValue(calb[i])
 
 
-        if self.regularization in (0,2,4,6):
+        if not is_anisotropic(self.regularization):
             self.Anis_spin.setEnabled(False)
             self.Anis_label.setEnabled(False)
         self.enableOutput.setChecked(self.enable_output)

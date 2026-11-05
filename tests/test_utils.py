@@ -29,3 +29,13 @@ def test_phantom_profiles_by_name():
     x = np.linspace(0, 1, 11)
     for name in ('Hamming', 'Hollow', 'Gaussian', 'Emiss', 'Peaked', 'Flat'):
         assert np.all(np.isfinite(getattr(pg, name)(x, 0.3, 0.99)))
+
+
+def test_option_names():
+    from pytomo import config
+    inp = dict(solver=3, presolver=0, ratiosolver='qr', regularization='7')
+    config.normalize_options(inp)
+    assert inp == dict(solver='svd2', presolver='none', ratiosolver='qr', regularization='imgesson')
+    for bad in (dict(solver=2), dict(solver='gev')):
+        with pytest.raises(ValueError):
+            config.option_name(bad['solver'], config.SOLVERS, config.LEGACY_SOLVERS, 'solver')
