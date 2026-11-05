@@ -88,6 +88,22 @@ Plotting decision: Matplotlib embedded in Qt, figures built once and updated wit
 full redraw 28-30 ms/frame, `set_data` + blit ~8 ms, recomputed `contourf` 40-60 ms,
 pyqtgraph ~2 ms. pyqtgraph can be added later for individual views if needed.
 
+## Stage 5: Numba geometry matrix generator (done)
+
+`pytomo/geom_mat_gen_cython.pyx` (multiprocessing pool, compiled by setup.py) replaced by
+`pytomo/core/geom_mat_numba.py` (`@njit(cache=True)`, same algorithm, rows visited only
+where the chord crosses a pixel column). No compilation step any more. Matrices are
+bitwise identical to the Cython version (DIII-D SXR 80x120 and 200x300, straight chords,
+synthetic curved chords incl. the mirrored branch). 2 CPUs, per call:
+
+| grid | Cython | Numba warm | Numba new process (import + cached JIT) | first JIT compile |
+|---|---|---|---|---|
+| 80x120 | 0.20 s | 0.025 s | 0.35 s | +0.9 s once |
+| 200x300 | 0.93 s | 0.08 s | 0.45 s | |
+
+The DIII-D bolometer matrix is still the provided file `machines/DIIID/BOLO/Geom_matrix_*.npz`.
+`tests/test_geometry_matrix.py` checks the generator against analytic chord lengths.
+
 ## Findings for the next stages
 
 Compatibility

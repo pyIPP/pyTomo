@@ -15,17 +15,11 @@ dependencies:
   - python>=3.12
 
   # ============================================================
-  # BUILD TOOLS (for compiling Cython extensions)
-  # ============================================================
-  - cython>=0.29
-  - gcc_linux-64  # C compiler for building extensions
-  - gxx_linux-64  # C++ compiler (may be needed by some dependencies)
-
-  # ============================================================
   # CORE DEPENDENCIES (REQUIRED)
   # ============================================================
   - numpy>=1.26
   - scipy>=1.13
+  - numba>=0.59  # JIT compiled geometry matrix generator
   - matplotlib>=3.8
   - pillow>=5.0.0
   - netcdf4

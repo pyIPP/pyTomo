@@ -14,7 +14,6 @@ steep edge gradient. The known phantom gives an absolute accuracy reference.
 ## Running
 
 ```bash
-python setup.py build_ext --inplace          # Cython geometry matrix generator
 export PYSPECVIEW_PATH=/path/to/pyspecview   # optional, enables the roto_tomo tests
 python -m pytest                              # ~40 s
 ```
@@ -27,6 +26,7 @@ strict baseline tolerances) and `requirements-current.txt`.
 
 | file | content |
 |---|---|
+| `test_geometry_matrix.py` | line-of-sight geometry matrix generator (Numba) against analytic chord lengths and line integrals |
 | `test_d3d_sxr.py` | DIII-D SXR loading, calibration, equilibrium, geometry matrix, reconstruction vs. baseline and phantom, saved profile format, known limitations (xfail) |
 | `test_downstream_api.py` | functions used by `pyspecview/roto_tomo`, including the real `roto_tomo` module |
 | `test_gui.py` | main window, resizing, reconstruction in the worker thread, GUI stall time |
