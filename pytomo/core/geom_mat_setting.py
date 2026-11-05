@@ -475,7 +475,7 @@ def plot_projection_space(tokamak,xchords, ychords, virt_chord,nl):
 def generate_matrix(xchords, ychords, distance,virt_chord,nl,nx, ny,  tokamak):
 
     """
-    From loaded geometry and tokamak parameters prepare data for matrix geenrators. Try to load cython, if it is not possible, try to use slower python version.
+    From loaded geometry and tokamak parameters prepare data for the matrix generator (Numba, geom_mat_numba.py).
 
     :param array distance: If the chords are nonlinear, this is perpendicular distance if detector (chords) from center of tokamak
     :param class tokamak: ``Class`` of  tokamak with all important data.
@@ -504,86 +504,14 @@ def generate_matrix(xchords, ychords, distance,virt_chord,nl,nx, ny,  tokamak):
         else:
             debug( 'virt_chord_profile not availible')
     
-    try:
-        Tmat,Xchords,Ychords = gen_cython(xchords, ychords, distance,nx, ny, tokamak,fk)
-    except:
-        raise
-        if np.any(distance != 0) or alpha != 0: #distance of chords from the main axes, usually = 0
-            print("Check your Cython/Pyrex/Numpy instalation!!")
-            raise NameError("Nonlinear chord are not supported in non-Cython version")
-        
-        else:
-        
-            from pytomo.geom_mat_gen import geom_mat_gen
-            Tmat = geom_mat_gen(xchords,ychords,tokamak, nx, ny).T
-            Tmat = sparse.csc_matrix(Tmat)
+    from pytomo.core.geom_mat_numba import geom_mat_gen  # imports numba only when needed
+    Tmat,Xchords,Ychords = geom_mat_gen(xchords, ychords, distance, tokamak, nx, ny, fk)
 
-    return Tmat ,Xchords,Ychords
-
-
-def gen_cython(xchords, ychords, distance,nx, ny, Tok,chord_profile):
-    """
-    Load and compile cython version of generator for matrix of derivation. Only this simple cython version supports nonlinear chords from JET
-
-    *Cython version, stupid algorithm but 5x faster than better matrix algorithm*
-
-    """
-    # Try to import pre-compiled module first (built with setup.py)
-    # This is required for multiprocessing to work correctly
-    try:
-        from pytomo.geom_mat_gen_cython import geom_mat_gen_cython
-    except ImportError:
-        # Fallback to pyximport for on-the-fly compilation
-        # WARNING: This may not work with multiprocessing!
-        import pyximport
-        import numpy as np
-        pyximport.install(setup_args={"include_dirs":np.get_include() })
-        from pytomo.geom_mat_gen_cython import geom_mat_gen_cython
-
-
-
-    Tmat,Xchords,Ychords = geom_mat_gen_cython(xchords,ychords,distance, Tok,  nx, ny,chord_profile)
-
-
-    virt_chord = len(chord_profile)
+    # chord coordinates of the central virtual chord, used in ``make_plots``
     Xchords = Xchords[:,virt_chord//2::virt_chord]
     Ychords = Ychords[:,virt_chord//2::virt_chord]
-   
-    return Tmat,Xchords,Ychords
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    return Tmat ,Xchords,Ychords
 
 
 def generate_3D_matrix(xchord, ychord, zchord, tokamak):

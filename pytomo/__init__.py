@@ -9,7 +9,7 @@ very fast inversion, and high accuracy (depends on the quality of input data).
 Key features:
 - Multiple inversion methods (MFI, SVD, GEV, GSVD)
 - Support for multiple tokamaks and diagnostics
-- Fast Cython-accelerated geometry matrix generation
+- Fast Numba-accelerated geometry matrix generation
 - Multiprocessing support for parallel reconstruction
 """
 
