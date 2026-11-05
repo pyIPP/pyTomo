@@ -1327,12 +1327,10 @@ class loader_SXR():
             
         print('data loaded in %.2f'%( time.time()-t))
         
-        from IPython import embed
  
         data = np.zeros((nt, self.nl), dtype='single')
         data_error = np.zeros_like(data)+1e-6
         
-        #embed()
 
         for i,ch in enumerate(index):
             data[:np.size(out[i]),ch] = out[i]
@@ -1343,7 +1341,6 @@ class loader_SXR():
         
         data_error[:] = abs(data)*0.02+data.max(1)[:,None]*0.01
         
-        #embed()
         #try:
             #print('Saving raw data RM1 plot', )
             #plot(tvec, data[:,32:])
@@ -1354,7 +1351,6 @@ class loader_SXR():
             #pass
                 
         from scipy.stats.mstats import mquantiles
-        #embed()
 
 
         #print(', '.join(['%.2f'%mquantiles(abs(d),.999) for d in data.T]))
@@ -1691,8 +1687,6 @@ def main():
     x_ = (x-np.mean(x))/np.std(x)
     x2_ = (x2-np.mean(x2))/np.std(x2)
         
-    import IPython
-    IPython.embed()
     
     
     #from scipy.signal import lfilter
@@ -1743,8 +1737,6 @@ def main():
 
     tvec_slow, data_slow, _ = sxr_fast.get_data(0,6)
     
-    import IPython
-    IPython.embed()
     
     
     print( MDSconn.get('PTDATA2("SX90PF20_0",%d)'%174720 ))
@@ -1766,8 +1758,6 @@ def main():
     except:
         pass
     for shot in np.arange(176979, 183000):
-         #import IPython
-        #IPython.embed()
         t = MDSconn.get('PTDATA2("SX90PF20",%d)'%shot)
         try:
             print(shot, t)

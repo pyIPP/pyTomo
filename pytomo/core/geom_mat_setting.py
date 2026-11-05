@@ -465,8 +465,6 @@ def plot_projection_space(tokamak,xchords, ychords, virt_chord,nl):
     axhline(1)
 
     
-    import IPython
-    IPython.embed()
   
     
     
@@ -545,7 +543,7 @@ def generate_3D_matrix(xchord, ychord, zchord, tokamak):
     zmax = tokamak.ymax
     coord = [-xmax, xmax, ymin, ymax, -xmax, xmax]
 
-    # a) pole X a Y musí obsahovat vsechny hodnoty od xmin do xmax a ymin do ymax
+    # a) X and Y must contain all values from xmin to xmax and ymin to ymax
 
     nl = np.size(xchord,1)
    
@@ -1391,7 +1389,7 @@ def generate_3D_matrix(xchord, ychord, zchord, tokamak):
         
         
         
-    ## !!!  tahle 2D verze nefunguje protože to nepočítá správné 3D vzdálenosti !!!!
+    ## this 2D version does not work: it does not compute the correct 3D distances
     ##Tmat = geom_mat_gen(X,Y,Z, tokamak,tokamak.nx*zoom,tokamak.ny*zoom,nl)
     
     
@@ -1660,7 +1658,7 @@ def generate_3D_matrix(xchord, ychord, zchord, tokamak):
     #Z2= Z.copy()
 
 
-#udelat zakroucené chordy  !!!
+#TODO curved chords
 
     #save('Xch', Xch)
     #save('Ych', Ych)

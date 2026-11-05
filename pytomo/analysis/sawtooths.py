@@ -14,8 +14,8 @@ from matplotlib.backends.backend_agg import FigureCanvas as FigureCanvas
 from matplotlib.ticker import MaxNLocator,NullFormatter
 from multiprocessing import Process
 
-#29460 - doctr blbě, ani nic neidentifikovalo 
-#identifikovat sawotooths z profilu s pak počítat FSA jen z těch v okkolí? 
+# 29460: bad detection, nothing identified
+# identify sawteeth from the profile and compute FSA only in their vicinity?
 
 def MAD(x):     return np.median(abs(x-np.median(x)))*1.3
 
@@ -32,8 +32,8 @@ def win_diff(x,w=1):
 
 
 def inverse_radius_tcv(tokamak,rho, events,sawtooths):
-    #vybrat ten nejvnitřnější co obepíná střed, dát tam nějaký rozsah, minimální a maximální voliskoti? 
-    #kreslit ten invezní poloměr do tomografie? 
+    # take the innermost one enclosing the centre, with a minimal and maximal size?
+    # plot the inversion radius in the tomogram?
     #less sensitive to the error in equilibrium
     import matplotlib._cntr as cntr
     R,Z = np.meshgrid(tokamak.xgrid,tokamak.ygrid )

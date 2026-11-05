@@ -1891,7 +1891,7 @@ def TestData(tomography_object):
         return None,None
     List =  os.listdir('./')
 
-    return new_setting, new_tokamak   #!!! a teď není potřeba aby se to načítalo 2x !!!!!!!!!!
+    return new_setting, new_tokamak   # the data are not loaded twice now
 
 def main(setting, tokamak):
     

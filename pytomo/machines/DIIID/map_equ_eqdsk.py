@@ -401,8 +401,6 @@ class equ_map:
             jt = idx == i
             #print  np.where(jt)[0]
             #if 826 in np.where(jt)[0]:
-                #import IPython 
-                #IPython.embed()
 
             rho_ = np.copy(rho[jt])
 
@@ -410,7 +408,6 @@ class equ_map:
             if coord_in == 'r_V' :
                 r0_in  = np.sqrt(sep_in/ (2*np.pi**2*R0[i]))
             if coord_out == 'r_V' :
-                embed()
                 r0_out = np.sqrt(sep_out/(2*np.pi**2*R0[i]))
             if coord_in == 'RMNMP' :
                 r0_in  = np.sqrt(sep_in)

@@ -848,8 +848,6 @@ class equ_map:
         #plot(rho_line)
         #show()
         
-        #import IPython 
-        #IPython.embed()
         if coord_in == 'Psi':
             rho_line *= self.orientation
             rho      *= self.orientation
@@ -1100,8 +1098,6 @@ if __name__ == "__main__":
     
     
     eqm._read_profiles()
-    import IPython
-    IPython.embed()
     
     #rho_tor = np.linspace(0,1,1000)
     
@@ -1150,7 +1146,7 @@ if __name__ == "__main__":
     plt.show()
     
     
-    #TODO vzkreslit to proti Bt!!
+    #TODO plot it against Bt
     
     br, bz, bt = eqm.rz2brzt(r_in=eqm.R0[:,None], z_in=0, t_in=eqm.t_eq)
     #print bt.shape

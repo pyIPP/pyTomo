@@ -1,0 +1,64 @@
+name: tests
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: oldest (Python 3.12, NumPy 1.26)
+            python: "3.12"
+            requirements: requirements-min.txt
+          - name: current (Python 3.13)
+            python: "3.13"
+            requirements: requirements-current.txt
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: ${{ matrix.requirements }}
+      - name: System libraries (SuiteSparse for scikit-sparse, Qt runtime)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsuitesparse-dev libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Python packages
+        run: |
+          pip install -r ${{ matrix.requirements }}
+          pip install --no-deps -e .
+      - name: Tests
+        run: python -m pytest -q --durations=10
+
+  # Downstream project using pyTomo (pyspecview/roto_tomo). It must be compatible with
+  # this branch; point PYSPECVIEW_REF to the matching pyspecview branch if needed.
+  downstream:
+    runs-on: ubuntu-24.04
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYSPECVIEW_PATH: ${{ github.workspace }}/pyspecview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: pyIPP/pyspecview
+          ref: ${{ vars.PYSPECVIEW_REF || 'master' }}
+          path: pyspecview
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libsuitesparse-dev libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+          pip install -r requirements-current.txt PyQt5
+          pip install --no-deps -e .
+      - run: python -m pytest -q tests/test_downstream_api.py

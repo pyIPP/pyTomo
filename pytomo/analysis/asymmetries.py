@@ -22,7 +22,6 @@ import matplotlib.cm as cm
 from matplotlib.figure import Figure
 from matplotlib import rcParams,colorbar
 from matplotlib.backends.backend_agg import FigureCanvas as FigureCanvas
-from IPython import embed  
 
 
 try: 
@@ -448,8 +447,7 @@ def CalcAsymmetry(tmp):
             s = LSQUnivariateSpline(sorted_rho, sorted_emiss, np.linspace(-.95,.95,n_nods),bbox=[-1.01,1.01],k=4)
         except:
             print('LSQUnivariateSpline')
-            import IPython
-            IPython.embed()
+            raise
             
             
         G_HFS = np.sinh(s(-rho_pol))*g_norm
@@ -586,9 +584,9 @@ def CalcAsymmetry(tmp):
                                 bbox_inches='tight', dpi=80 )
 
             try:
-                text3.set_text('$\Delta_c$ = %.2f'%np.std(asym_cos.get_ydata\
+                text3.set_text(r'$\Delta_c$ = %.2f'%np.std(asym_cos.get_ydata\
                     -np.interp(rho_pol,np.linspace(0,1,len(c)),c)))
-                text4.set_text('$\Delta_s$ = %.2f'%np.std(asym_sin.get_ydata\
+                text4.set_text(r'$\Delta_s$ = %.2f'%np.std(asym_sin.get_ydata\
                     -np.interp(rho_pol,np.linspace(0,1,len(s)),s)))
             except:
                 pass
@@ -604,8 +602,8 @@ def CalcAsymmetry(tmp):
     
     
     
-#aby to bralo plot_symlog, auto_scale, 
-#kreslit paraelně 
+#TODO use plot_symlog, auto_scale, 
+# plot in parallel
 
 def EvalAsymmetry(input_data):
     print('EvalAsymmetry')

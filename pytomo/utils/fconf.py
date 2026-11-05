@@ -8,7 +8,6 @@ from pylab import get_cmap
 import numpy as np
 #import matplotlib.pyplot as plt
 from matplotlib.transforms import TransformedBbox, Affine2D
-#from IPython import embed
 
 
 PAD_INCHES = 0.1
@@ -595,7 +594,6 @@ def plt_vessel(ax, pol=True, polygon=False):
         r.append(float(val[0]))
         z.append(float(val[1]))
 
-    #embed()
     
 
     #if pol==False:
@@ -604,7 +602,6 @@ def plt_vessel(ax, pol=True, polygon=False):
     #    xnew=(np.array(r)*np.cos(np.deg2rad(-22.5*3.))-np.array(z)*np.sin(np.deg2rad(-22.5*3.))).tolist()
     #    ynew = (np.array(r)*np.sin(np.deg2rad(-22.5*3.))+np.array(z)*np.cos(np.deg2rad(-22.5*3.))).tolist()
         
-    #    embed()
     #    r=xnew
     #    z=ynew
 

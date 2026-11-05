@@ -6,8 +6,6 @@ matplotlib>=3.8
 scikit-sparse>=0.5
 PyQt6>=6.5
 numba>=0.68
-setuptools
 pillow
-ipython
 pytest
 pytest-qt

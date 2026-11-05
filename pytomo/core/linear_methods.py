@@ -17,7 +17,6 @@ from pytomo.core.sparse_cholesky import ldl, to_dense, CholmodError, CholmodWarn
 from  scipy.linalg import qr, qr_multiply, solve_triangular, cholesky_banded,eigh,svd, inv,lstsq,pinv
 from scipy.sparse.linalg import svds, eigsh
 import warnings
-from IPython import embed
 
 
 #datatype used to represent the solution
@@ -253,7 +252,7 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
 
     ##wrong_dets = np.sum(np.fabs(ut),0) < 1e-8
 
-    ##ut = ut[:,~wrong_dets]                           #odstraní nulové sloupcem vypočte
+    ##ut = ut[:,~wrong_dets]                           # remove zero columns
     ##LC =  np.dot(vt.T,(ut*s[:,None])).T    #L*C^-1  slow 
     
     #L = L.tocsr()
@@ -273,7 +272,7 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
     #
     
 
-    #D = np.diag(S1)                # čísla na diagonále nsjou setřízená!
+    #D = np.diag(S1)                # diagonal values are not sorted!
 
 
     #S1 = S1/D[:,None]
@@ -494,8 +493,6 @@ def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
     #print  time.time()-T
     
     #print K.shape
-    #import IPython
-    #IPython.embed()
     #print  'init', time.time()-T
     T = time.time()
     try:
@@ -527,16 +524,12 @@ def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
     #pcolormesh(BdMat.reshape(ny,nx,order='F'))
     #show()
 
-    #import IPython
-    #IPython.embed()
         
     
     LPK = to_dense(LPK) #2.5ms
         
     LPK = LPK[~zero_ins].T  #.5ms
     #LPK_ = (invsqrtD*LPK_).T
-    #import IPython
-    #IPython.embed()
     #print  'F.solve_L',time.time()-T
     T = time.time()
 
@@ -644,8 +637,6 @@ def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
 
 
     #T2 = time.time()
-    #import IPython
-    #IPython.embed()
     
     #LPK = random.randn(200, 6000)
     
@@ -901,10 +892,8 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
     #t = time.time()
     
     
-    #import IPython
-    #IPython.embed()
 
-    #TODO to kreslení udělat jako speciální třídu 
+    #TODO plotting as a separate class
     global nx, ny, tokamak 
     #print 'LastCycle',LastCycle
     from os.path import expanduser
@@ -1114,7 +1103,7 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
         #nDoF = ndets if bias else ndets-np.sum(w)
         nDoF = ndets  if bias else np.sum((1-w)**2)
         #nDoF = len(D)
-        #resid = 0 #BUG  ale pak ne vždy existuje chi2=0
+        #resid = 0 #BUG but then chi2=0 does not always exist
         
         if  g < g_min-5:
             if log_out:
@@ -1270,7 +1259,7 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
             else:   
                     g1 = g0 - .2
                     g2 = g0 + .2
-                    # derivaci lze vyjádřit analyticky!
+                    # the derivative can be expressed analytically
                     fg1 = CHI2(g1,prod[ts],resid[ts],log_out=True)
                     fg2 = CHI2(g2,prod[ts],resid[ts],log_out=True)
                     
@@ -1404,8 +1393,6 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
         
         w = w_i(np.median(g))
 
-        #import IPython
-        #IPython.embed()
         if positive_constrain :
             E,chi2 = ForcePositivity(E,W,g,V,D,prod,resid,ndets, BdMat,chi2,tokamak)
             #E,chi2 = ForcePositivity_old(E,V,D,BdMat,w,chi2,nx,ny, tokamak)
@@ -1465,7 +1452,7 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
     #positive_constrain = True
     
     
-    #TODO také by to šlo vyřešit přidáváním virtuálních detektorů do těch minim a řešit to iterativně.
+    #TODO alternatively add virtual detectors at the minima and iterate
 
         
 

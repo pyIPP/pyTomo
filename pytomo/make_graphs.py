@@ -262,11 +262,11 @@ def make_graphs(input_data, plot_svd = False):
     Tmat = results['Tmat_all']
     tvec = results['tvec']
     G = results['g'].T
-    G*= tokamak.norm    #convert from W/m^2/cm na W/m^3
+    G*= tokamak.norm    #convert from W/m^2/cm to W/m^3
     G_samples = results.get('g_samples',None)
     if G_samples is not None:
         G_samples = G_samples.T
-        G_samples*= tokamak.norm    #convert from W/m^2/cm na W/m^3
+        G_samples*= tokamak.norm    #convert from W/m^2/cm to W/m^3
    
     tsteps = len(tvec)
 
@@ -292,8 +292,7 @@ def make_graphs(input_data, plot_svd = False):
         retro[:,rem_dets] = (Tmat[rem_dets]*G).T
     except:
         print('error retro[:,rem_dets] = (Tmat[rem_dets]*G).T', Tmat.shape, rem_dets,shape, G.shape) 
-        import IPython
-        IPython.embed()
+        raise
     
     
 
@@ -361,8 +360,6 @@ def make_graphs(input_data, plot_svd = False):
         G  -= G0
         np.savez(tmp_folder+'/'+'data0_'+str(shot),data0=data_0)
         np.savez(tmp_folder+'/'+'G0_'+str(shot),  G0=G0)
-    #from IPython import embed
-    #embed()
     gres=G.reshape(tokamak.ny,tokamak.nx,tsteps, order='F')
     if G_samples is not None:
         gres_samples=G_samples.reshape(tokamak.ny,tokamak.nx,G_samples.shape[1],-1, order='F')
@@ -710,8 +707,6 @@ def make_graphs(input_data, plot_svd = False):
 
             #from subprocess import Popen, PIPE, STDOUT
 
-            #import IPython
-            #IPython.embed()
             #from subprocess import Popen, PIPE, STDOUT
             #mencoder "mf://'+tmp_folder+'/*1_rec_.png" -o movie_29624.avi -ovc lavc -lavcopts vcodec=mjpeg
             #os.system('mencoder "mf://'+tmp_folder+'/*1'+base+'.png" -o '+output_path\
@@ -2210,7 +2205,7 @@ def postprocessing_plot(input_data):
         ax.plot(magx[:,-1,it], magy[:,-1,it],'k-.',lw=.5)
         ax.yaxis.tick_right()
         ax.yaxis.set_label_position("right")
-        #BUG dělat contury z průměru?? 
+        #BUG contours from the mean?
         for A in rho_contours[4::5]: ax.plot(*A.T,color='b',lw=.5)
 
         fig.savefig(tmp_folder+'/emiss_contours.pdf')
@@ -2553,8 +2548,6 @@ def plot3Dprofile(G, tokamak):
     show()
     
 
-    import IPython
-    IPython.embed()
 
 
 def add_plot_description(shot,time,tok,diag,ax=None,txt=None):

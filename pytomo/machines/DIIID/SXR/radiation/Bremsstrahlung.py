@@ -172,7 +172,7 @@ def CalcBackgroundRadiation(ne_data,te_data,Zeff,filt=5,main_ion='D',impurity = 
 
     #ne,te,coeff = LoadAtomData( file)
     
-    #int_fun = RectBivariateSpline(te,ne,coeff[-1],kx=3, ky=3, s=0)  #BUG!!! je tu jen poslední iont! 
+    #int_fun = RectBivariateSpline(te,ne,coeff[-1],kx=3, ky=3, s=0)  #BUG only the last ion is used
     
     #prsx5 = int_fun.ev( log10(te_data).ravel(),log10(ne_data).ravel())
     
@@ -206,8 +206,6 @@ def CalcZ(te_data,element='W'):
     #assuming only W
     
     
-    #import IPython
-    #IPython.embed()
     path = os.path.dirname(os.path.realpath(__file__))
 
     file = 'lz_puetti_meanz.dat'   
@@ -341,8 +339,6 @@ def main():
     
 
     
-    import IPython
-    IPython.embed()
     
     
     

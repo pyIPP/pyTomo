@@ -58,19 +58,19 @@ import traceback
 
 
 
-#TODO okno s residuem - dát tam nahoru i jeden grafík s retrofitem vs orig data?? a měnit tanm obsh podle toho na který kanál kliknu, a spojit zoomování 
-#TODO normální ono na výběr kanálů, zapínání/vypínánání kanálů prostředním tlačítkem, 
+#TODO residuum window: add a plot of retrofit vs. data at the top, showing the clicked channel, and link the zooming
+#TODO proper channel selection window, toggle channels by the middle mouse button
 
 
-# TODO udělat aby to dovedlo trackovat frekvenci módu a pak to vzít v úvahu při friltraci
-# TODO aby to nenačítalo data pořád zvova, 
-# TODO proč se to 2x přepočte při změně kanálu? 
-#TODO jak vyřešit dvojítý přepočet při změně velikosti? 
+#TODO track the mode frequency and use it in the filtering
+#TODO do not reload the data repeatedly
+#TODO why is it recomputed twice when the channel changes?
+#TODO avoid the double recomputation on resize
 
-#proč je výsledek filtru, - komplexní fáze náhodné číslo? Zafixovat počáteční fázi? ale to nejde, výdyť to musí být fixní!! zafixovat počáteční fázi co od toho odčítám? 
+# why is the filter result (complex phase) random? Fix the initial phase? Not possible, it must follow the data
 
-#vzít v úvahu vzorkovací frekvenci kanálu
-#udělat korekci aplitudy u těch starých kanálů!!! ipp report o SXRstr 13
+# take the sampling frequency of the channel into account
+#TODO amplitude correction of the old channels (IPP report on SXR, p. 13)
 
 
 class MyFormatter(ScalarFormatter):   # improved format of axis
@@ -272,7 +272,7 @@ class SVDFilter():
         self.SXR_detectors=('G','H1','H2','H3','I1','I2','I3','J1','J2','J3','K1','K2','L','M')
 
         self.shot = shot
-        self.ind = ind  #BUG optializovat to ať se to zbytečně nenačítá celé!!
+        self.ind = ind  #BUG do not load everything unnecessarily
         self.fig = fig
         self.SpecWin=SpecWin
         self.det_ind = {}
@@ -370,7 +370,7 @@ class SVDFilter():
 
         print('data loaded')
         
-        #BUG načítat z tomografie!!
+        #BUG load from the tomography
         self.wrong_det = np.hstack(self.wrong_det+ [np.where(np.mean(self.data,0)<0)[0],np.where(np.any(np.isnan(self.data),0))[0]])
         self.wrong_det = np.r_[self.wrong_det,80]
         self.wrong_det = np.unique(self.wrong_det)
@@ -424,14 +424,12 @@ class SVDFilter():
 
 
         n_fft = 2**int(np.ceil(np.log2(nt+len(b)-1)))
-        fsig = fft(self.data,axis=0,n=n_fft)#použít RFFT? 
+        fsig = fft(self.data,axis=0,n=n_fft)# use rfft?
         fb   = fft(np.single(b),axis=0,n=n_fft)
 
 
 
 
-        #import IPython
-        #IPython.embed()
         #print self.err, offset,mean(offset)
 
         self.retrofit = np.zeros((nt-f_bank.shape[1]//2, self.ndets ),dtype=np.single)
@@ -508,8 +506,6 @@ class SVDFilter():
             filtered_harmonic = C1[(len(C1)-nt+f_bank.shape[1])//2:nt+len(b)-1-(len(C1)-nt+1)//2]
             
             
-            #import IPython
-            #IPython.embed()
 
             #shift array to the next harmonics
             fsig = self.shift_array(fsig,(nmax*n_fft)//nt)
@@ -644,13 +640,11 @@ class SVDFilter():
 
         #plot(tvec[:-f_bank.shape[1]/2], ang);show()
         #plot(tvec[:-f_bank.shape[1]/2], ang);show()
-        #embed()
         #plot(ang.mean(0))
             
         #for det in dets:
             #axvline(x=det-.5,c='k')
             
-        #embed()
             
         #ang = unwrap(angle((svd_filtered_harm[:,:,2])),axis=0)
         #ang -= ang.mean(0)
@@ -671,7 +665,7 @@ class SVDFilter():
 
 
 
-        #BUG neobtížnější kanál skrz střed ostrova 
+        #BUG the most difficult channel goes through the island centre
 
 
         ##f3 = figure(str(shot)+' retrofit')
@@ -810,7 +804,7 @@ class SVDFilter():
         #ax3.yaxis.set_major_formatter( NullFormatter() )
         #ax0.set_text()
         
-        #TODO aby to psalo čilso signálu co by se měl vyhodit ale i kód LOS
+        #TODO show the LOS name of the signal to remove, not only its number
         #signal_name = ax0.text(0.05,0.7, 'detektor',transform=ax0.transAxes,fontsize=10, backgroundcolor='w')
 
 
@@ -1441,8 +1435,6 @@ class STFTDisplay():
         #compute the signal transformation
         #BUG during zooming/unzooming is spectrogram computed two times, 
         #because of change of xlim and than chynge of ylim. 
-        #import IPython
-        #IPython.embed()
         import time
         t = time.time()
         #print self.method
@@ -1545,7 +1537,7 @@ class DataSettingWindow(QMainWindow):
         #self.shot = 29222
         #self.shot = 31533
 
-        #jak načítat data? povolit načtení celého signálu pro jeden výboj? 
+        # how to load the data? allow loading the whole signal of one discharge?
         self.parent = parent
         #self.SXR_detectors=('G','H1','H2','H3','I1','I2','I3','J1','J2','J3','K1','K2','L','M')
         self.det_num = []
@@ -1581,7 +1573,7 @@ class DataSettingWindow(QMainWindow):
         #self.on_draw()
     def load_data(self):
         return 
-        #BUG vyřešit pořádně!!
+        #BUG needs a proper solution
         #self.tvec = np.load('data/tvec_%d.npz'%(self.shot))['tvec']
         #self.signal = np.load('data/%s_%d.npy'%('I2',self.shot), mmap_mode='r')[:,8]#BUG
         
@@ -1647,7 +1639,7 @@ class DataSettingWindow(QMainWindow):
         try:
             np.savez(path, tvec = self.SVDF.tvec, data = self.SVDF.data, 
                         filtered=self.SVDF.retrofit)
-            #TODO musí se to uložit aby to bylo správně posunuté 
+            #TODO must be stored correctly shifted
             self.statusBar().showMessage('Saved to %s' % path, 2000)
         except:
             pass
@@ -2569,7 +2561,7 @@ class DataSettingWindow(QMainWindow):
                         tmin=xlims[0],tmax=xlims[1],fmin0=ylims[0],fmax0=ylims[1])
         
     
-        #BUG  misí se načíst data
+        #BUG the data must be loaded
         
 
 

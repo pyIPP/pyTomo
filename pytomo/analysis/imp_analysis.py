@@ -12,7 +12,6 @@ from matplotlib.backends.backend_agg import FigureCanvas as FigureCanvas
 from matplotlib.figure import Figure
 from multiprocessing import Process
 from time import sleep
-from IPython import embed 
 
 
 
@@ -137,7 +136,6 @@ def imp_analysis( input_data):
 
     for it,t in enumerate((tvec)):
         ind = slice(tvec_data.searchsorted(t-dt),tvec_data.searchsorted(t+dt)+1)
-        #embed()
         BR[it] = np.nanmean(BR_[ind],0)
         BR_low[it] = np.nanmean(BR_low_[ind],0)
         BR_high[it] = np.nanmean(BR_high_[ind],0)

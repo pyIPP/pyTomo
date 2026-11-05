@@ -15,7 +15,6 @@ from scipy.signal import fftconvolve, medfilt
 import time
 from multiprocessing import  cpu_count
 from multiprocessing.pool import Pool
-from IPython import embed
 import numpy
 
 def savitzky_golay(y, window_size, order, deriv=0, rate=1,firstvals=None, lastvals=None):
@@ -502,8 +501,6 @@ class loader_BOLO():
         #kappa =  self.MDSconn.get( "\\BOLOM::TOP.PRAD_01.PRAD:KAPPA").data()[:self.nl]
         print('loading data...')
         #dt = mean(diff(tvec))
-        #import IPython
-        #IPython.embed()
         TDI_data = ['dim_of('+TDIcall+name+'_V)', ]
         TDI_params = []
         for cam, index in self.cam_ind.items():
@@ -558,8 +555,6 @@ class loader_BOLO():
         print('Deconvolution using %s method'%method)
         t,x = self.deconvolve_bolo(tvec, data,tau,gamma,scrfact, method, drtau=drtau )
         print('Done')
-        #import IPython
-        #IPython.embed()
         from pytomo.shared_modules import MovingAveradge
         downsample = 40
         
@@ -580,8 +575,6 @@ class loader_BOLO():
 
         self.cache_fast =  pwr,pwr_err
 
-        #import IPython
-        #IPython.embed()
         ##pwr[self.tvec<3] = 0
         #plot(mean(pwr[(self.tvec>2)&(self.tvec<3)],0)/mean(power[(self.tvec>2)&(self.tvec<3)],0)/scrfact)
         #plot(mean(power[(self.tvec>2)&(self.tvec<3)],0))
@@ -602,8 +595,6 @@ class loader_BOLO():
         pwr = np.zeros((len(self.tvec), self.nl), dtype='single')
         pwr_err = np.zeros((len(self.tvec), self.nl), dtype='single')
         
-        import IPython
-        IPython.embed()
         
         from pytomo.shared_modules import MovingAveradge
         downsample = round(np.mean(np.diff(self.tvec))/np.mean(np.diff(t3)))
@@ -623,8 +614,6 @@ class loader_BOLO():
 
         self.cache_fast =  pwr,pwr_err
 
-        import IPython
-        IPython.embed()
         
         return self.tvec[imin:imax], pwr[imin:imax],pwr_err[imin:imax]
      
@@ -646,8 +635,6 @@ class loader_BOLO():
         plt.imshow(x1 , aspect='auto')
 
 
-        import IPython
-        IPython.embed()
         
         
 #imshow(x1, interpolation='nearest', aspect='auto',vmin=0)
@@ -854,8 +841,6 @@ class loader_BOLO():
         
         plt.ion()       
 
-        import IPython
-        IPython.embed()
         
         
  
@@ -865,8 +850,6 @@ class loader_BOLO():
 
         pwr = np.zeros((len(tvec), self.nl))
         dt = np.mean(np.diff(tvec))
-        #import IPython
-        #IPython.embed()
         
         if filtertype == 'richardson_lucy': #Richardson-Lucy deconvolution.
 
@@ -1006,7 +989,6 @@ class loader_BOLO():
                 smoothN = savitzky_golay(N, 101,1,firstvals=np.mean(N[:200]))
                 G = np.conj(H)*S/(H*np.conj(H)*S+smoothN)
                 pwr[:,ch]=  np.fft.irfft(G*fx)*tau[ch]/dt/scrfact[ch]
-           #embed()
         return tvec, pwr
        
     def get_data_realtime(self,tmin=-np.inf,tmax=np.inf):

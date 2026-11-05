@@ -99,8 +99,6 @@ def prepare_inputs(Tok, data, error_all, dets, tvec, Tmat, normData, G0, reg_par
     except:
         print('BdMat = (Tok.Transform.T*BdMat.T).T > .1', np.shape(Tok.Transform),Tok.npix,Tok.nx*Tok.ny)
         
-        import IPython
-        IPython.embed()
         raise
 
     Tmat = (Tok.Transform.T*Tmat.T).T  #Tok.Transform can have problems with __rmul__ 
@@ -738,7 +736,7 @@ def fast_svd(M, k):  # random projection SVD
 
 
 def svd_qr(A, tol = 1e-8, N = None): #rank revealing SVD
-    #TODO otestovat vliv C nebo F poradi c matici A na rychlost vypoctu
+    #TODO test the effect of C vs F order of A on the speed
     from  scipy.linalg import svd,qr
 
     swap = lambda x:x
@@ -752,7 +750,7 @@ def svd_qr(A, tol = 1e-8, N = None): #rank revealing SVD
     #else:
         #transpose = False
 
-    q,r = qr(A,overwrite_a=False, mode='economic', pivoting=False)  #BUG jde lépe, bez výpočetu Q!!?
+    q,r = qr(A,overwrite_a=False, mode='economic', pivoting=False)  # could be done without computing Q
     u, s, vt = svd(r,full_matrices = False, overwrite_a = True )
 
     #r, = qr(A, overwrite_a=False,mode='r',  check_finite=False)
@@ -936,7 +934,7 @@ def read_config(path, file = ""):
         elif '[]' in item: item = []
         elif 'None' in item: item = None
         elif np.isscalar(item): 
-            item = re.sub("[\[\]]", "", item) 
+            item = re.sub(r"[\[\]]", "", item) 
             item = item.split(",")
             typ = [int, float, str]
             for t in typ:
@@ -954,7 +952,7 @@ def read_config(path, file = ""):
 
 
 
-#TODO dodělat bolometrii centra plazmatu
+#TODO bolometry of the plasma centre
 def smooth(x,window_len=11,window='hanning',axis=-1):
     
     from scipy import signal 
