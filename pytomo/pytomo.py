@@ -268,6 +268,8 @@ def parse_command_line(inputs, argv=None):
                         action='store_true', dest='DEBUG')
     parser.add_argument("-o", "--output", dest='output_path', default=inputs['output_path'],
                         type=str,  help="Path were are printable plots saved")
+    parser.add_argument('--no_export', action='store_false', dest='export_results', default=True,
+                        help="do not copy the reconstruction (Emissivity_*.npz) to the output path")
     parser.add_argument('--enable_output',action='store_true', dest='enable_output',
                         default=inputs['enable_output'], help="Create plots in printable quality (pdf)")
     parser.add_argument("-n", "--noboundary", action='store_const',const=-1,   default=inputs['boundary'],

@@ -457,13 +457,14 @@ def make_graphs(input_data, plot_svd = False):
             np.savez_compressed(tmp_folder+'/'+name,gres=gres.astype(np.float16),tvec=tvec,\
                         rvec=xgrid,zvec=ygrid,inputs=inputs,gres_norm=gresnorm,BdMat=BdMat,
                         gres_samples=gres_samples, gres_samples_norm=gres_samples_norm)#,Rho=Rho)
-            if inputs['enable_output']:
+            inputs['tokamak_tmp'] = tokamak_tmp   # was restored only without enable_output
+            # the command line exports the result by default (export_results), the GUI on request
+            if inputs['enable_output'] or inputs.get('export_results', False):
                 copyfile(tmp_folder+'/'+name+'.npz',output_path+'/'+name+'.npz')
+                print('saved', output_path+'/'+name+'.npz')
                 if inputs['rem_back']:
                     copyfile(tmp_folder+'/'+'G0_'+str(shot)+'.npz',output_path+'/G0_'+str(shot)+'.npz')
                     copyfile(tmp_folder+'/'+'data0_'+str(shot)+'.npz',output_path+'/data0_'+str(shot)+'.npz')
-            else:
-                inputs['tokamak_tmp'] = tokamak_tmp
   
             print('done')
     except Exception as e:

@@ -14,7 +14,8 @@ def test_cli_reconstruction_writes_profiles(d3d_server, monkeypatch):
     import conftest
     conftest._loaded.clear()  # main() creates its own DIIID object (resets the global loader)
     inputs = default_inputs()
-    for f in glob.glob(os.path.join(inputs['tmp_folder'], 'Emissivity_*.npz')):
+    for f in glob.glob(os.path.join(inputs['tmp_folder'], 'Emissivity_*.npz')) + \
+            glob.glob(os.path.join(inputs['output_path'], 'Emissivity_*.npz')):
         os.remove(f)
     argv = ['pytomo', str(D3D_SHOT), '-t', 'D3D_SXR', '--tmin', '2.0', '--tmax', '2.02',
             '-R', '1', '-S', '1', '--solver', '3', '-x', '80', '-y', '120']
@@ -26,6 +27,8 @@ def test_cli_reconstruction_writes_profiles(d3d_server, monkeypatch):
     assert d['gres'].dtype == np.float16
     assert d['gres'].shape[:2] == (120, 80)
     assert np.isclose(d['tvec'][0], 2.0, atol=1e-3)
+    # exported to the output path by default
+    assert glob.glob(os.path.join(inputs['output_path'], os.path.basename(files[0])))
 
 
 def test_cli_rejects_unknown_solver(d3d_server, monkeypatch, capsys):
@@ -42,6 +45,10 @@ def _parse(argv):
     inputs = default_inputs()
     pytomo.parse_command_line(inputs, [str(D3D_SHOT)] + argv)
     return inputs
+
+
+def test_export_flag(d3d_server):
+    assert _parse([])['export_results'] and not _parse(['--no_export'])['export_results']
 
 
 def test_diagnostic_by_name_or_legacy_index(d3d_server):
