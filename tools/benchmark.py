@@ -35,10 +35,10 @@ def main(out=None):
     tok = timed('load data + equilibrium', loaddata, inputs)
     timed('geometry matrix', tok.prepare_tokamak)
     timed('prepare data (51 slices)', tok.prepare_data, 2.0, 2.05, 1, 1, 1.0, None, False)
-    timed('regularization matrix (aniso MFI)', mat_deriv_B, tok, np.array([2.0, 2.05]), 1, {'danis': 4})
-    for name, kw in [('SVD2', dict(solver=3)), ('SVD2 + positivity', dict(solver=3, positive_constrain=True)),
-                     ('QR', dict(solver=4))]:
-        inp, o = timed('reconstruction %s (51 slices)' % name, conftest.reconstruct, tok, regularization=1, **kw)
+    timed('regularization matrix (aniso MFI)', mat_deriv_B, tok, np.array([2.0, 2.05]), 'mfi_aniso', {'danis': 4})
+    for name, kw in [('SVD2', dict(solver='svd2')), ('SVD2 + positivity', dict(solver='svd2', positive_constrain=True)),
+                     ('QR', dict(solver='qr'))]:
+        inp, o = timed('reconstruction %s (51 slices)' % name, conftest.reconstruct, tok, regularization='mfi_aniso', **kw)
     timed('plots + profile export', make_graphs, (inp, tok, None, o))
     res['peak RSS MB'] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
     res['versions'] = dict(python=sys.version.split()[0], numpy=np.__version__)

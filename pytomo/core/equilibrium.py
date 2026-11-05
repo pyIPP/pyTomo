@@ -27,8 +27,14 @@ class FluxEquilibrium:
         assert self.psin.shape == (len(self.tvec), len(self.R), len(self.Z)), self.psin.shape
         self._splines = {}
         self._mappings = {}
+        self._rays = {}
 
     # ------------------------------------------------------------- time selection
+    # linear time interpolation in steps of 1/T_STEPS of the equilibrium time step: bounds the
+    # number of distinct equilibria (splines, surfaces) to T_STEPS per interval, however many
+    # time slices are reconstructed
+    T_STEPS = 20
+
     def _weights(self, t0, t1=None):
         """Time-slice weights: linear interpolation at t0, or the mean over [t0, t1]."""
         t = self.tvec
@@ -44,7 +50,7 @@ class FluxEquilibrium:
         if i == 0 or t[i] == t0 or len(t) == 1:
             w[i] = 1
         else:
-            f = (t0 - t[i - 1]) / (t[i] - t[i - 1])
+            f = np.round((t0 - t[i - 1]) / (t[i] - t[i - 1]) * self.T_STEPS) / self.T_STEPS
             w[i - 1], w[i] = 1 - f, f
         return w
 
@@ -80,6 +86,26 @@ class FluxEquilibrium:
                 self._mappings.pop(next(iter(self._mappings)))
         return self._mappings[key]
 
+    def rays(self, t0, t1=None, n_theta=100, n_ray=400):
+        """psin sampled along n_theta rays from the magnetic axis to the grid border,
+        memoized per time window (the spline evaluation dominates `surfaces`)."""
+        key = (n_theta, n_ray) + tuple(np.round(self._weights(t0, t1), 6))
+        if key not in self._rays:
+            spl, R0, Z0 = self.at(t0, t1)
+            theta = np.linspace(-np.pi, np.pi, n_theta)
+            c, s = np.cos(theta), np.sin(theta)
+            with np.errstate(divide='ignore'):  # distance from the axis to the grid border
+                rmax = np.min([np.where(c > 0, (self.R[-1] - R0) / c, np.inf),
+                               np.where(c < 0, (self.R[0] - R0) / c, np.inf),
+                               np.where(s > 0, (self.Z[-1] - Z0) / s, np.inf),
+                               np.where(s < 0, (self.Z[0] - Z0) / s, np.inf)], 0)
+            r = np.linspace(0, 1, n_ray)[None] * rmax[:, None]
+            psi = spl.ev(R0 + r * c[:, None], Z0 + r * s[:, None])
+            self._rays[key] = R0, Z0, r, c, s, psi
+            if len(self._rays) > 64:
+                self._rays.pop(next(iter(self._rays)))
+        return self._rays[key]
+
     def surfaces(self, levels, t0, t1=None, n_theta=100, n_ray=400):
         """Contours psin = levels found along rays from the magnetic axis.
 
@@ -88,16 +114,7 @@ class FluxEquilibrium:
         used, so the private flux region and the outer separatrix legs are not followed;
         levels not reached on a ray are placed at its last monotonic point.
         """
-        spl, R0, Z0 = self.at(t0, t1)
-        theta = np.linspace(-np.pi, np.pi, n_theta)
-        c, s = np.cos(theta), np.sin(theta)
-        with np.errstate(divide='ignore'):  # distance from the axis to the grid border
-            rmax = np.min([np.where(c > 0, (self.R[-1] - R0) / c, np.inf),
-                           np.where(c < 0, (self.R[0] - R0) / c, np.inf),
-                           np.where(s > 0, (self.Z[-1] - Z0) / s, np.inf),
-                           np.where(s < 0, (self.Z[0] - Z0) / s, np.inf)], 0)
-        r = np.linspace(0, 1, n_ray)[None] * rmax[:, None]
-        psi = spl.ev(R0 + r * c[:, None], Z0 + r * s[:, None])
+        R0, Z0, r, c, s, psi = self.rays(t0, t1, n_theta, n_ray)
         levels = np.atleast_1d(np.asarray(levels, dtype=np.float64))
         rl = np.empty((n_theta, levels.size))
         for k in range(n_theta):
