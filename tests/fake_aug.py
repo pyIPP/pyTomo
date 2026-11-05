@@ -1,7 +1,7 @@
 """Offline stand-in for the ASDEX Upgrade shotfile system and a synthetic AUG shot.
 
 `shotfile` mimics the part of machines/ASDEX/dd.py (libddww via ctypes) used by the
-ASDEX loaders, map_equ.py and mag_equ.py; the shotfiles live in the dict `DB`.
+ASDEX loaders and map_equ.py; the shotfiles live in the dict `DB`.
 `install()` replaces `pytomo.machines.ASDEX.dd` (and `dd_20180130`, imported by
 map_equ.py from the AFS python path) by this module.
 
@@ -120,7 +120,7 @@ def aug_equilibrium(**kw):
 
 
 def add_equilibrium(shot, eq, t_eq, diag='EQI', nrho=41):
-    """EQI/EQH shotfile as read by map_equ.equ_map and FPG used by mag_equ."""
+    """EQI/EQH shotfile as read by map_equ.equ_map (and FPG, formerly used by mag_equ)."""
     sf = _add(diag, shot)
     nt = len(t_eq)
     Ri = np.linspace(0.75, 2.67, 65)

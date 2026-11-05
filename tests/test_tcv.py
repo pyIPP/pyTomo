@@ -64,12 +64,13 @@ def test_xtomo_broken_channels_flagged(xtomo):
 
 
 def test_xtomo_flux_surfaces(tcv_db, xtomo):
-    # LIUQE psi matrix -> get_psi.GetRhoContours -> TCV.load_mag_equilibrium (rho_pol surfaces)
+    # LIUQE psi matrix used directly (core.equilibrium), surfaces in rho_pol
     eq = tcv_db[0]
     _, tok = xtomo
-    psin = eq.psin(tok.magx[:, :, 3], tok.magy[:, :, 3])
-    rho = np.linspace(0, 1, psin.shape[1])
-    assert np.abs(psin - rho**2)[:, 1:].max() < 0.02  # 0.012
+    t = tok.equilibrium.tvec[3]
+    rho, R, Z = tok.mag_equilibrium(t, return_mean=True, radial_coordinate='rho_pol')
+    psin = eq.psin(R, Z)
+    assert np.abs(psin - rho**2)[:, 1:].max() < 0.005
 
 
 def test_xtomo_svd2_reconstruction(tcv_db, xtomo):

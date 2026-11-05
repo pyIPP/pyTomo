@@ -70,15 +70,16 @@ class TCV(Tokamak):
         tcv_diags = ['XTOMO','AXUV','BOLO','DMPX','FIR','XTEPRO']
         self.shot = input_parameters['shot']
         self.program_path = input_parameters['program_path']
-        self.load_mag_equilibrium(input_diagn)
 
         if input_diagn in tcv_diags:
             coord= [0.624, 1.136, -0.75, 0.75]
             
             if input_diagn in ['DMPX','XTOMO','FIR','XTEPRO']:
                 #smallest boundary contaning the whole plasma
-                mag_boundary = [0.624, 1.136,round(float(self.magy.min())-.05,2),
-                                round(float(self.magy.max())+.05,2)]
+                eq = self.equilibrium
+                plasma = np.any(eq.psin < 1, axis=(0, 1))  # Z with plasma at any time
+                mag_boundary = [0.624, 1.136, round(float(eq.Z[plasma].min()) - .05, 2),
+                                round(float(eq.Z[plasma].max()) + .05, 2)]
                 coord = mag_boundary
 
         else:
@@ -196,7 +197,7 @@ class TCV(Tokamak):
             #pmds.mdsconnect( self.mds_server)
             print('connected to '+self.mds_server)
 
-            tvec,data,saturated,geom = get_xtomo.dget_xtomo(c,self.shot,tmax=self.tsurf[-1]+.1)
+            tvec,data,saturated,geom = get_xtomo.dget_xtomo(c,self.shot,tmax=self.equilibrium.tvec[-1]+.1)
             #pmds.mdsdisconnect()
             c.closeAllTrees()
 
@@ -285,7 +286,7 @@ class TCV(Tokamak):
             print('connected to '+self.mds_server)
 
             #pmds.mdsconnect( self.mds_server)
-            trange = [-.05, self.tsurf[-1]]
+            trange = [-.05, self.equilibrium.tvec[-1]]
    
 
             dmpx = get_dmpx.mpxdata(c,self.shot,'sfgev',time=trange)
@@ -596,7 +597,7 @@ class TCV(Tokamak):
             c= mds.Connection(self.mds_server )
             print('connected to '+self.mds_server)
 
-            tvec,data,saturated,geom = get_xtepro.dget_xtepro(c,self.shot,tmax=self.tsurf[-1]+0.1)
+            tvec,data,saturated,geom = get_xtepro.dget_xtepro(c,self.shot,tmax=self.equilibrium.tvec[-1]+0.1)
 
             
             #c.closeAllTrees()
@@ -753,125 +754,16 @@ class TCV(Tokamak):
         self.struct_dict['outer'] = x,y
 
   
-    def mag_equilibrium(self, tvec, **kwarg):
-        #BUG very ugly solution :( should not be stored at all 
-        rho,magx,magy = self.Tokamak.mag_equilibrium(self,tvec,**kwarg)
-
-
-        return rho,magx,magy
-        
-        
-        
-
-    def load_mag_equilibrium(self,input_diagn):
-        #  LOAD FIELD FROM NETWORK
-
-        print("load_mag_equilibrium, ",self.shot)
-
-        try:
-            #pp
-            d = np.load(self.program_path+'/machines/TCV/equilibrium/MagField_%d.npz'%self.shot)
-
-            self.tsurf = d['tsurf']
-            self.magx = d['magx']
-            self.magy = d['magy']
-            
-        except Exception as e:
-
-            import MDSplus as mds
-            c= mds.Connection(self.mds_server )
-
-            print('loading equilibrium')
-            from pytomo.machines.TCV.get_psi import get_psi
-            liuqenumber = 1  #BUG which one os the best?? 
-            tsurf,mag_axis,lcfs,rho,cnt = get_psi(c,self.shot,liuqenumber,True)
-
-            c.closeAllTrees()
-                
-
-            #pmds.mdsconnect(self.mds_server)  #adress of the MDS+ server
-
-            #pmds.mdsdisconnect()  
-            n_theta = 100
-            n_rho = len(cnt[0])+1
- 
-                      
-            self.magx = np.empty((n_theta, n_rho,len(tsurf)),dtype='single')
-            self.magy = np.empty((n_theta, n_rho,len(tsurf)),dtype='single')
-            self.tsurf = tsurf
-            
-            theta = np.linspace(-np.pi,np.pi,n_theta)
-            self.magx[:,0] = mag_axis[0]
-            self.magy[:,0] = mag_axis[1]
-            
-            
-                    
-        
-            #import IPython
-            #IPython.embed()
-            
-        
-
-
-            
-            
-            #interpolate data on the same value of theta values
-            for it, ct in enumerate(cnt):
-                #print it
-                for ir, cr in enumerate(ct[::-1]):
-                    if len(cr) > 3:
-                        theta_surf = np.arctan2(cr[:,0]-mag_axis[0][it],cr[:,1]-mag_axis[1][it])
-                        ind = np.argsort(theta_surf)
-                        cr_,theta_surf = cr[ind],theta_surf[ind]
-                        theta_surf = np.r_[theta_surf[-1]-2*np.pi,theta_surf,theta_surf[0]+2*np.pi] #periodicity
-                        cr_ = np.vstack((cr_[-1,],cr_,cr_[0,]))
-                        self.magx[:,-ir-1,it] = np.interp(theta,theta_surf,cr_[:,0])
-                        self.magy[:,-ir-1,it] = np.interp(theta,theta_surf,cr_[:,1])
-                        #import IPython
-                        #IPython.embed()
-                        #plot(cr[:,0], cr[:,1],'+')
-                        #bd = self.get_boundary(N=n_theta, coords =cr ,k=2)
-                        ##plot(bd[:,0], bd[:,1])
-                        #self.magx[:,-ir-1,it] = bd[:,0]
-                        #self.magy[:,-ir-1,it] = bd[:,1]
-
-                        
-
-                    else:
-                        #extrapolate this surface from the larger one
-                        self.magx[:,-ir-1,it] = (self.magx[:,-ir,it]-mag_axis[0][it])/(n_rho-ir)*(n_rho-ir-1.)+mag_axis[0][it]
-                        self.magy[:,-ir-1,it] = (self.magy[:,-ir,it]-mag_axis[1][it])/(n_rho-ir)*(n_rho-ir-1.)+mag_axis[1][it]
-
-                plt.show()
-            os.makedirs(self.program_path+'/machines/TCV/equilibrium', exist_ok=True)
-            np.savez_compressed(self.program_path+'/machines/TCV/equilibrium/MagField_%d.npz'%self.shot, 
-                    tsurf=self.tsurf, magx = self.magx, magy = self.magy)
-            
-            
-        if input_diagn in ['XTOMO','DMPX','FIR']: 
-       
-            
-            from pytomo.shared_modules import inside_convex_hull
-            from scipy.spatial import ConvexHull
-            points = np.c_[self.magx[:,-1,:].flatten(),self.magy[:,-1,:].flatten()]
-            hull = ConvexHull(points)
-           
-            separatrix = np.c_[points[hull.vertices,0], points[hull.vertices,1]]
-            separatrix = np.vstack([separatrix[-1],separatrix])
-            
-            
-            #from shared_modules import read_config
-            #input_parameters = read_config('tomography'+".cfg")
-            #magfield_shift = input_parameters['magfield_shift_lcfs']
-            #if not input_parameters['only_core_shift']:
-            #separatrix += magfield_shift
-
-       
-            #savetxt(self.program_path+'/machines/TCV/'+ input_diagn+'/border.txt',separatrix,fmt='%.4e')
-            #self.vessel_boundary = separatrix
-
-
-
+    def load_equilibrium(self):
+        """LIUQE poloidal flux (zero on the LCFS): psin = 1 - psi / psi_axis."""
+        import MDSplus
+        from pytomo.core.equilibrium import FluxEquilibrium
+        from pytomo.machines.TCV.get_psi import get_psi
+        c = MDSplus.Connection(self.mds_server)
+        tvec, axis, _, R, Z, psi, psi_axis = get_psi(c, self.shot, 1)
+        c.closeAllTrees()
+        psin = 1 - psi / psi_axis[:, None, None]  # (t, Z, R)
+        return FluxEquilibrium(tvec, R, Z, psin.transpose(0, 2, 1), axis[0], axis[1])
 
     def LOSextend(self,cam,xchords, ychords,show_los=False):
         #only the estimate!! not base on the camera geometry!!

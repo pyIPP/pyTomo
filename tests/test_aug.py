@@ -69,15 +69,8 @@ def _surface_error(eq, tok):
 
 
 def test_sxr_flux_surfaces(aug_db, aug_sxr):
-    # EQI PFM matrix -> map_equ.rhoTheta2rz (exact within 0.004) -> mag_equ: Fourier moments
-    # (python DESCUR fallback) and their order-30 polynomial fit in rho, which deviates near the edge
-    rho, err = _surface_error(aug_db[0], aug_sxr[1])
-    assert err[:, rho < 0.7].max() < 0.015
-    assert err[:, rho < 0.85].max() < 0.05
-
-
-@pytest.mark.xfail(strict=True, reason='target of direct psi(R,z) use instead of the surface parameterization')
-def test_sxr_flux_surfaces_target(aug_db, aug_sxr):
+    # EQI PFM matrix used directly (core.equilibrium); was up to 0.03 at rho 0.85 and
+    # 0.2-0.5 at the separatrix with the former Fourier-moment surface fit
     rho, err = _surface_error(aug_db[0], aug_sxr[1])
     assert err[:, rho < 0.98].max() < 0.01
 
@@ -90,8 +83,7 @@ def test_sxr_svd2_reconstruction(aug_db, aug_sxr):
     assert out['g'].shape == (len(out['tvec']), tok.nx * tok.ny)
     err = rel(out['g'].T, P)
     print('phantom error %.3f' % err)
-    # 0.09 (NumPy 2.x), 0.125 (NumPy 1.26): the flux surface fit in mag_equ differs, as for DIII-D
-    assert err < 0.16
+    assert err < 0.04  # 0.024 (was 0.09-0.125 with the former flux-surface fit)
     assert abs(out['g'].sum() / P.sum() - 1) < 0.02
 
 
@@ -134,5 +126,5 @@ def test_bolo_svd2_positive_reconstruction(aug_db, aug_bolo):
     P = phantom_grid(tok, eq, 'radiation', out['tvec'])
     err = rel(out['g'].T, P)
     print('phantom error %.3f' % err)
-    assert err < 0.40      # 0.31-0.32: hollow profile, poloidal artefacts of 131 LOS
+    assert err < 0.25      # 0.18 (0.31 with the former flux-surface fit): hollow profile, 131 LOS
     assert abs(out['g'].sum() / P.sum() - 1) < 0.05

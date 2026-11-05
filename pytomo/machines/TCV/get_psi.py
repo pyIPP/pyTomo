@@ -82,7 +82,7 @@ def get_psi(connect, shotnumber,liuqenumber=None,return_contours=False):
     
     
 
-    return time, mag_axis,lcfs,xmesh,ymesh, Psi
+    return time, mag_axis, lcfs, xmesh, ymesh, Psi, psi_axis
 
 
 def GetRhoContours(Rmesh,Zmesh, Psi,psi_axis,lcfs, N):
