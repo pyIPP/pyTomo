@@ -23,7 +23,9 @@ from pytomo.gui.qt import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, Q
 sys.path.append('../')
 from pytomo.make_graphs import CalcPoloidalModeSpectrum, make_graphs, make_svd, my_cmap_, postprocessing_plot
 from pytomo.gui.plots import ReconstructionView, ScaledImage, save_results
-from pytomo.analysis.sawtooths import sawtooths_detection
+from pytomo.analysis.sawtooths import plot_sawtooths, sawtooths_detection
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from pytomo.analysis.imp_analysis import imp_analysis
 import traceback
 from pytomo.prepare_data import loaddata
@@ -281,9 +283,25 @@ class MainWindow(QMainWindow):
         i_tab+=1
         
     
-        self.Picture_Sawtooths = ScaledImage()
-        self.horizontalLayout_Sawtooths.addWidget(self.Picture_Sawtooths)
+        self.saw_canvas = FigureCanvas(Figure((15, 6)))
+        self.saw_canvas.setSizePolicy(self.Expand)
+        self.horizontalLayout_Sawtooths.addWidget(self.saw_canvas)
         self.verticalLayout_Sawtooths.addLayout(self.horizontalLayout_Sawtooths)
+        # detection threshold: re-detects from the cached crash indicator, no recomputation
+        saw_row = QHBoxLayout()
+        self.saw_threshold = QDoubleSpinBox()
+        self.saw_threshold.setRange(0.5, 100)
+        self.saw_threshold.setSingleStep(0.5)
+        self.saw_slider = QSlider(Qt.Orientation.Horizontal)
+        self.saw_slider.setRange(5, 1000)         # threshold x 10
+        self.saw_slider.valueChanged.connect(lambda v: self.saw_threshold.setValue(v / 10))
+        self.saw_threshold.valueChanged.connect(lambda v: self.saw_slider.setValue(int(round(v * 10))))
+        self.saw_threshold.valueChanged.connect(self.changeSawThreshold)
+        saw_row.addWidget(QLabel('Detection threshold'))
+        saw_row.addWidget(self.saw_slider)
+        saw_row.addWidget(self.saw_threshold)
+        self.verticalLayout_Sawtooths.addLayout(saw_row)
+        self.saw_state = None
 
 
         # Impurities         
@@ -1315,6 +1333,13 @@ class MainWindow(QMainWindow):
         self.progressBar.reset()
 
 
+    def changeSawThreshold(self, threshold):
+        if self.saw_state is None:
+            return
+        self.saw_state['threshold'] = threshold
+        plot_sawtooths(self.saw_state, self.saw_canvas.figure, threshold)
+        self.saw_canvas.draw_idle()
+
     def enable_outputs(self, enabled):
         for b in self.export_buttons:
             b.setEnabled(enabled)
@@ -1418,10 +1443,11 @@ class MainWindow(QMainWindow):
                 img.setDevicePixelRatio(qtscale)
                 image.setPixmap(img)
                 
-        if self.sawtooths:
-            image = QPixmap(self.tmp_folder+'sawtooths%d.png'%self.shot)
-            image.setDevicePixelRatio(qtscale)
-            self.Picture_Sawtooths.setPixmap(image)
+        self.saw_state = getattr(self.thread, 'saw_state', None)
+        if self.sawtooths and self.saw_state is not None:
+            if self.saw_threshold.value() == self.saw_state['threshold']:
+                self.changeSawThreshold(self.saw_state['threshold'])
+            self.saw_threshold.setValue(self.saw_state['threshold'])
 
         if self.plot_all and self.reconstruct and tsteps > 1:
             self.slider_Impur.setVisible(True)
@@ -1661,6 +1687,7 @@ class MainThread(QThread):
         self.setObjectName('PyTOMO') 
         self.progress = IterateProgress(self,parent.progressBar)
         self.parent = parent
+        self.saw_state = None
 
     def prepare(self,setting, tokamak):
         self.setting = setting
@@ -1728,7 +1755,7 @@ class MainThread(QThread):
                 self.progress.iterateStep()
 
             if self.setting['sawtooths'] and self.setting['reconstruct']:
-                sawtooths_detection(output_list)
+                self.saw_state = sawtooths_detection(output_list)
                 self.progress.iterateStep()
 
             if self.setting['impurities'] and self.setting['reconstruct']:

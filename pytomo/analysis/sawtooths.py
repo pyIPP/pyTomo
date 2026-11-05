@@ -101,213 +101,195 @@ def inverse_radius(rho, events,sawtooths):
     
 
 
-def sawtooths_detection(input_data):
-    #BUG a lot of hardcoded constants!!
-    print('============== Sawtooths detection ===========')
-    #load data and all necessary variables 
-    global   plot_details, my_cmap
+def sawtooth_signal(tvec, emiss, rho, crash_time, max_dt):
+    """Normalised crash indicator from flux-surface-averaged emissivity `emiss` (nt, nrho):
+    ratio of the second to the first SVD component inside rho < 0.6, high-pass filtered
+    over `crash_time`, background removed over `max_dt` and scaled by its median deviation.
+    Crashes are positive peaks."""
+    u, s, v = fsvd(emiss[:, rho < 0.6], 2)
+    sig = u[:, 1] / (u[:, 0] + 1e-7)
+    sig = sig / np.mean(sig)
+    dt = (tvec[-1] - tvec[0]) / len(tvec)
 
-    input_parameters, tokamak, progress,results = input_data
+    sig = -win_diff(sig, max(1, int(crash_time / dt)))   # simple high pass filter
 
-    from pytomo.shared_modules import read_config
-    
-    local_path = input_parameters['local_path']
-    tmp_folder = input_parameters['tmp_folder']
-    output_path = input_parameters['output_path']
-    output_type = input_parameters['output_type']
-    input_parameters = read_config(local_path+'/tomography.cfg')
+    n_smooth = max(1, min(len(sig) // 2, 2 * (int(max_dt / dt) // 2) + 1))
+    for i in range(len(sig) // n_smooth + 1):           # remove background
+        ind = slice(i * n_smooth, min((i + 1) * n_smooth, len(sig)))
+        if ind.start >= len(sig):
+            break
+        sig[ind] -= np.median(sig[ind])
 
+    n = 6 * (int(max_dt / dt) // 2) + 1
+    for i in range(len(sig) // n + 1):                  # normalize
+        ind = slice(i * n, min((i + 1) * n, len(sig)))
+        if ind.start < len(sig):
+            sig[ind] /= 2 * np.median(abs(sig[ind]))
+
+    if np.all(np.isfinite(sig)):
+        sig *= np.sign(skew(sig))
+    return sig
+
+
+def detect_crashes(tvec, sig, threshold, crash_time):
+    """Indices and (sub-sample) times of peaks of `sig` above `threshold`."""
+    dt = (tvec[-1] - tvec[0]) / len(tvec)
+    if not np.all(np.isfinite(sig)):
+        return np.array([], dtype=int), np.array([])
+    i_saw = argrelmax(sig, order=max(1, int(2 * crash_time / dt)))[0]
+    i_saw = i_saw[(sig[i_saw] > threshold) & (i_saw > 0) & (i_saw < len(sig) - 1)]
+    times = np.array([poly_min(tvec[i], (tvec[i + 1] - tvec[i - 1]) / 2, sig[i - 1:i + 2]) for i in i_saw])
+    return i_saw, times
+
+
+def fsa_emissivity(results, tokamak):
+    """Flux surface averaged emissivity (nt, n_rho) and its rho grid."""
     tvec = results['tvec']
     G = results['g'].T
-
-    threshold = input_parameters['threshold']
-    min_dt = input_parameters.get('min_dt',1e-3)
-    max_dt = input_parameters['max_dt']
-    crash_time = input_parameters['crash_time']
-
     tsteps = len(tvec)
-    
-    
+    tind = np.int_(np.linspace(0, len(tvec) - 1, 20))
+    rhop, magx, magy = tokamak.mag_equilibrium(tvec[tind], return_mean=False)
+
+    scaling = np.array([tokamak.dx, tokamak.dy])
+    offset = np.array([tokamak.xmin, tokamak.ymin]) + scaling / 2
+    from scipy.ndimage import map_coordinates
+    gres = G.reshape(tokamak.ny, tokamak.nx, tsteps, order='F')
+    emiss = np.zeros((tsteps, np.size(magx, 1)))
+    for i in trange(tsteps, desc='Mapping Emiss to rho: '):
+        it = np.argmin(abs(tvec[tind] - tvec[i]))
+        coords = np.c_[magx[:, :, it].ravel(), magy[:, :, it].ravel()].T
+        idx = (coords - offset[:, None]) / scaling[:, None]
+        map_prof = map_coordinates(gres[..., i].T, idx, order=1).reshape(magy.shape[:2])
+        emiss[i] = np.mean(map_prof, 0)
+    return rhop, emiss
+
+
+def sawtooth_analysis(results, tokamak, params):
+    """Everything that does not depend on the detection threshold (the slow part)."""
+    tvec = results['tvec']
     if len(tvec) < 20:
         raise Exception('Too short signal')
-
-    
-    #calculate a FSA emissivity (duplicated by postprocessing!!)
-    tind = np.int_(np.linspace(0,len(tvec)-1,20))
-    rhop,magx, magy = tokamak.mag_equilibrium(tvec[tind],return_mean=False)
-
-    n_mag = np.size(magx,1)
-    emiss = np.zeros(( tsteps,n_mag))
-    rho = np.linspace(0,1,n_mag)
-
-    scaling = np.array([tokamak.dx,tokamak.dy])
-    offset = np.array([tokamak.xmin,tokamak.ymin])+scaling/2
-    
-    from scipy.ndimage import map_coordinates
-
-    
-    gres = G.reshape(tokamak.ny,tokamak.nx, tsteps, order='F')
-
-    for i in trange(tsteps,desc='Mapping Emiss to rho: '): 
-        it = np.argmin(abs(tvec[tind]-tvec[i]))
-        coords = np.c_[magx[:,:,it].ravel(),magy[:,:,it].ravel()].T
-        idx = (coords-offset[:,None])/ scaling[:,None]
-        map_prof = map_coordinates(gres[...,i].T,idx,order=1)
-        map_prof = map_prof.reshape(magy.shape[:2])
-        emiss[i]   = np.mean(map_prof,0)
-
-    #calculate a detection signal 
-    u,s,v = fsvd(emiss[:,rhop < 0.6],2)
- 
-    sig = u[:,1]/(u[:,0]+1e-7)/np.mean(u[:,1]/(u[:,0]+1e-7))
-
-    dt = (tvec[-1]-tvec[0])/len(tvec)
- 
-    #simple high pass filter
-    sig = -win_diff(sig,max(1,int(crash_time/dt)))
-    
-    #remove background
-    n_smooth = np.minimum(len(sig)//2,  2*(int(max_dt/dt)//2)+1)
-    
-
-    for i in range(len(sig)//n_smooth+1):
-        ind = slice(i*n_smooth, max((i+1)*n_smooth,len(sig)))
-        sig[ind]-= np.median(sig[ind])
-
-    #normalize 
-    n = 6*(int(max_dt/dt)//2)+1
-
-    for i in range(len(sig)//n+1):
-        ind = slice(i*n, min((i+1)*n,len(sig)))
-        sig[ind]/= 2*np.median(abs(sig[ind]))
- 
-    if not np.all(np.isfinite(sig)):
-        print('Sawtooth indicator is not finite')
-        return
-
-    noise_perc = np.sum(abs(sig-np.median(sig))/MAD(sig)<3)/float(len(sig))*100
+    rhop, emiss = fsa_emissivity(results, tokamak)
+    sig = sawtooth_signal(tvec, emiss, rhop, params['crash_time'], params['max_dt'])
+    return dict(tvec=tvec, G=results['g'].T, emiss=emiss, rho=np.linspace(0, 1, emiss.shape[1]),
+                sig=sig, crash_time=params['crash_time'], threshold=params['threshold'],
+                rho_label=tokamak.rho_label)
 
 
-    orientation = np.sign(skew(sig))
-    sig*= orientation
+def plot_sawtooths(state, fig, threshold=None):
+    """Detect the crashes for `threshold` and draw the overview into `fig`.
+    Returns (crash times, (times, inversion radii))."""
+    tvec, sig, emiss, rho = state['tvec'], state['sig'], state['emiss'], state['rho']
+    threshold = state['threshold'] if threshold is None else threshold
+    i_sawtooth, sawtooths = detect_crashes(tvec, sig, threshold, state['crash_time'])
 
-
-    #identify positions of the sawtooths
-    try:
-        i_sawtooth = np.array(argrelmax(sig, order= int(2*crash_time/dt)))
-        i_sawtooth = i_sawtooth[sig[i_sawtooth]> threshold   ]
-    except:
-        i_sawtooth = []
-    
-
-    
-    
-    fig = Figure((15,6))
-    FigureCanvas(fig)
-    
-    #plot results
-    axis = np.empty((2,2), dtype=object)
+    fig.clear()
+    axis = np.empty((2, 2), dtype=object)
     for i in range(axis.size):
-        axis.flat[i] = fig.add_subplot(2,2,i+1, sharex=axis[0,0])
+        axis.flat[i] = fig.add_subplot(2, 2, i + 1, sharex=axis[0, 0])
+    fig.subplots_adjust(hspace=0.07, wspace=0.07)
 
-    fig.subplots_adjust(hspace=0.07, wspace = 0.07)
+    [axis[0, 0].axvline(x=t, c='k', lw=.3) for t in sawtooths]
+    axis[0, 0].plot(tvec, sig, lw=.5)
+    axis[0, 0].axhline(y=MAD(sig))
+    axis[0, 0].axhline(y=-MAD(sig))
+    axis[0, 0].axhline(y=threshold, ls='--')     # the threshold actually used for the detection
+    axis[0, 0].plot(sawtooths, sig[i_sawtooth], 'o')
+    axis[0, 0].set_ylabel('Sawtooth signal')
+    axis[0, 0].set_xlim(tvec[0], tvec[-1])
+    if np.all(np.isfinite(sig)):
+        axis[0, 0].set_ylim(min(mquantiles(sig, 0.02)[0], threshold), max(sig.max(), threshold) * 1.05)
 
-
-    sawtooths = tvec[i_sawtooth]
-    sawtooths = [poly_min(tvec[i],(tvec[i+1]-tvec[i-1])/2,sig[i-1:i+2]) for i in i_sawtooth]
-    sawtooths = np.array(sawtooths)
-    
-   
-    [axis[0,0].axvline(x=t,c='k',lw=.3) for t in sawtooths]
-    axis[0,0].plot(tvec, sig,lw=.5)
-    axis[0,0].axhline(y=MAD(sig)  )
-    axis[0,0].axhline(y=-MAD(sig) )
-    axis[0,0].axhline(y=mquantiles(sig, 0.98)[0]*threshold,ls='--' )
-    axis[0,0].plot(sawtooths, sig[ i_sawtooth],'o')
-
-    axis[0,0].set_ylabel('Sawtooth signal')
-    axis[0,0].set_xlim(tvec[0],tvec[-1])
-    axis[0,0].set_ylim(mquantiles(sig,[0.02,1]))
-    
-
-    dt = np.diff(sawtooths)*1e3
-    axis[1,0].plot((sawtooths[1:]+sawtooths[:-1])/2,dt,'x')
-    axis[1,0].set_xlabel('time [s]')
-    axis[1,0].set_ylabel(r'$\Delta$ t [ms]')
-    axis[1,0].grid(True)
-    axis[1,0].set_ylim(0.,mquantiles(np.diff(tvec[i_sawtooth])*1e3,0.95)[0]*1.3)
-    axis[1,0].set_xlim(tvec[0],tvec[-1])
+    dt = np.diff(sawtooths) * 1e3
+    axis[1, 0].plot((sawtooths[1:] + sawtooths[:-1]) / 2, dt, 'x')
+    axis[1, 0].set_xlabel('time [s]')
+    axis[1, 0].set_ylabel(r'$\Delta$ t [ms]')
+    axis[1, 0].grid(True)
+    if np.size(dt) > 0:
+        axis[1, 0].set_ylim(0., mquantiles(dt, 0.95)[0] * 1.3)
+    axis[1, 0].set_xlim(tvec[0], tvec[-1])
     if np.size(dt) > 2:
-        axis[1,0].axhline(y=np.median(dt))
-        axis[1,0].text(.2,.8,str('%.1fms'%np.median(dt)),
-                    transform=axis[1,0].transAxes)
+        axis[1, 0].axhline(y=np.median(dt))
+        axis[1, 0].text(.2, .8, str('%.1fms' % np.median(dt)), transform=axis[1, 0].transAxes)
 
-    #analyze a sigle sawtooth crashes to identify an inverion radius
-    sawtooths = sawtooths[(sawtooths< tvec[-1]-4e-3)&(sawtooths> tvec[0]+2e-3)]
-    events_fsa = [emiss[tvec.searchsorted(s-2e-3):tvec.searchsorted(s+4e-3)-1] for s in sawtooths]
-    events = [G[:,tvec.searchsorted(s-2e-3):tvec.searchsorted(s+4e-3)-1] for s in sawtooths]
- 
-    for label in axis[0,0].get_xticklabels():   label.set_visible(False)
-    axis[0,0].xaxis.offsetText.set_visible(False)
-    
-    for label in axis[0,1].get_xticklabels():   label.set_visible(False)
-    axis[0,1].xaxis.offsetText.set_visible(False)
-    
-    
+    # analyze single sawtooth crashes to identify an inversion radius
+    sawtooths = sawtooths[(sawtooths < tvec[-1] - 4e-3) & (sawtooths > tvec[0] + 2e-3)]
+    events_fsa = [emiss[tvec.searchsorted(s - 2e-3):tvec.searchsorted(s + 4e-3) - 1] for s in sawtooths]
+
+    for ax in axis[0]:
+        for label in ax.get_xticklabels():
+            label.set_visible(False)
+        ax.xaxis.offsetText.set_visible(False)
+
+    axis[0, 1].grid(True)
+    axis[0, 1].set_ylabel('inversion radius ' + state['rho_label'])
+    axis[0, 1].set_ylim(0, .5)
+    axis[0, 1].set_xlim(tvec[0], tvec[-1])
+    axis[0, 1].yaxis.tick_right()
+    axis[0, 1].yaxis.set_label_position("right")
+
+    rho_inv_tvec, rho_inv = [], []
+    if len(events_fsa) > 0:  # evaluate only if some crashes were detected
+        rho_inv_tvec, rho_inv = inverse_radius(rho, events_fsa, sawtooths)
+    if len(rho_inv):
+        axis[1, 1].axhline(y=np.median(rho_inv), c='w')
+        axis[0, 1].plot(rho_inv_tvec, rho_inv, 'b.')
+        axis[0, 1].axhline(y=np.median(rho_inv))
+        axis[0, 1].text(.1, .8, str('$\\rho_{inv}$=%.2f' % np.median(rho_inv)), transform=axis[0, 1].transAxes)
+
+    axis[1, 1].set_xlabel('time [s]')
+    [axis[1, 1].axvline(x=t + np.mean(np.diff(tvec)), c='w', lw=.5) for t in sawtooths]
+    [axis[1, 1].axvline(x=t + np.mean(np.diff(tvec)), c='k', lw=.5, ls='--') for t in sawtooths]
+    axis[1, 1].yaxis.tick_right()
+    axis[1, 1].yaxis.set_label_position("right")
+    axis[1, 1].set_ylabel('emissivity/max(emissivity)')
+    axis[1, 1].set_xlim(tvec[0], tvec[-1])
+    norm_emiss = emiss / np.amax(emiss, 1)[:, None]
+    axis[1, 1].imshow(norm_emiss.T, vmin=0, vmax=mquantiles(norm_emiss, .999)[0],
+                      extent=(tvec[0], tvec[-1], 0, 1), origin='lower', aspect='auto')
+    axis[1, 1].set_ylim(0, 1)
+    return sawtooths, (np.array(rho_inv_tvec), np.array(rho_inv))
 
 
-    axis[0,1].grid(True)
-    axis[0,1].set_ylabel('inversion radius '+tokamak.rho_label)
+def sawtooth_parameters(inputs):
+    """[Sawtooths] section of tomography.cfg, overridden by values present in `inputs`."""
+    from pytomo.shared_modules import read_config
+    params = read_config(inputs['local_path'] + '/tomography.cfg')
+    params.setdefault('min_dt', 1e-3)
+    for key in ('min_dt', 'max_dt', 'crash_time', 'threshold'):
+        if key in inputs:
+            params[key] = inputs[key]
+    return params
 
-    axis[0,1].set_ylim(0,.5)
-    axis[0,1].set_xlim(tvec[0],tvec[-1])
-    axis[0,1].yaxis.tick_right()
-    axis[0,1].yaxis.set_label_position("right")
- 
-    
-    if len(events_fsa) > 0:  #evaluate only if some crashes was detected
-        rho_inv_tvec, rho_inv = inverse_radius(rho,  events_fsa,sawtooths)
 
-        axis[1,1].axhline(y=np.median(rho_inv),c='w')
-        axis[0,1].plot(rho_inv_tvec,rho_inv,'b.')
+def sawtooths_detection(input_data, threshold=None):
+    """Detect sawtooth crashes in the reconstructed emissivity, save the overview plot
+    and the crash times / inversion radii. Returns the analysis state, which can be
+    re-plotted with another threshold by `plot_sawtooths` (GUI slider)."""
+    print('============== Sawtooths detection ===========')
+    inputs, tokamak, progress, results = input_data
+    tmp_folder = inputs['tmp_folder']
+    state = sawtooth_analysis(results, tokamak, sawtooth_parameters(inputs))
+    if threshold is not None:
+        state['threshold'] = threshold
+    if not np.all(np.isfinite(state['sig'])):
+        print('Sawtooth indicator is not finite')
+        return state
+    save_sawtooths(state, inputs, tokamak.shot)
+    return state
 
-        axis[0,1].axhline(y=np.median(rho_inv))
-        axis[0,1].text(.1,.8,str('$\\rho_{inv}$=%.2f'%np.median(rho_inv))
-                   ,transform=axis[0,1].transAxes)
-        
-    axis[1,1].set_xlabel('time [s]')
-    #axis[1,1].set_ylim(0,.5)
-    [axis[1,1].axvline(x=t+np.mean(np.diff(tvec)),c='w',lw=.5) for t in sawtooths]
-    [axis[1,1].axvline(x=t+np.mean(np.diff(tvec)),c='k',lw=.5,ls='--') for t in sawtooths]
 
-    axis[1,1].yaxis.tick_right()
-    axis[1,1].yaxis.set_label_position("right")
-    axis[1,1].set_ylabel('emissivity/max(emissivity)')
-    axis[1,1].set_xlim(tvec[0],tvec[-1])
-
-   
-    extent=(tvec[0],tvec[-1],0,1)
-    axis[1,1].imshow(   (emiss/np.amax(emiss,1)[:,None]).T, vmin=0,
-               vmax=mquantiles(emiss/np.amax(emiss,1)[:,None],.999), 
-               extent=extent,origin='lower',aspect='auto')
-    
-    axis[1,1].set_ylim(0,1)
-    fig.savefig(tmp_folder+'/sawtooths'+str(tokamak.shot)+'.png',
-                bbox_inches='tight',transparent=True, dpi=82)
-
-    if input_parameters['enable_output']:
-        fig.savefig(output_path+'/sawtooths'+str(tokamak.shot)+'.'+output_type,
-                bbox_inches='tight',transparent=True, dpi=82)
-
-    
-    np.savetxt(tmp_folder+'/sawtooths_%d.txt'%tokamak.shot,sawtooths,
-                fmt='%.5g', header='sawtooth crashes [s]')
-    if len(events_fsa) > 0: 
-        np.savetxt(tmp_folder+'/sawtooth_inversion_radius_%d.txt'%tokamak.shot,
-                np.c_[rho_inv_tvec,rho_inv] ,fmt='%.5g',
-                header='sawtooth crashes [s], inversion radius')
-        
-        
-        
-        
-        
+def save_sawtooths(state, inputs, shot, threshold=None):
+    fig = Figure((15, 6))
+    FigureCanvas(fig)
+    sawtooths, (rho_inv_tvec, rho_inv) = plot_sawtooths(state, fig, threshold)
+    tmp_folder = inputs['tmp_folder']
+    fig.savefig(tmp_folder + '/sawtooths' + str(shot) + '.png', bbox_inches='tight', transparent=True, dpi=82)
+    if inputs['enable_output']:
+        fig.savefig(inputs['output_path'] + '/sawtooths' + str(shot) + '.' + inputs['output_type'],
+                    bbox_inches='tight', transparent=True, dpi=82)
+    np.savetxt(tmp_folder + '/sawtooths_%d.txt' % shot, sawtooths, fmt='%.5g', header='sawtooth crashes [s]')
+    if len(rho_inv):
+        np.savetxt(tmp_folder + '/sawtooth_inversion_radius_%d.txt' % shot, np.c_[rho_inv_tvec, rho_inv],
+                   fmt='%.5g', header='sawtooth crashes [s], inversion radius')
+    return sawtooths

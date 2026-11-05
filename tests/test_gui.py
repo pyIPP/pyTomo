@@ -185,3 +185,20 @@ def test_scaled_image_keeps_aspect(qapp, qtbot):
     shown = super(ScaledImage, label).pixmap()
     assert abs(shown.width() / shown.height() - 2) < 0.05
     assert label.pixmap() is pix
+
+
+def test_sawtooth_threshold_slider(window, qtbot):
+    """The threshold slider re-detects crashes from the cached indicator and redraws."""
+    import test_sawtooths as ts
+    from pytomo.analysis.sawtooths import sawtooth_signal
+    tvec, rho, emiss, crashes = ts.synthetic()
+    sig = sawtooth_signal(tvec, emiss, rho, 3e-4, 3e-2)
+    window.saw_state = dict(tvec=tvec, emiss=emiss, rho=rho, sig=sig, crash_time=3e-4,
+                            threshold=5., rho_label='rho')
+    window.saw_slider.setValue(5000)            # clipped to the maximum 100
+    assert window.saw_threshold.value() == 100
+    ax = window.saw_canvas.figure.axes[0]
+    assert len(ax.lines[-1].get_xdata()) == 0   # synthetic crashes peak at ~80
+    window.saw_threshold.setValue(5)
+    assert window.saw_slider.value() == 50
+    assert len(window.saw_canvas.figure.axes[0].lines[-1].get_xdata()) == len(crashes)
