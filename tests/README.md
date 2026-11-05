@@ -27,8 +27,7 @@ error signals `_Sn`, one disconnected and one non-Be-filter channel); BLC/BLB fo
 bolometers (131 LOS from `BOLO/detector_*.txt`, data divided by the ad hoc channel factors of
 `loader_BOLO`, one NaN channel). Brightness is integrated over the cones written by the real
 `load_geom` (virtual chords, `virt_chord_profile.txt`, curved `dist_*` chords). Phantom
-errors (SVD2, anisotropic MFI): SXR 0.09 (NumPy 2) / 0.125 (NumPy 1.26), BOLO with
-positivity 0.31.
+errors (SVD2, anisotropic MFI): SXR 0.024, BOLO with positivity 0.18.
 
 ### TCV (`fake_tcv.py`, `test_tcv.py`, shot 45000)
 
@@ -44,7 +43,7 @@ XTOMO 0.017, BOLO (64 LOS, positivity) 0.26.
 
 ```bash
 export PYSPECVIEW_PATH=/path/to/pyspecview   # optional, enables the roto_tomo tests
-python -m pytest                              # ~40 s
+python -m pytest                              # ~2 min
 ```
 
 GUI tests use `QT_QPA_PLATFORM=offscreen` (set automatically).
@@ -58,8 +57,11 @@ strict baseline tolerances) and `requirements-current.txt`.
 | `test_geometry_matrix.py` | line-of-sight geometry matrix generator (Numba) against analytic chord lengths and line integrals |
 | `test_d3d_sxr.py` | DIII-D SXR loading, calibration, equilibrium, geometry matrix, reconstruction vs. baseline and phantom, saved profile format, known limitations (xfail) |
 | `test_downstream_api.py` | functions used by `pyspecview/roto_tomo`, including the real `roto_tomo` module |
-| `test_gui.py` | main window, resizing, reconstruction in the worker thread, GUI stall time |
-| `test_cli.py` | `pytomo SHOT -t 21 -R 1 ...` writes the `Emissivity_*.npz` file |
+| `test_gui.py` | main window, resizing, reconstruction in the worker thread, GUI stall time, embedded plot and slider, exports (npz/PDF/movie), sawtooth threshold slider |
+| `test_cli.py` | `pytomo SHOT -t D3D_SXR -R 1 ...` writes and exports the `Emissivity_*.npz` file; diagnostic names, defaults and option precedence |
+| `test_sawtooths.py` | sawtooth crash detection and inversion radius on synthetic crashes |
+| `test_synthetic.py` | the analytic equilibrium and phantoms themselves |
+| `test_utils.py`, `test_sparse_cholesky.py` | option names, pedestal weight, index parsing, Zernike; LDL' adapter (scikit-sparse 0.4/0.5) |
 | `baseline/` | reference reconstructions (`make_baseline.py`) and timings (`tools/benchmark.py`) |
 | `test_aug.py`, `test_tcv.py` | AUG SXR/BOLO and TCV XTOMO/BOLO: loading, calibration, flagged channels, equilibrium, reconstruction vs. phantom |
 | `record_mds.py` | records the MDSplus data of a real run for offline replay |
@@ -73,7 +75,7 @@ Regenerate them only for an intended change of results:
 At DIII-D, record a shot once and replay it in tests:
 
 ```bash
-python tests/record_mds.py rec_180000 -- 180000 -t 21 --tmin 2 --tmax 2.1 -R 1
+python tests/record_mds.py rec_180000 -- 180000 -t D3D_SXR --tmin 2 --tmax 2.1 -R 1
 ```
 
 `record_mds.load_recording('rec_180000')` returns a server for `fake_mds.install()`.

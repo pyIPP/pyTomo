@@ -33,6 +33,10 @@ include = ["pytomo*"]
 [tool.setuptools.package-data]
 pytomo = ["*.cfg", "machines/**/*"]
 
+[tool.setuptools.exclude-package-data]
+"*" = ["__pycache__/*", "*.pyc", "*.nbi", "*.nbc"]
+pytomo = ["**/__pycache__/*", "**/*.pyc", "**/*.nbi", "**/*.nbc"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
