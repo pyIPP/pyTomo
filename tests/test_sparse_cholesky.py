@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from scipy import sparse
 
-from pytomo.sparse_cholesky import ldl, to_dense, CholmodError
+from pytomo.core.sparse_cholesky import ldl, to_dense, CholmodError
 
 
 def spd(n=60, seed=0):

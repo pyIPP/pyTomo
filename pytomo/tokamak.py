@@ -4,14 +4,14 @@ import os,sys
 import numpy as np
 import matplotlib
 from scipy import sparse
-from .shared_modules import debug,MovingAveradge,smooth
-from .orthogonal_trans import *
+from pytomo.shared_modules import debug, MovingAveradge, smooth
+from pytomo.core.orthogonal_trans import *
 import time
 from scipy.stats.mstats import mquantiles
 from scipy.signal import medfilt
 #from copy import deepcopy
-from . import config
-from .annulus import get_bd_mat
+from pytomo import config
+from pytomo.core.annulus import get_bd_mat
 import gc
 from scipy.interpolate import splprep, splev
 from scipy.interpolate import interp1d
@@ -235,7 +235,7 @@ class Tokamak(object):
         debug('prepare_tokamak')
 
         if True or not 'Tmat' in vars(self) or np.size(self.Tmat,1) != self.nx*self.ny :
-            from .geom_mat_setting import geom_mat_setting
+            from pytomo.core.geom_mat_setting import geom_mat_setting
             self.Tmat , self.Xchords, self.Ychords = geom_mat_setting(self,self.nx,  self.ny, self.virt_chord)
         
         self.correction_matrix = np.ones(self.npix)  # correction of artifacts in creation of the weigthing matrix 
@@ -623,7 +623,7 @@ class Tokamak(object):
         
     def prepare_emiss0(self, time):
         
-        from .phantom_generator import phantom_generator
+        from pytomo.core.phantom_generator import phantom_generator
         self.emiss_0 = phantom_generator(self,np.asarray(time), self.nx, self.ny, 
                                         profile = self.rad_profile )[3]
 

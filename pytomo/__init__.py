@@ -20,7 +20,7 @@ __author__ = "Tomas Odstrcil"
 
 
 def pytomo_class(*args, **kwargs):
-    from .pytomo import pytomo_class as _cls
+    from pytomo.pytomo import pytomo_class as _cls
     return _cls(*args, **kwargs)
     
 

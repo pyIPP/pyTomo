@@ -123,7 +123,7 @@ def r_V(eq, psin, n=600):
 
 
 def efit_signals(eq, shot, tree='EFIT01', t_eq=None, nR=65, nZ=129):
-    """gEQDSK/aEQDSK nodes used by geometry/DIIID/map_equ.py."""
+    """gEQDSK/aEQDSK nodes used by machines/DIIID/map_equ.py."""
     t_eq = np.arange(0.1, 6.0, 0.05) if t_eq is None else t_eq
     nt = len(t_eq)
     R = np.linspace(0.84, 2.54, nR)
@@ -137,7 +137,7 @@ def efit_signals(eq, shot, tree='EFIT01', t_eq=None, nR=65, nZ=129):
     A = '\\%s::TOP.RESULTS.AEQDSK' % tree
     ones = np.ones(nt)
     bdry = np.tile(eq.boundary(), (nt, 1, 1))
-    lim = np.loadtxt(__file__.rsplit('/', 2)[0] + '/pytomo/geometry/DIIID/SXR/border.txt')
+    lim = np.loadtxt(__file__.rsplit('/', 2)[0] + '/pytomo/machines/DIIID/SXR/border.txt')
     sig = {
         g + 'R': R, g + 'Z': Z,
         g + 'GTIME': t_eq * 1e3,
@@ -168,7 +168,7 @@ def time_trace(t):
 
 def sxr_slow_signals(eq, shot, geometry_path, profile='peaked', dt=1e-4, noise=0.002, seed=0):
     """Raw slow poloidal SXR signals [V] PTDATA2("SX90R{P,M}1S{ch}"), inverse of the calibration."""
-    from pytomo.geometry.DIIID.SXR.load_SXR import xraypaths, get_calib_fact
+    from pytomo.machines.DIIID.SXR.load_SXR import xraypaths, get_calib_fact
 
     rng = np.random.default_rng(seed)
     tvec = np.arange(-0.2, 6.5, dt)
@@ -192,7 +192,7 @@ def sxr_slow_signals(eq, shot, geometry_path, profile='peaked', dt=1e-4, noise=0
 
 def sxr_brightness(eq, profile='peaked'):
     """Noise free poloidal SXR brightness [W/m^2] of the 64 channels at full plasma."""
-    from pytomo.geometry.DIIID.SXR.load_SXR import xraypaths
+    from pytomo.machines.DIIID.SXR.load_SXR import xraypaths
     r1, z1, r2, z2, _ = xraypaths(1e6, toroidal=False)
     return line_integrals(eq, r1, z1, r2, z2, PROFILES[profile])
 

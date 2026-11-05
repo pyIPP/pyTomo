@@ -54,7 +54,7 @@ for tomography and command-line interface. All functions should be fully accesib
 
 
 
-from . import config
+from pytomo import config
 
 import sys,os
 from numpy import *
@@ -185,7 +185,7 @@ s
         copyfile(cfg_path,os.path.join(local_path,cfg_file+'.cfg'))
         
         print('Config file was copied from '+cfg_path)
-    from .shared_modules import read_config
+    from pytomo.shared_modules import read_config
     print('Load config from: ', local_path+cfg_file+".cfg")
     inputs = read_config(local_path+cfg_file+".cfg")
  
@@ -255,12 +255,12 @@ class pytomo_class:
 
     def run(self):
         #matplotlib.rcParams['backend'] = 'Qt5Agg'   
-        from .prepare_data import loaddata
+        from pytomo.prepare_data import loaddata
         tok = loaddata(self.inputs, useCache=False, prepare_tokamak = False)
          
         tok.prepare_tokamak()
          
-        from .main import tomography
+        from pytomo.main import tomography
         inputs, tokamak, progress, output = tomography(self.inputs, tok)
 
         return  tokamak, output
@@ -333,8 +333,8 @@ def main():
 
     matplotlib.rcParams.update(params)
 
-    from . import main
-    from .prepare_data import loaddata
+    from pytomo import main
+    from pytomo.prepare_data import loaddata
     inputs = loadSetting( )
 
     inputs['tmp_folder']  = os.path.expanduser(os.path.expandvars(inputs['tmp_folder' ]))
@@ -544,25 +544,25 @@ def main():
         tok.prepare_tokamak()
  
     if inputs['show_preview']:
-        from . import qt  # noqa: F401  selects the Qt binding for matplotlib
+        from pytomo.gui import qt as qt  # noqa: F401  selects the Qt binding for matplotlib
         import matplotlib.pyplot as plt
-        from .prepare_data import preview
+        from pytomo.prepare_data import preview
         plt.switch_backend('QtAgg')
         preview(plt.gcf(),inputs, tok,True, True)
         plt.show()
         sys.exit(0)
 
     elif inputs['deriv']:
-        from . import qt  # noqa: F401
+        from pytomo.gui import qt as qt  # noqa: F401
         import matplotlib.pyplot as plt
-        from .graph_derivation import graph_derivation
+        from pytomo.core.graph_derivation import graph_derivation
         plt.switch_backend('QtAgg')
         graph_derivation(4, tok)
         plt.show()
         sys.exit(0)
         
     elif inputs['proj']:
-        from .geom_mat_setting import loadgeometry,plot_projection_space
+        from pytomo.core.geom_mat_setting import loadgeometry, plot_projection_space
         
         xchords, ychords, distance, nl,virt_chord  = loadgeometry(tok.geometry_path, list(tok.detectors_dict.keys()),100)   
         plot_projection_space(tok,xchords, ychords, virt_chord,nl)
@@ -599,7 +599,7 @@ def startGUI(inputs, tok):
 
 
     try:
-        from . import GUI
+        from pytomo.gui import main_window as GUI
     except ImportError as details:
         print('PyQt6 (or PyQt5) is not available: %s\nFallback to noGUI version' % details)
         tok.prepare_tokamak()
@@ -629,7 +629,7 @@ def startCUI(inputs, tok):
     if not os.path.isdir( output_path):
         os.mkdir(output_path)
 
-    from .main import tomography
+    from pytomo.main import tomography
 
     inputs['postprocessing'] |= inputs['impurities']
     
@@ -637,7 +637,7 @@ def startCUI(inputs, tok):
         
         print('Reconstruction of shot '+str(inputs['shot'])+' started')
         output = tomography(inputs, tok)
-        from .make_graphs import make_graphs
+        from pytomo.make_graphs import make_graphs
 
         make_graphs(output)
 
@@ -645,27 +645,27 @@ def startCUI(inputs, tok):
             make_graphs(output,True)
                         
         if inputs['postprocessing'] and inputs['tsteps']>1:
-            from .make_graphs import postprocessing_plot
+            from pytomo.make_graphs import postprocessing_plot
             postprocessing_plot(output)
             
         if inputs['plot_poloidal_spectrum'] and inputs['tsteps']>1:
-            from .make_graphs import CalcPoloidalModeSpectrum
+            from pytomo.make_graphs import CalcPoloidalModeSpectrum
             CalcPoloidalModeSpectrum(output)
                         
         if inputs['sawtooths'] and inputs['tsteps']>1:
-            from .sawtooths import sawtooths_detection
+            from pytomo.analysis.sawtooths import sawtooths_detection
             sawtooths_detection(output)
 
         if inputs['impurities'] :
-            from .imp_analysis import imp_analysis
+            from pytomo.analysis.imp_analysis import imp_analysis
             imp_analysis(output)
         
         if inputs['plot_svd'] :
-            from .make_graphs import make_svd
+            from pytomo.make_graphs import make_svd
             make_svd(*output)
         
         if inputs['asymmetry']:
-            from .asymmetries import  EvalAsymmetry
+            from pytomo.analysis.asymmetries import EvalAsymmetry
             EvalAsymmetry(  output)
 
             

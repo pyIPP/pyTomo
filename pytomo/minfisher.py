@@ -11,7 +11,7 @@ from scipy.sparse.linalg import factorized
 import os
 from scipy.interpolate import *
 #import config 
-from .shared_modules import prepare_inputs, create_derivation_matrix, debug
+from pytomo.shared_modules import prepare_inputs, create_derivation_matrix, debug
 
 
 #AUTOR: Tomas Odstrcil  tomas.odstrcil@ipp.mpg.de
@@ -637,7 +637,7 @@ def plotG_chi2(TT, Ts,  H, fs,  BdMat, lam_prew, factor, Tok,lam_,chi2,g):
     import sys
     t = time.time()
     T = time.time()
-    from .tqdm import trange
+    from pytomo.utils.tqdm import trange
 
 
     D =  []

@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 
 pytest.importorskip('pytestqt')
-qt = pytest.importorskip('pytomo.qt')
-from pytomo.qt import QTimer, QMessageBox  # noqa: E402
+qt = pytest.importorskip('pytomo.gui.qt')
+from pytomo.gui.qt import QTimer, QMessageBox  # noqa: E402
 
 from conftest import default_inputs  # noqa: E402
 
@@ -18,7 +18,7 @@ def window(qapp, d3d_server):
     # One window per module: creating a second MainWindow in the same QApplication
     # currently segfaults (Qt object lifetime issue in GUI.py, see report).
     from conftest import _get_d3d_sxr, D3D_SHOT
-    from pytomo import GUI
+    from pytomo.gui import main_window as GUI
     mp = pytest.MonkeyPatch()
     # never block on modal dialogs
     mp.setattr(QMessageBox, 'question', staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
@@ -99,7 +99,7 @@ def test_cancel_reconstruction(window, qtbot):
 
 def test_toggle_all_controls(window, qtbot):
     """Every checkbox and combo box (and their slots) must work with the Qt binding in use."""
-    from pytomo.qt import QCheckBox, QComboBox
+    from pytomo.gui.qt import QCheckBox, QComboBox
     boxes = window.findChildren(QCheckBox)
     combos = window.findChildren(QComboBox)
     assert len(boxes) > 5 and len(combos) > 3
@@ -117,7 +117,7 @@ def test_toggle_all_controls(window, qtbot):
 
 def test_data_setting_window(window, qtbot):
     """The data selection / preprocessing window (data_preprocessing.py) opens and closes."""
-    from pytomo.data_preprocessing import DataSettingWindow
+    from pytomo.gui.data_preprocessing import DataSettingWindow
     window.showSetting()
     qtbot.wait(200)
     wins = [w for w in window.findChildren(DataSettingWindow)]

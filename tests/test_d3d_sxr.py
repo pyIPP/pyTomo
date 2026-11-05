@@ -84,7 +84,7 @@ def test_flux_surfaces_match_equilibrium(d3d_server, d3d_sxr):
 
 
 def _rho_field_error(eq, tok):
-    from pytomo.annulus import get_rho_field_mat
+    from pytomo.core.annulus import get_rho_field_mat
     rho = get_rho_field_mat(tok, T0)
     X, Y = np.meshgrid(tok.xgrid + tok.dx / 2, tok.ygrid + tok.dy / 2)
     psin = eq.psin(X, Y)
@@ -104,7 +104,7 @@ def test_rho_field_matrix_target(d3d_server, d3d_sxr):
 
 
 def test_boundary_matrix(d3d_server, d3d_sxr):
-    from pytomo.annulus import get_bd_mat
+    from pytomo.core.annulus import get_bd_mat
     _, eq = d3d_server
     _, tok = d3d_sxr
     outside = get_bd_mat(tok, time=T0).reshape(tok.ny, tok.nx, order='F')

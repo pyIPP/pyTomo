@@ -19,7 +19,7 @@ for p in (ROOT, TESTS):
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 os.environ.setdefault('MPLBACKEND', 'Agg')
-# pytest-qt must use the same binding as pytomo.qt (PYTOMO_QT=PyQt5 tests the PyQt5 fallback)
+# pytest-qt must use the same binding as pytomo.gui.qt (PYTOMO_QT=PyQt5 tests the PyQt5 fallback)
 os.environ.setdefault('PYTEST_QT_API', os.environ.get('PYTOMO_QT', 'PyQt6').lower())
 
 # isolated home, must be set before pytomo resolves '~'
@@ -30,7 +30,7 @@ import fake_mds  # noqa: E402
 
 D3D_SHOT = 163303           # peaked SXR profile
 D3D_SHOT_PEDESTAL = 163304  # pedestal-like SXR profile
-SXR_GEOM = os.path.join(ROOT, 'pytomo', 'geometry', 'DIIID', 'SXR')
+SXR_GEOM = os.path.join(ROOT, 'pytomo', 'machines', 'DIIID', 'SXR')
 BASELINE = os.path.join(TESTS, 'baseline')
 
 
@@ -52,7 +52,7 @@ def d3d_server():
 
 
 def default_inputs(**kw):
-    from pytomo import pytomo, config
+    from pytomo import pytomo; from pytomo import config
     inputs = pytomo.loadSetting()
     inputs.update(tok_index=21, shot=D3D_SHOT, tmin=2.0, tmax=2.05, n_cpu=2,
                   enable_output=False, save_profiles=True)

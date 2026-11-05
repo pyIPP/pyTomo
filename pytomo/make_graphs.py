@@ -2,12 +2,12 @@
 # -*- coding: utf-8 -*-
 import numpy as np
 import numpy.ma as ma
-from . import config
+from pytomo import config
 import time
 import sys,os
 import scipy as sp
 from scipy.stats.mstats import mquantiles
-from .tqdm import trange
+from pytomo.utils.tqdm import trange
 from shutil import copyfile
 from scipy.interpolate import interp1d
 from matplotlib.ticker import MaxNLocator,FormatStrFormatter,ScalarFormatter,NullFormatter
@@ -18,8 +18,8 @@ from matplotlib.backends.backend_agg import FigureCanvas as FigureCanvas
 from matplotlib import colors,cbook,cm
 from matplotlib.colors import Normalize
 
-from .shared_modules import fsvd,fast_svd,debug, get_rho_tan
-from .annulus import get_bd_mat, get_rho_field_mat
+from pytomo.shared_modules import fsvd, fast_svd, debug, get_rho_tan
+from pytomo.core.annulus import get_bd_mat, get_rho_field_mat
 try:
     from multiprocessing import Process, Pool
     import threading
@@ -561,7 +561,7 @@ def make_graphs(input_data, plot_svd = False):
         n_rho = np.sum(rho<=1.)
         theta_star_contours_R = np.zeros((tsteps,n_rho, 20))
         theta_star_contours_Z = np.zeros((tsteps,n_rho, 20))
-        from .tqdm import tqdm,trange
+        from pytomo.utils.tqdm import tqdm, trange
         for it in trange(tsteps,desc='Calculate theta star: '):
             rhop_,magx_, magy_ = tokamak.mag_equilibrium(tvec[it],return_mean=True,n_theta=200,rho=rho)
 
@@ -679,7 +679,7 @@ def make_graphs(input_data, plot_svd = False):
     
 
         else:
-            from .tqdm import tqdm
+            from pytomo.utils.tqdm import tqdm
             for a in tqdm(args,desc='single thread plotting: '):
                 plot_method(a)
                 matplotlib_image(a)
@@ -860,7 +860,7 @@ def matplotlib_data_tg(params):
     T = time.time()
     from collections import OrderedDict
     from scipy.ndimage import map_coordinates
-    from .shared_modules import MovingAveradge,extrap1d
+    from pytomo.shared_modules import MovingAveradge, extrap1d
 
     if os.name != 'nt':
         os.nice(3)
@@ -1351,7 +1351,7 @@ def matplotlib_image(params):
     FigureCanvas(fig)
 
     if plot_details['plot_chords']:  # !! allow plotting of chords !!! 
-        from .geom_mat_setting import loadgeometry
+        from pytomo.core.geom_mat_setting import loadgeometry
         Xchord, Ychord, distance, nl,virt_chord  = loadgeometry(plot_details['geometry_path'],
                                                 list(plot_details['detectors_dict'].keys()), 1)   
         Xchord = Xchord[:,dets]
@@ -2094,7 +2094,7 @@ def postprocessing_plot(input_data):
                         line = l
                 rho_contours.append(line)    
                 
-            from .shared_modules import fitEllipse
+            from pytomo.shared_modules import fitEllipse
    
             elong = np.ones(len(rho_contours))*np.nan
             Rc = np.ones(len(rho_contours))*np.nan
@@ -2596,7 +2596,7 @@ def colorLOS_plot(time,data,error, magx_all,magy_all,extent,G,show_background=Fa
             if np.size(struct)>1:
                 ax.plot(struct[0], struct[1], line_c,lw=.5)
        
-    from .geom_mat_setting import loadgeometry
+    from pytomo.core.geom_mat_setting import loadgeometry
     xchords, ychords, distance, nl,virt_chord  = loadgeometry(tokamak.geometry_path, list(tokamak.detectors_dict.keys()), 1)   
   
         

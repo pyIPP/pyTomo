@@ -73,16 +73,16 @@ def aux():
 
 
 def test_imported_names():
-    from pytomo.mat_deriv_B import mat_deriv_B  # noqa: F401
+    from pytomo.core.mat_deriv_B import mat_deriv_B  # noqa: F401
     from pytomo.shared_modules import read_config  # noqa: F401
-    from pytomo.graph_derivation import graph_derivation  # noqa: F401
-    from pytomo.geom_mat_setting import geom_mat_setting, prune_geo_matrix  # noqa: F401
-    from pytomo.annulus import get_bd_mat, get_rho_field_mat  # noqa: F401
+    from pytomo.core.graph_derivation import graph_derivation  # noqa: F401
+    from pytomo.core.geom_mat_setting import geom_mat_setting, prune_geo_matrix  # noqa: F401
+    from pytomo.core.annulus import get_bd_mat, get_rho_field_mat  # noqa: F401
     from pytomo.make_graphs import LogFormatterTeXExponent  # noqa: F401
     import pytomo.config  # noqa: F401
     # roto_tomo does `import pytomo.geometry.DIIID as Tok; Tok(diag, inputs, ...)`
-    import pytomo.geometry.DIIID as D3D
-    import pytomo.geometry.ASDEX as AUG
+    import pytomo.machines.DIIID as D3D
+    import pytomo.machines.ASDEX as AUG
     assert callable(D3D) and callable(AUG)
 
 
@@ -99,7 +99,7 @@ def test_read_config_types():
 
 
 def test_rho_field_and_boundary(aux):
-    from pytomo.annulus import get_bd_mat, get_rho_field_mat
+    from pytomo.core.annulus import get_bd_mat, get_rho_field_mat
     tok, psin = aux
     rho = get_rho_field_mat(tok, T0).reshape(psin.shape)
     inside = psin < 0.95
@@ -112,7 +112,7 @@ def test_rho_field_and_boundary(aux):
 
 
 def test_anisotropic_derivative_matrices(aux):
-    from pytomo.mat_deriv_B import mat_deriv_B
+    from pytomo.core.mat_deriv_B import mat_deriv_B
     tok, psin = aux
     Bmat, diag_mat = mat_deriv_B(tok, 0, 1, {})
     assert len(Bmat) == 4 and len(diag_mat) == 5
@@ -125,7 +125,7 @@ def test_anisotropic_derivative_matrices(aux):
 
 @pytest.mark.parametrize('reg,n', [(0, 2), (2, 2), (4, 1)])
 def test_isotropic_derivative_matrices(aux, reg, n):
-    from pytomo.mat_deriv_B import mat_deriv_B
+    from pytomo.core.mat_deriv_B import mat_deriv_B
     tok, _ = aux
     Bmat, _ = mat_deriv_B(tok, 0, reg, {})
     assert len(Bmat) == n
@@ -139,7 +139,7 @@ def test_isotropic_derivative_matrices(aux, reg, n):
 
 
 def test_prune_geo_matrix():
-    from pytomo.geom_mat_setting import prune_geo_matrix
+    from pytomo.core.geom_mat_setting import prune_geo_matrix
     T = sparse.random(10, 12, density=0.5, format='csr', random_state=0)
     BdMat = np.zeros((3, 4), dtype=bool)
     BdMat[0] = True
@@ -173,9 +173,9 @@ def roto_tomo():
 
 def test_roto_tomo_regularization_pipeline(roto_tomo, d3d_server, d3d_sxr):
     """Reproduces the pytomo calls of Roto_tomo.prepare_tomo with an analytic equilibrium."""
-    from pytomo.annulus import get_bd_mat, get_rho_field_mat
-    from pytomo.geom_mat_setting import geom_mat_setting, prune_geo_matrix
-    from pytomo.mat_deriv_B import mat_deriv_B
+    from pytomo.core.annulus import get_bd_mat, get_rho_field_mat
+    from pytomo.core.geom_mat_setting import geom_mat_setting, prune_geo_matrix
+    from pytomo.core.mat_deriv_B import mat_deriv_B
     _, eq = d3d_server
     _, tok = d3d_sxr
     rhop, magr, magz = flux_surfaces(eq, n_rho=50, n_theta=100)
@@ -234,7 +234,7 @@ import tests.fake_mds as fm; fm.install(fm.FakeServer({}))
 if %r == 'PyQt5':
     import PyQt5.QtWidgets          # pyspecview imports PyQt5 first
 import roto_tomo.roto_tomo as R
-from pytomo import qt
+from pytomo.gui import qt
 from matplotlib.figure import Figure
 app = qt.QApplication([])
 canvas = R.FigureCanvas(Figure())

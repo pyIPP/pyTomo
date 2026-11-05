@@ -22,7 +22,7 @@ def main(out=None):
     fake_mds.synthetic_d3d({conftest.D3D_SHOT: 'peaked'}, conftest.SXR_GEOM + os.sep)
     conftest._prepare_local_files()
     from pytomo.prepare_data import loaddata
-    from pytomo.mat_deriv_B import mat_deriv_B
+    from pytomo.core.mat_deriv_B import mat_deriv_B
     from pytomo.make_graphs import make_graphs
 
     def timed(name, f, *a, **k):

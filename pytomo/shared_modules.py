@@ -12,11 +12,11 @@ from scipy.sparse import spdiags, eye
 from scipy.sparse.linalg import spsolve
 import os.path
 from scipy.io import loadmat, savemat
-from . import config
+from pytomo import config
 from copy import deepcopy
 from scipy.signal import convolve, fftconvolve, medfilt2d, convolve2d,fftconvolve
 from scipy.optimize import minimize
-from .annulus import get_bd_mat
+from pytomo.core.annulus import get_bd_mat
 from scipy.linalg import solve_triangular, sqrtm
 
 from scipy.interpolate import RectBivariateSpline
@@ -62,7 +62,7 @@ def prepare_inputs(Tok, data, error_all, dets, tvec, Tmat, normData, G0, reg_par
     
  
     #remove elements of the projection matrix out of the boundary
-    from .geom_mat_setting import prune_geo_matrix
+    from pytomo.core.geom_mat_setting import prune_geo_matrix
     
     bd_len = int(2*np.pi*np.sqrt(nx*nx))
     bnd = Tok.get_boundary( bd_len,time=tvec.mean())
@@ -113,7 +113,7 @@ def prepare_inputs(Tok, data, error_all, dets, tvec, Tmat, normData, G0, reg_par
 
     
 
-    from .mat_deriv_B import mat_deriv_B
+    from pytomo.core.mat_deriv_B import mat_deriv_B
     Bmat, diag_mat = mat_deriv_B(Tok, tvec,regularization, reg_params)
     error = np.single(error)
 
