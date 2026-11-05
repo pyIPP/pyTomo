@@ -114,8 +114,7 @@ Not done, in suggested order:
 5. **Loaders**: `DIIID` and `ASDEX` keep their data loader in a module global (only the most
    recently created object returns correct data); TCV writes caches into its program
    directory; DIII-D SXR calibration files are read from the local `~/tomography` copy.
-6. **roto_tomo**: remove its obsolete `use_pfm` attribute.
-7. `detector_optimisation` (named in the spec) does not exist in this repository.
+6. `detector_optimisation` (named in the spec) does not exist in this repository.
 
 Needs user input or data: real DIII-D data for regression tests (`tests/record_mds.py`
 records a run for offline replay), confirmation of the XTOMO calibration.
