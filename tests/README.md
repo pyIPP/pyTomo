@@ -11,6 +11,35 @@ module that serves a synthetic DIII-D shot:
 Shot 163303 has a peaked SXR profile, shot 163304 a pedestal-like profile with a
 steep edge gradient. The known phantom gives an absolute accuracy reference.
 
+Shared analytic parts (equilibrium, phantoms, line integrals over pyTomo's fan/curved
+chord model) are in `tests/synthetic.py`. `Equilibrium(xpoint=(R, Z))` adds a current
+filament that makes a diverted equilibrium with an X-point (not yet used by a machine test).
+
+### ASDEX Upgrade (`fake_aug.py`, `test_aug.py`, shot 36000)
+
+`fake_aug.install()` replaces `machines/ASDEX/dd.py` (libddww shotfile reader) and
+`dd_20180130` (imported by `map_equ.py`) by an in-memory shotfile system with the
+calls the loaders use (`Open`, `GetSignal`, `GetTimebase`, `GetParameter`, `cShotNr`, ...).
+The shot has: EQI with the PFM psi(R,z,t) matrix on the Ri/Zj grid, PFxx, SSQ, PFL/TFLx/Vol/...
+profiles and FPG; CSX/SSX slow SXR (208 LOS with the camera geometry of
+`machines/ASDEX/SXR/detector_*.txt`, int16 counts inverting the MULTIA/SHIFTB calibration,
+error signals `_Sn`, one disconnected and one non-Be-filter channel); BLC/BLB foil
+bolometers (131 LOS from `BOLO/detector_*.txt`, data divided by the ad hoc channel factors of
+`loader_BOLO`, one NaN channel). Brightness is integrated over the cones written by the real
+`load_geom` (virtual chords, `virt_chord_profile.txt`, curved `dist_*` chords). Phantom
+errors (SVD2, anisotropic MFI): SXR 0.09 (NumPy 2) / 0.125 (NumPy 1.26), BOLO with
+positivity 0.31.
+
+### TCV (`fake_tcv.py`, `test_tcv.py`, shot 45000)
+
+Served by the fake MDSplus server: LIUQE `\results::psi` (psi(R,Z,t), zero on the LCFS),
+`psi_axis`, axis and clockwise LCFS contour; XTOMO raw D-tAcq channels (int16) with
+amplifier gains, inverting the calibration of `get_xtomo.py` (etendue, `TOMOCal` efficiency)
+and emulating the cabling permutation and the reversed camera I; BOLO `\base::bolo:*`
+voltages and calibration. TCV writes caches and geometry into its program directory, so the
+tests run on a temporary copy of `machines/TCV` (`fake_tcv.program_copy()`). Phantom errors:
+XTOMO 0.017, BOLO (64 LOS, positivity) 0.26.
+
 ## Running
 
 ```bash
@@ -32,6 +61,7 @@ strict baseline tolerances) and `requirements-current.txt`.
 | `test_gui.py` | main window, resizing, reconstruction in the worker thread, GUI stall time |
 | `test_cli.py` | `pytomo SHOT -t 21 -R 1 ...` writes the `Emissivity_*.npz` file |
 | `baseline/` | reference reconstructions (`make_baseline.py`) and timings (`tools/benchmark.py`) |
+| `test_aug.py`, `test_tcv.py` | AUG SXR/BOLO and TCV XTOMO/BOLO: loading, calibration, flagged channels, equilibrium, reconstruction vs. phantom |
 | `record_mds.py` | records the MDSplus data of a real run for offline replay |
 
 Baselines were recorded with Python 3.12 / NumPy 1.26 / SciPy 1.13 / Matplotlib 3.8.
