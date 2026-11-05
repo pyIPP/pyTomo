@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 import numpy as np
+from contextlib import contextmanager
 import pickle
 import sys
 import os
@@ -20,7 +21,8 @@ from pytomo.gui.qt import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, Q
 
 
 sys.path.append('../')
-from pytomo.make_graphs import CalcPoloidalModeSpectrum, make_graphs, make_svd, postprocessing_plot
+from pytomo.make_graphs import CalcPoloidalModeSpectrum, make_graphs, make_svd, my_cmap_, postprocessing_plot
+from pytomo.gui.plots import ReconstructionView, ScaledImage, save_results
 from pytomo.analysis.sawtooths import sawtooths_detection
 from pytomo.analysis.imp_analysis import imp_analysis
 import traceback
@@ -43,6 +45,15 @@ Tomáš Odstrčil,(Michal Odstrčil), IPP, 2015
 """
 
 
+
+
+@contextmanager
+def busy_cursor():
+    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+    try:
+        yield
+    finally:
+        QApplication.restoreOverrideCursor()
 
 
 def is_anisotropic(regularization):
@@ -84,21 +95,9 @@ class MainWindow(QMainWindow):
         self.tab_widget_reconstruction.setSizePolicy(self.Expand)
         self.verticalLayout_rec = QVBoxLayout(self.tab_widget_reconstruction)
         self.horizontalLayout_rec = QHBoxLayout()
-        #preview right
-        self.Picture_recons_1 = QLabel()
-        #self.Picture_recons_1.setText('Preview profile X')
-        self.Picture_recons_1.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_recons_1.setScaledContents(True)
-        self.Picture_recons_1.setSizePolicy(self.Fixed)
-        self.horizontalLayout_rec.addWidget(self.Picture_recons_1)
-
-
-        #preview left
-        self.Picture_recons_2 = QLabel()
-        self.Picture_recons_2.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_recons_2.setScaledContents(True)
-        self.Picture_recons_2.setSizePolicy(self.Fixed)
-        self.horizontalLayout_rec.addWidget(self.Picture_recons_2)
+        cmap = setting.get('cmap', 'ingesson')
+        self.rec_view = ReconstructionView(self, cmap=my_cmap_ if cmap == 'ingesson' else cmap)
+        self.horizontalLayout_rec.addWidget(self.rec_view)
         self.verticalLayout_rec.addLayout(self.horizontalLayout_rec)
         # slider
         self.slider_rec = QSlider(Qt.Orientation.Horizontal)
@@ -140,17 +139,11 @@ class MainWindow(QMainWindow):
         i_tab+=1
         
         #SVD right
-        self.Picture_SVD_1 = QLabel()
-        self.Picture_SVD_1.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_SVD_1.setScaledContents(True)
-        self.Picture_SVD_1.setSizePolicy(self.Fixed)
+        self.Picture_SVD_1 = ScaledImage()
         self.horizontalLayout_SVD.addWidget(self.Picture_SVD_1)
         #SVD left
 
-        self.Picture_SVD_2 = QLabel()
-        self.Picture_SVD_2.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_SVD_2.setScaledContents(True)
-        self.Picture_SVD_2.setSizePolicy(self.Fixed)
+        self.Picture_SVD_2 = ScaledImage()
         self.horizontalLayout_SVD.addWidget(self.Picture_SVD_2)
         self.verticalLayout_SVD.addLayout(self.horizontalLayout_SVD)
         
@@ -176,17 +169,11 @@ class MainWindow(QMainWindow):
         i_tab+=1
 
         #postprocess right
-        self.Picture_position_1 = QLabel()
-        self.Picture_position_1.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_position_1.setScaledContents(True)
-        self.Picture_position_1.setSizePolicy(self.Fixed)
+        self.Picture_position_1 = ScaledImage()
         self.gridLayout_position.addWidget(self.Picture_position_1, 0, 0)
 
         #postprocess left
-        self.Picture_position_2 = QLabel()
-        self.Picture_position_2.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_position_2.setScaledContents(True)
-        self.Picture_position_2.setSizePolicy(self.Fixed)
+        self.Picture_position_2 = ScaledImage()
         self.gridLayout_position.addWidget(self.Picture_position_2, 0, 1)
 
 
@@ -202,19 +189,13 @@ class MainWindow(QMainWindow):
 
 
         # left
-        self.Picture_emis_1 = QLabel()
-        self.Picture_emis_1.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_emis_1.setScaledContents(True)
+        self.Picture_emis_1 = ScaledImage()
         sizePolicy = QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.Picture_emis_1.setSizePolicy(sizePolicy)
         self.gridLayout_emis.addWidget(self.Picture_emis_1, 0, 0)
 
         # right
-        self.Picture_emis_2 = QLabel()
-        self.Picture_emis_2.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_emis_2.setScaledContents(True)
+        self.Picture_emis_2 = ScaledImage()
         sizePolicy = QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.Picture_emis_2.setSizePolicy(sizePolicy)
         self.gridLayout_emis.addWidget(self.Picture_emis_2, 0, 1)
 
 
@@ -231,17 +212,11 @@ class MainWindow(QMainWindow):
 
 
             #advanced left
-            self.Picture_advanced_1 = QLabel()
-            self.Picture_advanced_1.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.Picture_advanced_1.setScaledContents(True)
-            self.Picture_advanced_1.setSizePolicy(self.Fixed)
+            self.Picture_advanced_1 = ScaledImage()
             self.gridLayout_advanced.addWidget(self.Picture_advanced_1, 0, 0)
 
             #advanced right
-            self.Picture_advanced_2 = QLabel()
-            self.Picture_advanced_2.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.Picture_advanced_2.setScaledContents(True)
-            self.Picture_advanced_2.setSizePolicy(self.Fixed)
+            self.Picture_advanced_2 = ScaledImage()
             self.gridLayout_advanced.addWidget(self.Picture_advanced_2, 0, 1)
 
 
@@ -259,17 +234,11 @@ class MainWindow(QMainWindow):
 
 
         #Convergence left
-        self.Picture_advanced2_1 = QLabel()
-        self.Picture_advanced2_1.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_advanced2_1.setScaledContents(True)
-        self.Picture_advanced2_1.setSizePolicy(self.Fixed)
+        self.Picture_advanced2_1 = ScaledImage()
         self.gridLayout_advanced2.addWidget(self.Picture_advanced2_1, 0, 0)
 
         #Convergence right
-        self.Picture_advanced2_2 = QLabel()
-        self.Picture_advanced2_2.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_advanced2_2.setScaledContents(True)
-        self.Picture_advanced2_2.setSizePolicy(self.Fixed)
+        self.Picture_advanced2_2 = ScaledImage()
         self.gridLayout_advanced2.addWidget(self.Picture_advanced2_2, 0, 1)
 
 
@@ -286,10 +255,7 @@ class MainWindow(QMainWindow):
         i_tab+=1
         
     
-        self.Picture_asymmetry = QLabel()
-        self.Picture_asymmetry.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_asymmetry.setScaledContents(True)
-        self.Picture_asymmetry.setSizePolicy(self.Fixed)
+        self.Picture_asymmetry = ScaledImage()
         self.horizontalLayout_Asymmetry.addWidget(self.Picture_asymmetry)
         self.verticalLayout_Asymmetry.addLayout(self.horizontalLayout_Asymmetry)
 
@@ -315,10 +281,7 @@ class MainWindow(QMainWindow):
         i_tab+=1
         
     
-        self.Picture_Sawtooths = QLabel()
-        self.Picture_Sawtooths.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_Sawtooths.setScaledContents(True)
-        self.Picture_Sawtooths.setSizePolicy(self.Fixed)
+        self.Picture_Sawtooths = ScaledImage()
         self.horizontalLayout_Sawtooths.addWidget(self.Picture_Sawtooths)
         self.verticalLayout_Sawtooths.addLayout(self.horizontalLayout_Sawtooths)
 
@@ -334,10 +297,7 @@ class MainWindow(QMainWindow):
         i_tab+=1
         
     
-        self.Picture_Impur = QLabel()
-        self.Picture_Impur.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_Impur.setScaledContents(True)
-        self.Picture_Impur.setSizePolicy(self.Fixed)
+        self.Picture_Impur = ScaledImage()
         self.horizontalLayout_Impur.addWidget(self.Picture_Impur)
         self.verticalLayout_Impur.addLayout(self.horizontalLayout_Impur)
 
@@ -363,11 +323,8 @@ class MainWindow(QMainWindow):
         i_tab+=1
 
         #wave right
-        self.Picture_polnum_1 = QLabel()
+        self.Picture_polnum_1 = ScaledImage()
         #self.Picture_polnum_1.setText('wave profile left')
-        self.Picture_polnum_1.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.Picture_polnum_1.setScaledContents(True)
-        self.Picture_polnum_1.setSizePolicy(self.Fixed)
         self.horizontalLayout_polnum.addWidget(self.Picture_polnum_1)
         #wave left
         self.verticalLayout_polnum.addLayout(self.horizontalLayout_polnum)
@@ -493,6 +450,18 @@ class MainWindow(QMainWindow):
 
 
         self.gridLayout_output.addLayout(self.verticalLayout, 1, 1)
+
+        # export of the last reconstruction (enabled once results exist)
+        self.export_buttons = []
+        exports = QHBoxLayout()
+        for text, slot in (('Export data...', self.exportData), ('Save PDF...', self.exportPDF),
+                           ('Save movie...', self.exportMovie)):
+            b = QPushButton(text, self.tab_widget_output)
+            b.clicked.connect(slot)
+            b.setEnabled(False)
+            exports.addWidget(b)
+            self.export_buttons.append(b)
+        self.gridLayout_output.addLayout(exports, 2, 0, 1, 3)
 
         ##other
 
@@ -908,7 +877,6 @@ class MainWindow(QMainWindow):
 
         self.slider_rec.valueChanged.connect(self.changeImage_rec)
         self.slider_rec.valueChanged.connect(self.slider_rec_spin.setValue)
-        self.slider_rec_spin.valueChanged.connect(self.changeImage_rec)
         self.slider_rec_spin.valueChanged.connect(self.slider_rec.setValue)
         self.slider_SVD.valueChanged.connect(self.changeImage_SVD)
         self.slider_SVD.valueChanged.connect(self.slider_SVD_spin.setValue)
@@ -1303,6 +1271,8 @@ class MainWindow(QMainWindow):
 
     def changeStartButton(self, state=0):
         if state == 0:
+            while QApplication.overrideCursor() is not None:
+                QApplication.restoreOverrideCursor()
             self.START_button.setText('START')
             try:
                 self.START_button.clicked.disconnect( self.killThread)
@@ -1345,34 +1315,55 @@ class MainWindow(QMainWindow):
         self.progressBar.reset()
 
 
+    def enable_outputs(self, enabled):
+        for b in self.export_buttons:
+            b.setEnabled(enabled)
+
+    def _export_path(self, title, name, filters):
+        folder = self.lineEdit_output.text() or os.path.expanduser('~')
+        path, _ = QFileDialog.getSaveFileName(self, title, os.path.join(folder, name), filters)
+        return path
+
+    def exportData(self):
+        path = self._export_path('Export reconstruction', 'tomography_%d.npz' % self.shot, 'NumPy (*.npz)')
+        if path:
+            save_results(path, self.results, self.tokamak)
+
+    def exportPDF(self):
+        path = self._export_path('Save figure', 'tomography_%d.pdf' % self.shot, 'PDF (*.pdf);;PNG (*.png)')
+        if path:
+            # PDF: the current frame, or all frames (one per page) when 'Separated plots' is checked
+            frames = range(1, self.rec_view.n_frames) if self.PlotAll.isChecked() and path.endswith('.pdf') else None
+            with busy_cursor():
+                self.rec_view.save_figure(path, frames)
+
+    def exportMovie(self):
+        path = self._export_path('Save movie', 'tomography_%d.mp4' % self.shot, 'Movie (*.mp4 *.gif)')
+        if path:
+            with busy_cursor():
+                self.rec_view.save_movie(path)
+
     def updateUi(self, output_list = []):
         """
         Refresh previews in GUI
         """
 
         self.progress = self.thread.progress   # used to control progressBar !!!
-
-
         self.actual_frame = 0
+        tsteps = self.setting.get('tsteps', 2)
+        if len(output_list):
+            self.results = output_list[3]
+            self.rec_view.set_results(self.results, self.tokamak)
+            self.enable_outputs(True)
+            tsteps = self.rec_view.n_frames - 1
 
-
-        if self.reconstruct:
-            tsteps = self.setting.get('tsteps',2)
-
-        self.changeImage_rec(self.actual_frame)
-        if self.plot_all and self.reconstruct and self.tmin!= self.tmax:
-            self.slider_rec.setVisible(True)
-            self.slider_rec.setValue(self.actual_frame)
-            self.slider_rec_spin.setVisible(True)
-            self.slider_rec_spin.setMaximum(tsteps)
-            self.slider_rec.setMaximum(tsteps)
-        else:
-            self.slider_rec.setVisible(False)
-            self.slider_rec_spin.setVisible(False)
-
-
-
-
+        # the embedded canvas shows every time slice, not only with plot_all
+        show = self.reconstruct and len(output_list) > 0 and tsteps > 1
+        for w in (self.slider_rec, self.slider_rec_spin):
+            w.setMaximum(tsteps)
+            w.setValue(0)
+            w.setVisible(show)
+        self.changeImage_rec(0)
 
         if self.plot_svd and self.reconstruct and len(output_list):
             try:
@@ -1461,22 +1452,7 @@ class MainWindow(QMainWindow):
 
     def changeImage_rec(self, number):
         self.actual_frame = number
-
-        if number == 0:
-            prewA = self.tmp_folder+'/previewA%d_rec_.png'%self.shot
-            prewB = self.tmp_folder+'/previewB%d_rec_.png'%self.shot
-        else:
-            name = '%d_%.4d'%(self.shot,number-1)
-            prewA = self.tmp_folder+'/brightness_'+name+'_rec_.png'
-            prewB = self.tmp_folder+'/emissivity_'+name+'_rec_.png'
-
-
-        pix_map = QPixmap(prewA) 
-        pix_map.setDevicePixelRatio(qtscale)
-        self.Picture_recons_1.setPixmap(pix_map)
-        pix_map = QPixmap(prewB)
-        pix_map.setDevicePixelRatio(qtscale)
-        self.Picture_recons_2.setPixmap(pix_map)
+        self.rec_view.show_frame(number)
 
     def change_shot(self):
         self.getValues()
@@ -1509,7 +1485,7 @@ class MainWindow(QMainWindow):
         
         image = QPixmap(prewB)
         image.setDevicePixelRatio(qtscale)
-        self.Picture_SVD_2.setPixmap(prewB)        
+        self.Picture_SVD_2.setPixmap(image)        
         
     def updatePanels(self,panel_ind):
         #update position in the actual panel
@@ -1655,6 +1631,7 @@ class MainWindow(QMainWindow):
             self.thread.prepare(self.setting, self.tokamak)
             self.thread.start()
             self.changeStartButton(1)
+            QApplication.setOverrideCursor(Qt.CursorShape.BusyCursor)
         elif self.plot_poloidal_spectrum  and not self.reconstruct :
             self.updateUi(None)
         else:

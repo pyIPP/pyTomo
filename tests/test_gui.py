@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip('pytestqt')
 qt = pytest.importorskip('pytomo.gui.qt')
-from pytomo.gui.qt import QTimer, QMessageBox  # noqa: E402
+from pytomo.gui.qt import QApplication, QFileDialog, QMessageBox, QTimer  # noqa: E402
 
 from conftest import default_inputs  # noqa: E402
 
@@ -72,8 +72,10 @@ def test_reconstruction_in_thread(window, qtbot):
     qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
     qtbot.wait(200)
     timer.stop()
-    pix = window.Picture_recons_1.pixmap()
-    assert pix is not None and not pix.isNull()
+    view = window.rec_view
+    assert view.n_frames == len(window.results['tvec']) + 1
+    assert np.isfinite(view.im.get_array()).all()
+    assert QApplication.overrideCursor() is None   # busy cursor released
     # documented, not enforced: worst event-loop stall during the computation
     print('max GUI stall %.0f ms' % (1e3 * max(latencies)))
 
@@ -125,3 +127,61 @@ def test_data_setting_window(window, qtbot):
     for w in wins:
         w.close()
     qtbot.wait(50)
+
+
+def test_slider_updates_embedded_plot(window, qtbot):
+    """The slider redraws the canvas by blitting; the image shows the selected slice."""
+    view = window.rec_view
+    assert view.n_frames > 2, 'reconstruction test must run first'
+    window.slider_rec.setValue(2)
+    assert view.frame == 2
+    np.testing.assert_allclose(view.im.get_array(), view.G[1])
+    np.testing.assert_allclose(view.l_retro.get_ydata(), view.retro[1])
+    window.slider_rec_spin.setValue(0)           # spin box drives the slider
+    assert window.slider_rec.value() == 0 and view.frame == 0
+    t0 = time.perf_counter()
+    for i in range(1, view.n_frames):
+        view.show_frame(i)
+    dt = (time.perf_counter() - t0) / (view.n_frames - 1)
+    print('blit update %.1f ms/frame' % (1e3 * dt))
+    assert dt < 0.2
+
+
+def test_exports(window, tmp_path, monkeypatch):
+    from pytomo.gui.plots import ReconstructionView
+    assert all(b.isEnabled() for b in window.export_buttons)
+    def answer(name):
+        monkeypatch.setattr(QFileDialog, 'getSaveFileName',
+                            staticmethod(lambda *a, **k: (str(tmp_path / name), '')))
+
+    answer('rec.npz')
+    window.exportData()
+    f = np.load(tmp_path / 'rec.npz')
+    assert f['gres'].dtype == np.float16
+    g = f['gres'].astype(float) * f['gres_norm']
+    ref = window.results['g'].T.reshape(window.tokamak.ny, window.tokamak.nx, -1, order='F')
+    np.testing.assert_allclose(g, ref, atol=1e-3 * np.abs(ref).max())
+
+    answer('rec.pdf')
+    window.exportPDF()
+    assert (tmp_path / 'rec.pdf').stat().st_size > 1000
+
+    view = window.rec_view
+    path = view.save_movie(str(tmp_path / 'rec.gif'), fps=5)
+    assert path.endswith('.gif') and (tmp_path / 'rec.gif').stat().st_size > 1000
+    assert all(a.get_animated() for a in view._artists)   # back to blitting mode
+    assert isinstance(view, ReconstructionView)
+
+
+def test_scaled_image_keeps_aspect(qapp, qtbot):
+    from pytomo.gui.plots import ScaledImage
+    from pytomo.gui.qt import QPixmap
+    label = ScaledImage()
+    qtbot.addWidget(label)
+    label.resize(400, 400)
+    pix = QPixmap(200, 100)
+    label.setPixmap(pix)
+    label.resize(300, 600)
+    shown = super(ScaledImage, label).pixmap()
+    assert abs(shown.width() / shown.height() - 2) < 0.05
+    assert label.pixmap() is pix
