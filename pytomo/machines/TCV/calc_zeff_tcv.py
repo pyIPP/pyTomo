@@ -2,7 +2,7 @@ import numpy as np
 import MDSplus as mds
 from scipy.interpolate import interp1d
 from scipy.io import loadmat
-from matplotlib.pylab import *
+import matplotlib.pyplot as plt
 
 
 def calc_zeff(shot,Z=[6,8],pZ=[.8,.2]):
@@ -45,7 +45,7 @@ def calc_zeff(shot,Z=[6,8],pZ=[.8,.2]):
         gas_type='D2'; # Default gas type
         b=1;
     
-    Z = asarray(Z)
+    Z = np.asarray(Z)
     
     #BUG!!!
     mds_server = 'localhost:8001'
@@ -103,7 +103,7 @@ def calc_zeff(shot,Z=[6,8],pZ=[.8,.2]):
     deadp = loadmat('zxpro_deadcorr.mat')['deadp'].flatten()
     dead = np.polyval(deadp,np.log(Te0));
     emix *= dead;
-    D=zeros_like(emix)
+    D=np.zeros_like(emix)
     for z,pz in zip(Z,pZ):
         E = dead*zxpro_emix(z,Te0,thickness)
         D+=pz*(E-z*emix)
@@ -111,21 +111,21 @@ def calc_zeff(shot,Z=[6,8],pZ=[.8,.2]):
     import IPython
     IPython.embed()
     
-    plot( Emix0.mean(1))
-    plot(np.nanmean( ne0**2*emix,1))
-    show()
+    plt.plot( Emix0.mean(1))
+    plt.plot(np.nanmean( ne0**2*emix,1))
+    plt.show()
     
     
     
     cimp = (b*Emix0/(ne0**2)-emix)/D; # Eq. 4.27 Ivo's thesis
-    Zx = b + cimp*sum(Z*(Z-b)*pZ); # Eq. 4.28 Ivo's thesis
+    Zx = b + cimp*np.sum(Z*(Z-b)*pZ); # Eq. 4.28 Ivo's thesis
 
     # The method is not reliable for low temperature
     TeMin = 200;
-    Zx[Te0<TeMin]=nan;
-    cimp[Te0<TeMin]=nan;
-    cimp[Zx>inner(Z,pZ)]=nan;
-    Zx[Zx>inner(Z,pZ)]=nan;
+    Zx[Te0<TeMin]=np.nan;
+    cimp[Te0<TeMin]=np.nan;
+    cimp[Zx>np.inner(Z,pZ)]=np.nan;
+    Zx[Zx>np.inner(Z,pZ)]=np.nan;
     # Outputs
     class out_:pass
     out = out_()

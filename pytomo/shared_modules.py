@@ -415,6 +415,22 @@ def make_postprocessing(output,Tok, G,data, error,retro, tvec, dets,SigmaGsample
     return output
     
     
+def parse_index_list(text):
+    """Parse a list of indices in numpy slice notation, e.g. '1:4, 7, 10:12' -> [1, 2, 3, 7, 10, 11].
+
+    Replaces eval('r_[' + text + ']') for user input."""
+    out = []
+    for part in str(text).replace(';', ',').split(','):
+        part = part.strip()
+        if not part:
+            continue
+        if ':' in part:
+            out.extend(range(*[int(x) for x in part.split(':')]))
+        else:
+            out.append(int(part))
+    return np.array(out, dtype=int)
+
+
 def in1d(ar1, ar2, assume_unique=False):
     """
     Test whether each element of a 1D array is also present in a second array.
@@ -553,7 +569,7 @@ def nandot(X,Y):
     Z = np.empty((a,d))
     
     for i in range(a):
-        Z[i,:] = np.nanmean(Y*X[i,:][:,newaxis],axis=0)*b
+        Z[i,:] = np.nanmean(Y*X[i,:][:, np.newaxis],axis=0)*b
     return Z
 
     

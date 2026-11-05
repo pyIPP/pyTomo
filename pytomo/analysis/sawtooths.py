@@ -1,8 +1,7 @@
 #!/usr/bin/env python 
 # -*- coding: utf-8 -*-
 
-from numpy import *
-from matplotlib.pylab import *
+import numpy as np
 from scipy.signal import argrelmin, find_peaks_cwt, medfilt, argrelmax
 
 from scipy.interpolate import InterpolatedUnivariateSpline
@@ -18,10 +17,10 @@ from multiprocessing import Process
 #29460 - doctr blbě, ani nic neidentifikovalo 
 #identifikovat sawotooths z profilu s pak počítat FSA jen z těch v okkolí? 
 
-def MAD(x):     return median(abs(x-median(x)))*1.3
+def MAD(x):     return np.median(abs(x-np.median(x)))*1.3
 
 def win_diff(x,w=1):
-    dx = zeros_like(x)
+    dx = np.zeros_like(x)
     dx[w:] = x[:-w]
     dx[:-w]-= x[w:]
     dx/= w
@@ -37,7 +36,7 @@ def inverse_radius_tcv(tokamak,rho, events,sawtooths):
     #kreslit ten invezní poloměr do tomografie? 
     #less sensitive to the error in equilibrium
     import matplotlib._cntr as cntr
-    R,Z = meshgrid(tokamak.xgrid,tokamak.ygrid )
+    R,Z = np.meshgrid(tokamak.xgrid,tokamak.ygrid )
     _,rc,zc = tokamak.mag_equilibrium(sawtooths, surf_slice=[0,])
     rc = rc.mean(0)[0]
     zc = zc.mean(0)[0]
@@ -56,13 +55,13 @@ def inverse_radius_tcv(tokamak,rho, events,sawtooths):
         lines = nlist[:len(nlist)//2]
         lines = [l for l in lines if len(l)>10 ]
         dist = []
-        for l in lines:  dist.append(mean(hypot(l[:,0]-rc[i], l[:,1]-zc[i])))
-        line = lines[argmin(dist)]
+        for l in lines:  dist.append(np.mean(np.hypot(l[:,0]-rc[i], l[:,1]-zc[i])))
+        line = lines[np.argmin(dist)]
 
         #works also if the plasma position is not right! 
-        r_inv = hypot(line[:,0]-mean(line[:,0]), line[:,1]-mean(line[:,1])).mean()
-        r_rho = hypot(magx[:,:,i]-rc[i],magy[:,:,i]-zc[i]).mean(0)
-        rho_inv.append(interp(r_inv, r_rho,rhop ))
+        r_inv = np.hypot(line[:,0]-np.mean(line[:,0]), line[:,1]-np.mean(line[:,1])).mean()
+        r_rho = np.hypot(magx[:,:,i]-rc[i],magy[:,:,i]-zc[i]).mean(0)
+        rho_inv.append(np.interp(r_inv, r_rho,rhop ))
         
     
     return sawtooths, rho_inv
@@ -75,16 +74,16 @@ def inverse_radius(rho, events,sawtooths):
 
     
     #compute an inversion radius for the given sawtooth careshes (events) 
-    std_emiss = r_[[e.std(0)/e.mean(0) for e in events]]
+    std_emiss = np.r_[[e.std(0)/e.mean(0) for e in events]]
 
-    t,r_ind = argrelmin(std_emiss,axis=1, order=sum(rho<.05))
+    t,r_ind = argrelmin(std_emiss,axis=1, order=np.sum(rho<.05))
 
-    rho = linspace(0,1,std_emiss.shape[1])
+    rho = np.linspace(0,1,std_emiss.shape[1])
 
 
     rho_inv = []
     rho_inv_tvec = []
-    dx = mean(diff(rho))
+    dx = np.mean(np.diff(rho))
 
     #subpixel precision of the minimum 
     for i in range(len(r_ind)):
@@ -134,15 +133,15 @@ def sawtooths_detection(input_data):
 
     
     #calculate a FSA emissivity (duplicated by postprocessing!!)
-    tind = int_(linspace(0,len(tvec)-1,20))
+    tind = np.int_(np.linspace(0,len(tvec)-1,20))
     rhop,magx, magy = tokamak.mag_equilibrium(tvec[tind],return_mean=False)
 
-    n_mag = size(magx,1)
-    emiss = zeros(( tsteps,n_mag))
-    rho = linspace(0,1,n_mag)
+    n_mag = np.size(magx,1)
+    emiss = np.zeros(( tsteps,n_mag))
+    rho = np.linspace(0,1,n_mag)
 
-    scaling = array([tokamak.dx,tokamak.dy])
-    offset = array([tokamak.xmin,tokamak.ymin])+scaling/2
+    scaling = np.array([tokamak.dx,tokamak.dy])
+    offset = np.array([tokamak.xmin,tokamak.ymin])+scaling/2
     
     from scipy.ndimage import map_coordinates
 
@@ -150,17 +149,17 @@ def sawtooths_detection(input_data):
     gres = G.reshape(tokamak.ny,tokamak.nx, tsteps, order='F')
 
     for i in trange(tsteps,desc='Mapping Emiss to rho: '): 
-        it = argmin(abs(tvec[tind]-tvec[i]))
-        coords = c_[magx[:,:,it].ravel(),magy[:,:,it].ravel()].T
+        it = np.argmin(abs(tvec[tind]-tvec[i]))
+        coords = np.c_[magx[:,:,it].ravel(),magy[:,:,it].ravel()].T
         idx = (coords-offset[:,None])/ scaling[:,None]
         map_prof = map_coordinates(gres[...,i].T,idx,order=1)
         map_prof = map_prof.reshape(magy.shape[:2])
-        emiss[i]   = mean(map_prof,0)
+        emiss[i]   = np.mean(map_prof,0)
 
     #calculate a detection signal 
     u,s,v = fsvd(emiss[:,rhop < 0.6],2)
  
-    sig = u[:,1]/(u[:,0]+1e-7)/mean(u[:,1]/(u[:,0]+1e-7))
+    sig = u[:,1]/(u[:,0]+1e-7)/np.mean(u[:,1]/(u[:,0]+1e-7))
 
     dt = (tvec[-1]-tvec[0])/len(tvec)
  
@@ -168,34 +167,34 @@ def sawtooths_detection(input_data):
     sig = -win_diff(sig,max(1,int(crash_time/dt)))
     
     #remove background
-    n_smooth = minimum(len(sig)//2,  2*(int(max_dt/dt)//2)+1)
+    n_smooth = np.minimum(len(sig)//2,  2*(int(max_dt/dt)//2)+1)
     
 
     for i in range(len(sig)//n_smooth+1):
         ind = slice(i*n_smooth, max((i+1)*n_smooth,len(sig)))
-        sig[ind]-= median(sig[ind])
+        sig[ind]-= np.median(sig[ind])
 
     #normalize 
     n = 6*(int(max_dt/dt)//2)+1
 
     for i in range(len(sig)//n+1):
         ind = slice(i*n, min((i+1)*n,len(sig)))
-        sig[ind]/= 2*median(abs(sig[ind]))
+        sig[ind]/= 2*np.median(abs(sig[ind]))
  
-    if not all(isfinite(sig)):
+    if not np.all(np.isfinite(sig)):
         print('Sawtooth indicator is not finite')
         return
 
-    noise_perc = sum(abs(sig-median(sig))/MAD(sig)<3)/float(len(sig))*100
+    noise_perc = np.sum(abs(sig-np.median(sig))/MAD(sig)<3)/float(len(sig))*100
 
 
-    orientation = sign(skew(sig))
+    orientation = np.sign(skew(sig))
     sig*= orientation
 
 
     #identify positions of the sawtooths
     try:
-        i_sawtooth = array(argrelmax(sig, order= int(2*crash_time/dt)))
+        i_sawtooth = np.array(argrelmax(sig, order= int(2*crash_time/dt)))
         i_sawtooth = i_sawtooth[sig[i_sawtooth]> threshold   ]
     except:
         i_sawtooth = []
@@ -207,7 +206,7 @@ def sawtooths_detection(input_data):
     FigureCanvas(fig)
     
     #plot results
-    axis = empty((2,2), dtype=object)
+    axis = np.empty((2,2), dtype=object)
     for i in range(axis.size):
         axis.flat[i] = fig.add_subplot(2,2,i+1, sharex=axis[0,0])
 
@@ -216,7 +215,7 @@ def sawtooths_detection(input_data):
 
     sawtooths = tvec[i_sawtooth]
     sawtooths = [poly_min(tvec[i],(tvec[i+1]-tvec[i-1])/2,sig[i-1:i+2]) for i in i_sawtooth]
-    sawtooths = array(sawtooths)
+    sawtooths = np.array(sawtooths)
     
    
     [axis[0,0].axvline(x=t,c='k',lw=.3) for t in sawtooths]
@@ -231,16 +230,16 @@ def sawtooths_detection(input_data):
     axis[0,0].set_ylim(mquantiles(sig,[0.02,1]))
     
 
-    dt = diff(sawtooths)*1e3
+    dt = np.diff(sawtooths)*1e3
     axis[1,0].plot((sawtooths[1:]+sawtooths[:-1])/2,dt,'x')
     axis[1,0].set_xlabel('time [s]')
     axis[1,0].set_ylabel(r'$\Delta$ t [ms]')
     axis[1,0].grid(True)
-    axis[1,0].set_ylim(0.,mquantiles(diff(tvec[i_sawtooth])*1e3,0.95)[0]*1.3)
+    axis[1,0].set_ylim(0.,mquantiles(np.diff(tvec[i_sawtooth])*1e3,0.95)[0]*1.3)
     axis[1,0].set_xlim(tvec[0],tvec[-1])
-    if size(dt) > 2:
-        axis[1,0].axhline(y=median(dt))
-        axis[1,0].text(.2,.8,str('%.1fms'%median(dt)),
+    if np.size(dt) > 2:
+        axis[1,0].axhline(y=np.median(dt))
+        axis[1,0].text(.2,.8,str('%.1fms'%np.median(dt)),
                     transform=axis[1,0].transAxes)
 
     #analyze a sigle sawtooth crashes to identify an inverion radius
@@ -269,17 +268,17 @@ def sawtooths_detection(input_data):
     if len(events_fsa) > 0:  #evaluate only if some crashes was detected
         rho_inv_tvec, rho_inv = inverse_radius(rho,  events_fsa,sawtooths)
 
-        axis[1,1].axhline(y=median(rho_inv),c='w')
+        axis[1,1].axhline(y=np.median(rho_inv),c='w')
         axis[0,1].plot(rho_inv_tvec,rho_inv,'b.')
 
-        axis[0,1].axhline(y=median(rho_inv))
-        axis[0,1].text(.1,.8,str('$\\rho_{inv}$=%.2f'%median(rho_inv))
+        axis[0,1].axhline(y=np.median(rho_inv))
+        axis[0,1].text(.1,.8,str('$\\rho_{inv}$=%.2f'%np.median(rho_inv))
                    ,transform=axis[0,1].transAxes)
         
     axis[1,1].set_xlabel('time [s]')
     #axis[1,1].set_ylim(0,.5)
-    [axis[1,1].axvline(x=t+mean(diff(tvec)),c='w',lw=.5) for t in sawtooths]
-    [axis[1,1].axvline(x=t+mean(diff(tvec)),c='k',lw=.5,ls='--') for t in sawtooths]
+    [axis[1,1].axvline(x=t+np.mean(np.diff(tvec)),c='w',lw=.5) for t in sawtooths]
+    [axis[1,1].axvline(x=t+np.mean(np.diff(tvec)),c='k',lw=.5,ls='--') for t in sawtooths]
 
     axis[1,1].yaxis.tick_right()
     axis[1,1].yaxis.set_label_position("right")
@@ -288,8 +287,8 @@ def sawtooths_detection(input_data):
 
    
     extent=(tvec[0],tvec[-1],0,1)
-    axis[1,1].imshow(   (emiss/amax(emiss,1)[:,None]).T, vmin=0,
-               vmax=mquantiles(emiss/amax(emiss,1)[:,None],.999), 
+    axis[1,1].imshow(   (emiss/np.amax(emiss,1)[:,None]).T, vmin=0,
+               vmax=mquantiles(emiss/np.amax(emiss,1)[:,None],.999), 
                extent=extent,origin='lower',aspect='auto')
     
     axis[1,1].set_ylim(0,1)
@@ -301,11 +300,11 @@ def sawtooths_detection(input_data):
                 bbox_inches='tight',transparent=True, dpi=82)
 
     
-    savetxt(tmp_folder+'/sawtooths_%d.txt'%tokamak.shot,sawtooths,
+    np.savetxt(tmp_folder+'/sawtooths_%d.txt'%tokamak.shot,sawtooths,
                 fmt='%.5g', header='sawtooth crashes [s]')
     if len(events_fsa) > 0: 
-        savetxt(tmp_folder+'/sawtooth_inversion_radius_%d.txt'%tokamak.shot,
-                c_[rho_inv_tvec,rho_inv] ,fmt='%.5g',
+        np.savetxt(tmp_folder+'/sawtooth_inversion_radius_%d.txt'%tokamak.shot,
+                np.c_[rho_inv_tvec,rho_inv] ,fmt='%.5g',
                 header='sawtooth crashes [s], inversion radius')
         
         

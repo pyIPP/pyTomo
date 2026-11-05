@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-from numpy import *
+import numpy as np
 import matplotlib
 from scipy.interpolate import RectBivariateSpline, interp1d
 from matplotlib.colors import LogNorm,NoNorm
@@ -12,7 +12,6 @@ from matplotlib.backends.backend_agg import FigureCanvas as FigureCanvas
 from matplotlib.figure import Figure
 from multiprocessing import Process
 from time import sleep
-from matplotlib.pylab import *    
 from IPython import embed 
 
 
@@ -20,9 +19,9 @@ from IPython import embed
 def update_fill_between(fill,x,y_low,y_up,min,max ):
     paths, = fill.get_paths()
     nx = len(x)
-    y_low = maximum(y_low, min)
+    y_low = np.maximum(y_low, min)
     y_low[y_low==max] = min
-    y_up = minimum(y_up,max)
+    y_up = np.minimum(y_up,max)
     paths.vertices[1:nx+1,1] = y_up
     paths.vertices[nx+1,1] = y_up[-1]
     paths.vertices[nx+2:-1,1] = y_low[::-1]
@@ -42,17 +41,17 @@ def imp_analysis( input_data):
     tvec = results['tvec']
     fsa_emiss = results['fsa_emiss']
     shot = tokamak.shot
-    rho = linspace(0,1,fsa_emiss.shape[1])
+    rho = np.linspace(0,1,fsa_emiss.shape[1])
     G = results['g'].reshape(-1, tokamak.ny, tokamak.nx, order='F')
     magx = results['magx']
     magy = results['magy']
     nt, nr, n_theta = magx.shape
-    indR = argmax(magx.reshape(-1,n_theta),1)
-    LFS_R = magx.reshape(-1,n_theta)[arange(nr*nt),indR].reshape(nt,nr)
-    LFS_z = magy.reshape(-1,n_theta)[arange(nr*nt),indR].reshape(nt,nr)
-    indR = argmin(magx.reshape(-1,n_theta),1)
-    HFS_R = magx.reshape(-1,n_theta)[arange(nr*nt),indR].reshape(nt,nr)
-    HFS_z = magy.reshape(-1,n_theta)[arange(nr*nt),indR].reshape(nt,nr)
+    indR = np.argmax(magx.reshape(-1,n_theta),1)
+    LFS_R = magx.reshape(-1,n_theta)[np.arange(nr*nt),indR].reshape(nt,nr)
+    LFS_z = magy.reshape(-1,n_theta)[np.arange(nr*nt),indR].reshape(nt,nr)
+    indR = np.argmin(magx.reshape(-1,n_theta),1)
+    HFS_R = magx.reshape(-1,n_theta)[np.arange(nr*nt),indR].reshape(nt,nr)
+    HFS_z = magy.reshape(-1,n_theta)[np.arange(nr*nt),indR].reshape(nt,nr)
     
     plot_autoscale = input_parameters['plot_autoscale']
     geometry_path = tokamak.geometry_path
@@ -60,36 +59,36 @@ def imp_analysis( input_data):
     output_path = input_parameters['output_path']
     dpi = input_parameters['dpi']
 
-    HFS_emiss = zeros((nt,nr),dtype=single)
-    LFS_emiss = zeros((nt,nr),dtype=single)
+    HFS_emiss = np.zeros((nt,nr),dtype=np.single)
+    LFS_emiss = np.zeros((nt,nr),dtype=np.single)
 
-    scaling = array([tokamak.dx,tokamak.dy])
-    offset = array([tokamak.xmin,tokamak.ymin])#+scaling/2
+    scaling = np.array([tokamak.dx,tokamak.dy])
+    offset = np.array([tokamak.xmin,tokamak.ymin])#+scaling/2
     
     from scipy.ndimage import map_coordinates    
 
     for i in range(nt): 
-        coords = c_[LFS_R[i].ravel(),LFS_z[i].ravel()].T
+        coords = np.c_[LFS_R[i].ravel(),LFS_z[i].ravel()].T
         idx = (coords-offset[:,None])/ scaling[:,None]
         LFS_emiss[i] = map_coordinates(G[i].T,idx,order=2)
-        coords = c_[HFS_R[i].ravel(),HFS_z[i].ravel()].T
+        coords = np.c_[HFS_R[i].ravel(),HFS_z[i].ravel()].T
         idx = (coords-offset[:,None])/ scaling[:,None]
         HFS_emiss[i] = map_coordinates(G[i].T,idx,order=2)
         
             
     try:
         
-        BRdata = load(geometry_path+'Bremsstrahlung_%d.npz'%shot)
-        tvec_data =   double(BRdata['tvec'])
-        rho_data_ = tile(BRdata['rho'], (len(tvec_data), 1))
-        BR_ = double(BRdata['BR'])
-        BR_low_ =double( BRdata['BR_low'])
-        BR_high_ = double(BRdata['BR_high'])
-        BR_high_[isinf(BR_high_)] = amax(BR_high_[isfinite(BR_high_)])
-        W_ =  double(BRdata['W'])
+        BRdata = np.load(geometry_path+'Bremsstrahlung_%d.npz'%shot)
+        tvec_data =   np.double(BRdata['tvec'])
+        rho_data_ = np.tile(BRdata['rho'], (len(tvec_data), 1))
+        BR_ = np.double(BRdata['BR'])
+        BR_low_ =np.double( BRdata['BR_low'])
+        BR_high_ = np.double(BRdata['BR_high'])
+        BR_high_[np.isinf(BR_high_)] = np.amax(BR_high_[np.isfinite(BR_high_)])
+        W_ =  np.double(BRdata['W'])
         try:
-            W_low_ =   double(BRdata['W_low']) #optimistics guess
-            W_high_ =    double(BRdata['W_high'])
+            W_low_ =   np.double(BRdata['W_low']) #optimistics guess
+            W_high_ =    np.double(BRdata['W_high'])
         except:
             W_low_ =  W_*.8
             W_high_ = W_*1.2
@@ -99,15 +98,15 @@ def imp_analysis( input_data):
     except:
 
         try:
-            data = load('./asymmetry/asymmetry_emiss_%d_.npz'%shot)
+            data = np.load('./asymmetry/asymmetry_emiss_%d_.npz'%shot)
             tvec_data = data['tvec']
             rho_data_ = data['rho_pol']
 
             BR_ = data['Bremsstrahlung']
             W_ = data['W_Radiation']
         
-            data_low  = load('./asymmetry/asymmetry_emiss_%d_low.npz'%shot) 
-            data_high = load('./asymmetry/asymmetry_emiss_%d_up.npz'%shot )
+            data_low  = np.load('./asymmetry/asymmetry_emiss_%d_low.npz'%shot) 
+            data_high = np.load('./asymmetry/asymmetry_emiss_%d_up.npz'%shot )
             
             BR_low_ = data_low['Bremsstrahlung']
             W_low_ = data_low['W_Radiation']
@@ -123,29 +122,29 @@ def imp_analysis( input_data):
     
     
 
-    BR_[isinf(BR_)] = nan
-    W_[isinf(W_)] = nan
+    BR_[np.isinf(BR_)] = np.nan
+    W_[np.isinf(W_)] = np.nan
     
         
-    BR = zeros((len(tvec), BR_.shape[1]))
-    BR_low = zeros((len(tvec), BR_low_.shape[1]))
-    BR_high = zeros((len(tvec), BR_high_.shape[1]))
-    W = zeros((len(tvec), W_.shape[1]))
-    W_low = zeros((len(tvec), W_low_.shape[1]))
-    W_high = zeros((len(tvec), W_high_.shape[1]))
-    rho_data = zeros((len(tvec), rho_data_.shape[1]))
-    dt = mean(diff(tvec)) if size(tvec) > 1  else 0
+    BR = np.zeros((len(tvec), BR_.shape[1]))
+    BR_low = np.zeros((len(tvec), BR_low_.shape[1]))
+    BR_high = np.zeros((len(tvec), BR_high_.shape[1]))
+    W = np.zeros((len(tvec), W_.shape[1]))
+    W_low = np.zeros((len(tvec), W_low_.shape[1]))
+    W_high = np.zeros((len(tvec), W_high_.shape[1]))
+    rho_data = np.zeros((len(tvec), rho_data_.shape[1]))
+    dt = np.mean(np.diff(tvec)) if np.size(tvec) > 1  else 0
 
     for it,t in enumerate((tvec)):
         ind = slice(tvec_data.searchsorted(t-dt),tvec_data.searchsorted(t+dt)+1)
         #embed()
-        BR[it] = nanmean(BR_[ind],0)
-        BR_low[it] = nanmean(BR_low_[ind],0)
-        BR_high[it] = nanmean(BR_high_[ind],0)
-        W[it] = nanmean(W_[ind],0)
-        W_low[it] = nanmean(W_low_[ind],0)
-        W_high[it] = nanmean(W_high_[ind],0)
-        rho_data[it] = nanmean(rho_data_[ind],0)
+        BR[it] = np.nanmean(BR_[ind],0)
+        BR_low[it] = np.nanmean(BR_low_[ind],0)
+        BR_high[it] = np.nanmean(BR_high_[ind],0)
+        W[it] = np.nanmean(W_[ind],0)
+        W_low[it] = np.nanmean(W_low_[ind],0)
+        W_high[it] = np.nanmean(W_high_[ind],0)
+        rho_data[it] = np.nanmean(rho_data_[ind],0)
 
     
     if tokamak.name == 'ASDEX':
@@ -160,16 +159,16 @@ def imp_analysis( input_data):
     
 
 
-    BR = array([interp(rho,r, p ) for r,p in zip( rho_data, BR)])
-    BR_low = array([interp(rho,r, p ) for r,p in zip( rho_data, BR_low)])
-    BR_high = array([interp(rho,r, p ) for r,p in zip( rho_data, BR_high)])
-    W = array([interp(rho,r, p ) for r,p in zip( rho_data, W)])
-    W_low = array([interp(rho,r, p ) for r,p in zip( rho_data, W_low)])
-    W_high = array([interp(rho,r, p ) for r,p in zip( rho_data, W_high)])
-    W_high[isnan(W_high)] = inf
+    BR = np.array([np.interp(rho,r, p ) for r,p in zip( rho_data, BR)])
+    BR_low = np.array([np.interp(rho,r, p ) for r,p in zip( rho_data, BR_low)])
+    BR_high = np.array([np.interp(rho,r, p ) for r,p in zip( rho_data, BR_high)])
+    W = np.array([np.interp(rho,r, p ) for r,p in zip( rho_data, W)])
+    W_low = np.array([np.interp(rho,r, p ) for r,p in zip( rho_data, W_low)])
+    W_high = np.array([np.interp(rho,r, p ) for r,p in zip( rho_data, W_high)])
+    W_high[np.isnan(W_high)] = np.inf
      
-    W_high[isnan(W_high)] = inf
-    BR_high[isnan(BR_high)] = inf
+    W_high[np.isnan(W_high)] = np.inf
+    BR_high[np.isnan(BR_high)] = np.inf
 
 
 
@@ -198,30 +197,30 @@ def imp_analysis( input_data):
 
     from scipy.signal import order_filter
 
-    gmax = order_filter(gmax,ones(11),10)
+    gmax = order_filter(gmax,np.ones(11),10)
     
-    cw  = ones_like(fsa_emiss )*nan
-    Zeff = ones_like(fsa_emiss )*nan
-    Zeff_up = ones_like(fsa_emiss )*nan
-    Zeff_low = ones_like(fsa_emiss )*nan
+    cw  = np.ones_like(fsa_emiss )*np.nan
+    Zeff = np.ones_like(fsa_emiss )*np.nan
+    Zeff_up = np.ones_like(fsa_emiss )*np.nan
+    Zeff_low = np.ones_like(fsa_emiss )*np.nan
 
     for it,t in enumerate(tvec):
-        if all(isnan(W[it])|isnan(BR[it])): continue
+        if np.all(np.isnan(W[it])|np.isnan(BR[it])): continue
         br = copy(BR[it])
-        br[isnan(br)] = br[isfinite(br)][0]
+        br[np.isnan(br)] = br[np.isfinite(br)][0]
         w = copy(W[it])
-        w[isnan(w)] = w[isfinite(w)][0]
+        w[np.isnan(w)] = w[np.isfinite(w)][0]
         cw[it]  = (fsa_emiss[it]-br)/w
         Zeff[it] = (HFS_emiss[it])/(br/zeff)
         Zeff_up[it] = (HFS_emiss[it]-W_low[it]/2)/BR_low[it]
         Zeff_up[it,w/br>0.3] = 6
         Zeff_low[it] = (HFS_emiss[it]-W_high[it]*2)/(BR_high[it]/1.3/zeff*1.1)
 
-    cw_max = order_filter(nanmax(cw[:,rho<0.4],1),ones(11),10)*2
+    cw_max = order_filter(np.nanmax(cw[:,rho<0.4],1),np.ones(11),10)*2
     
     if not plot_autoscale:
-        cw_max[:] = nanmax(cw_max)
-    cw_max = maximum(cw_max, 1e-4)
+        cw_max[:] = np.nanmax(cw_max)
+    cw_max = np.maximum(cw_max, 1e-4)
 
     BR_err_plot = ax[0].fill_between(rho, -rho-1,1+ rho,alpha=.3,facecolor='b', edgecolor='None')
     BR_plot, = ax[0].plot(rho, BR[0],'b',label='Bremsstrahlung')
@@ -247,8 +246,8 @@ def imp_analysis( input_data):
     
     
     cw_high = (fsa_emiss[0]-BR_low[0])/(W_low[0]+1e-1)
-    cw_low  = maximum(0, (fsa_emiss[0]-BR_high[0])/W_high[0])
-    cw_low[isnan(cw_low)]
+    cw_low  = np.maximum(0, (fsa_emiss[0]-BR_high[0])/W_high[0])
+    cw_low[np.isnan(cw_low)]
     cw_err_plot = ax[1].fill_between(rho,-rho,rho,alpha=.3,facecolor='k', edgecolor='None')
     cw_plot, = ax[1].plot(rho, cw[it],'k')
     ax[1].set_ylim(0,max(1e-4,cw_max[it]))
@@ -268,7 +267,7 @@ def imp_analysis( input_data):
                  
     plot_loglin = input_parameters['plot_loglin']
                  
-    ax[0].set_ylim(0,max(nanmax(gmax), BR.max())*fact*1.2)
+    ax[0].set_ylim(0,max(np.nanmax(gmax), BR.max())*fact*1.2)
            
 
     if input_parameters['plot_all'] or len(tvec)== 1:
@@ -289,15 +288,15 @@ def imp_analysis( input_data):
             Emiss_lfs_plt.set_ydata(LFS_emiss[it]*fact)
             Emiss_hfs_plt.set_ydata( HFS_emiss[it]*fact)
 
-            if not all(isnan(W[it])): 
+            if not np.all(np.isnan(W[it])): 
                 ind = (fsa_emiss[it]-BR_low[it])/fsa_emiss[it] <.5
                 cw_high = (fsa_emiss[it]-BR_low[it])/(W_low[it]+1e-6)
                 cw_low  = (fsa_emiss[it]-BR_high[it])/(W_high[it]+1e-6)
-                if isfinite(cw_max[it]):
+                if np.isfinite(cw_max[it]):
                     ax[1].set_ylim(0,cw_max[it])
            
                 update_fill_between(cw_err_plot,rho,cw_low,cw_high,0,cw_max[it])
-                cw[it, ind] = nan
+                cw[it, ind] = np.nan
                 cw_plot.set_ydata(cw[it])
             
             
@@ -321,13 +320,13 @@ def imp_analysis( input_data):
                             dpi=dpi, bbox_inches='tight', transparent=True)
 
 
-    savez_compressed(tmp_folder+'/imp_analysis_%d'%shot, tvec=tvec,rho=rho,
-                     BR=single(BR), 
-                     W=single(W),
-                     emiss=single(fsa_emiss), 
-                     LFS_emiss=single(LFS_emiss), 
-                     HFS_emiss=single(HFS_emiss),
-                     cw=single(cw*1e-4) )
+    np.savez_compressed(tmp_folder+'/imp_analysis_%d'%shot, tvec=tvec,rho=rho,
+                     BR=np.single(BR), 
+                     W=np.single(W),
+                     emiss=np.single(fsa_emiss), 
+                     LFS_emiss=np.single(LFS_emiss), 
+                     HFS_emiss=np.single(HFS_emiss),
+                     cw=np.single(cw*1e-4) )
                 
     if len(tvec) == 1:
         return 
@@ -350,15 +349,15 @@ def imp_analysis( input_data):
     fig.subplots_adjust(hspace=0.13, wspace = 0)
 
     
-    vmax = nanmax(cw[:,rho<.4],1)
-    vmax = mquantiles(vmax[isfinite(vmax)],0.9)[0]
+    vmax = np.nanmax(cw[:,rho<.4],1)
+    vmax = mquantiles(vmax[np.isfinite(vmax)],0.9)[0]
     vmax = max(vmax,1e-5)
-    cw[isnan(cw)] = 0
+    cw[np.isnan(cw)] = 0
     try:
-        levels=linspace(0,vmax,15)
+        levels=np.linspace(0,vmax,15)
     except:
         vmax = 1
-        levels=linspace(0,vmax,15)
+        levels=np.linspace(0,vmax,15)
     import copy as cp
     cmap = cp.copy(matplotlib.colormaps["jet"])
     cmap.set_over('brown')
@@ -380,9 +379,9 @@ def imp_analysis( input_data):
     ax[0].set_ylim(0,1)
 
     
-    vmax = nanmax(fsa_emiss,1)
+    vmax = np.nanmax(fsa_emiss,1)
     vmax = mquantiles(vmax,0.95)[0]
-    levels=linspace(0,vmax,15)
+    levels=np.linspace(0,vmax,15)
     #cmap = copy.copy(matplotlib.colormaps["jet"])
     #cmap.set_over('brown')
     CM = ax[1].contourf(tvec, rho, fsa_emiss.T*fact,levels*fact, vmin=0,vmax=vmax*fact, extend='max',cmap=cmap)
@@ -395,9 +394,9 @@ def imp_analysis( input_data):
     ax[1].set_xlabel('time [s]')
 
     
-    vmax = nanmax(W,1)
-    vmax = mquantiles(vmax[isfinite(vmax)],0.95)[0]
-    levels=linspace(0,vmax,15)
+    vmax = np.nanmax(W,1)
+    vmax = mquantiles(vmax[np.isfinite(vmax)],0.95)[0]
+    levels=np.linspace(0,vmax,15)
     CM = ax[2].contourf(tvec, rho, W.T*fact,levels*fact, vmin=0,vmax=vmax*fact, extend='max',cmap=cmap)
     cax,kw = colorbar.make_axes(ax[2])
     cb = fig.colorbar(CM, cax=cax, **kw)

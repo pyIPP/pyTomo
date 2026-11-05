@@ -3,7 +3,7 @@
 
 #ssh todstrci@lac911.epfl.ch -L 8002:tcv1.epfl.ch:8000
 
-from numpy import *
+import numpy as np
 #import pmds
 #from matplotlib.pylab import *
 #import ././tqdm
@@ -154,7 +154,7 @@ def mpxdata(connect, shot,action,**kwarg):
     definitions.rtime=[0,10]
     definitions.det='both'
     definitions.freq=2 # (0=slow, 1=fast if available, 2=ask, if fast is available)
-    definitions.chords=r_[0:97] 
+    definitions.chords=np.r_[0:97] 
     definitions.liuqe=1
     definitions.opt=-1
     definitions.vol=0
@@ -164,22 +164,23 @@ def mpxdata(connect, shot,action,**kwarg):
     
     
     abso.material= ['Al','Be','Be','nothing']
-    abso.thickness=r_[308,550,125,nan]*1e-6
+    abso.thickness=np.r_[308,550,125,np.nan]*1e-6
 
 
     mpx = mpx_()
     #
     # Default values
     #
-    if not 'detec' in kwarg:
-        detec = definitions.det
-        
-    #if not 'action' in kwarg:
-        #action = definitions.action
+    # options (MATLAB style name/value pairs); defaults are applied below where needed
+    detec = kwarg.get('detec', definitions.det)
+    chords = kwarg.get('chords')
+    time = kwarg.get('time')
+    freq = kwarg.get('freq')
+    rtime = kwarg.get('rtime')
+    liuqe = kwarg.get('liuqe')
+    opt = kwarg.get('opt')
+    vol = kwarg.get('vol')
     action = list(action)
-#
-    for a in kwarg:                    #Loads all prepared data
-        exec(a+" = kwarg['"+a+"']")
     
     #
     # Check 'chord' and 'detec' consistency
@@ -189,11 +190,11 @@ def mpxdata(connect, shot,action,**kwarg):
         if 'detec' in kwarg:
             old_detec = detec
         
-        if any(chords<0) or any(chords>definitions.top_nchords+definitions.bot_nchords):
+        if np.any(chords<0) or np.any(chords>definitions.top_nchords+definitions.bot_nchords):
             raise Exception('Option ''chords'' must only include numbers between 1 and %d'%(definitions.top_nchords+definitions.bot_nchords))
         
-        istop=any(chords<=definitions.top_nchords)
-        isbot=any(chords>definitions.top_nchords)
+        istop=np.any(chords<=definitions.top_nchords)
+        isbot=np.any(chords>definitions.top_nchords)
         
         if istop+isbot*2 == 1: detec='top'
         if istop+isbot*2 == 2: detec='bot'
@@ -206,9 +207,9 @@ def mpxdata(connect, shot,action,**kwarg):
         if detec == 'both':
             chords=definitions.chords
         elif detec ==  'top':
-            chords=r_[0:definitions.top_nchords]
+            chords=np.r_[0:definitions.top_nchords]
         elif detec == 'bot':
-            chords=r_[0:definitions.bot_nchords]+definitions.top_nchords
+            chords=np.r_[0:definitions.bot_nchords]+definitions.top_nchords
         
     
     if shot<26609:
@@ -400,7 +401,7 @@ def mpxdata(connect, shot,action,**kwarg):
                 #tvec,data = mds_load(node,chn, chnfmt=None, tmin=-inf,tmax=inf,step=1,raw=True,
                     #remove_offset=False,offset_time_min = -inf, offset_time_max=0)
                 #tvec = pmds.mdsvalue('_t=dim_of('+DTNE1+'01'+')')
-                tvec = asarray(connect.get('_t=dim_of('+DTNE1+'01'+')'))
+                tvec = np.asarray(connect.get('_t=dim_of('+DTNE1+'01'+')'))
                 ind_min = tvec.searchsorted(time[0])
                 ind_max = tvec.searchsorted(time[1])-1
                 echant = '[%d: %d]'%(ind_min,ind_max-1)
@@ -410,7 +411,7 @@ def mpxdata(connect, shot,action,**kwarg):
                     load_opt = False
                 else:
                     mpx.top.tvec = tvec[ind_min:ind_max]
-                    mpx.top.ch = r_[0:definitions.top_nchords]
+                    mpx.top.ch = np.r_[0:definitions.top_nchords]
                     load_opt = True
                 
                 
@@ -423,9 +424,9 @@ def mpxdata(connect, shot,action,**kwarg):
 
                     l_t=len(mpx.top.tvec)
                     #tmpdata=nan*zeros(l_t,length(mpx.top.signal.dim{2}))
-                    tmpdata = empty((l_t, len(mpx.top.ch)),dtype='float32')
+                    tmpdata = np.empty((l_t, len(mpx.top.ch)),dtype='float32')
                     
-                    ch = ['%.2d'%k for k in r_[1:33]]
+                    ch = ['%.2d'%k for k in np.r_[1:33]]
                     #ch=int2str(II')
                     #ch(ch==' ')='0'        
                     #
@@ -433,13 +434,13 @@ def mpxdata(connect, shot,action,**kwarg):
                     #
     
                     
-                    II=zeros(64,dtype=int)
+                    II=np.zeros(64,dtype=int)
                     if shot<26555: #MPX, calib_coeff is already sorted for these shots
-                        II[0:63:2]=r_[32:64]
-                        II[1:64:2]=r_[32:0:-1]-1
+                        II[0:63:2]=np.r_[32:64]
+                        II[1:64:2]=np.r_[32:0:-1]-1
                     else: #DMPX, calib_coeff is not sorted for these shots
-                        II[0:63:2]=r_[32:64]
-                        II[1:64:2]=r_[15:-1:-1,31:15:-1]
+                        II[0:63:2]=np.r_[32:64]
+                        II[1:64:2]=np.r_[15:-1:-1,31:15:-1]
                         calib_coeff_t=calib_coeff_t[II]        # BUG Ordering calib_coeff for the top detector
                         #mpx.top.gainC=mpx.top.gainC[II]      # Ordering gains for the top detector (useful only for calibration of oct. 05
                         mpx.top.gainC = mpx.top.gainC[II]
@@ -455,7 +456,7 @@ def mpxdata(connect, shot,action,**kwarg):
                 for iii in tqdm(list(range(32))):
                           
                     
-                    if any(where(II-iii==0)[0]-chords==0):
+                    if np.any(np.where(II-iii==0)[0]-chords==0):
                         #print 'raw_of('+DTNE1+ch[iii]+')'+echant
                         #print tmpdata.shape, pmds.mdsvalue('raw_of('+DTNE1+ch[iii]+')'+echant).shape
                         #tmpdata[:,iii]=pmds.mdsvalue('raw_of('+DTNE1+ch[iii]+')'+echant)*raw_calib
@@ -464,7 +465,7 @@ def mpxdata(connect, shot,action,**kwarg):
                         #pmds.mdsvalue(DTNE1+ch[iii]+echant)
                     
                     
-                    if any(where(II-iii-32==0)[0]-chords==0):
+                    if np.any(np.where(II-iii-32==0)[0]-chords==0):
                         #tmpdata[:,iii+32]=pmds.mdsvalue('raw_of('+DTNE2+ch[iii]+')'+echant)*raw_calib
                         tmpdata[:,iii+32]=connect.get('raw_of('+DTNE2+ch[iii]+')'+echant)*raw_calib
 
@@ -510,7 +511,7 @@ def mpxdata(connect, shot,action,**kwarg):
                 #tvec = pmds.mdsvalue('_t=dim_of('+DTNE1+'01'+echant+')')
                 
                 #tvec = pmds.mdsvalue('_t=dim_of('+DTNE3+'01'+')')
-                tvec = asarray(connect.get('_t=dim_of('+DTNE3+'01'+')'))
+                tvec = np.asarray(connect.get('_t=dim_of('+DTNE3+'01'+')'))
 
                 ind_min = tvec.searchsorted(time[0])
                 ind_max = tvec.searchsorted(time[1])-1
@@ -521,13 +522,13 @@ def mpxdata(connect, shot,action,**kwarg):
                     load_opt = False
                 else:
                     mpx.bot.tvec = tvec[ind_min:ind_max]
-                    mpx.bot.ch = r_[0:definitions.bot_nchords]
+                    mpx.bot.ch = np.r_[0:definitions.bot_nchords]
                     load_opt = True
                 
                 if load_opt:
                     l_t=len(mpx.bot.tvec)
-                    tmpdata=empty((l_t,len(mpx.bot.ch)),dtype=single)
-                    II=r_[0:32]
+                    tmpdata=np.empty((l_t,len(mpx.bot.ch)),dtype=np.single)
+                    II=np.r_[0:32]
                     #ch = [str(k+1) for k in II]
                     ch = ['%.2d'%(k+1) for k in II]
 
@@ -540,7 +541,7 @@ def mpxdata(connect, shot,action,**kwarg):
            
                     for iii in tqdm(II):
                         #tqdm
-                        if any(definitions.top_nchords+where(II-iii==0)[0]-chords==0):
+                        if np.any(definitions.top_nchords+np.where(II-iii==0)[0]-chords==0):
                             #tmpdata[:,iii]=pmds.mdsvalue('raw_of('+DTNE3+ch[iii]+')'+echant)*raw_calib                        
                             tmpdata[:,iii]=connect.get('raw_of('+DTNE3+ch[iii]+')'+echant)*raw_calib                        
 
@@ -575,9 +576,9 @@ def mpxdata(connect, shot,action,**kwarg):
             
             mpx.dim2=chords
             if detec == 'both':
-                mpx.signal=hstack((mpx.top.signal[:,chords[chords<definitions.top_nchords]], 
+                mpx.signal=np.hstack((mpx.top.signal[:,chords[chords<definitions.top_nchords]], 
                             mpx.bot.signal[:,chords[chords>definitions.top_nchords]-definitions.top_nchords-1]))
-                mpx.saturated=hstack((mpx.top.saturated[:,chords[chords<definitions.top_nchords]], 
+                mpx.saturated=np.hstack((mpx.top.saturated[:,chords[chords<definitions.top_nchords]], 
                             mpx.bot.saturated[:,chords[chords>definitions.top_nchords]-definitions.top_nchords-1]))
                 
                 
@@ -621,20 +622,20 @@ def mpxdata(connect, shot,action,**kwarg):
                 if shot==32035: #special case were mpx voltage was switched of before the acquisition was finished
                     mpx.top.voltage=2000
                 
-                mpx.top.gainC=zeros(definitions.top_nchords)
-                mpx.top.gainR=zeros(definitions.top_nchords)
+                mpx.top.gainC=np.zeros(definitions.top_nchords)
+                mpx.top.gainR=np.zeros(definitions.top_nchords)
 
                 # Better than "if...else...end": the array can grow
-                I=where(shot>=r_[20030,23323,26555,27127,29921,30759,31446])[0][-1] 
+                I=np.where(shot>=np.r_[20030,23323,26555,27127,29921,30759,31446])[0][-1] 
                 if I == 0:
                     print('Detector gain dependence on the high voltage value not included in the signal calibration')
                     calib = loadmat(diag_path+'mpx_calib_first.mat')
-                    calib_coeff_t=squeeze(calib['calib_coeff'])
+                    calib_coeff_t=np.squeeze(calib['calib_coeff'])
                     mpx.top.gainC[:] = 1
                 if I == 1:
                     print('Detector gain dependence on the high voltage value not included in the signal calibration')
                     calib = loadmat(diag_path+'mpx_calib_sept02.mat')
-                    calib_coeff_t=squeeze(calib['calib_coeff'])
+                    calib_coeff_t=np.squeeze(calib['calib_coeff'])
                     mpx.top.gainC[:]=1
                 if I == 2:
                     print('Detector gain dependence on the high voltage value not included in the signal calibration')
@@ -642,34 +643,34 @@ def mpxdata(connect, shot,action,**kwarg):
                     print('Calibration is not very meaningful')
 
                     calib = loadmat(diag_path+'mpx_calib_may04.mat')
-                    calib_coeff_t=squeeze(calib['calib_coeff'])
+                    calib_coeff_t=np.squeeze(calib['calib_coeff'])
                     mpx.top.gainC[:]=1
                 if I == 3:
                     print('Same gain dependence on the high voltage value taken for each channel')
                     
                     calib = loadmat(diag_path+'mpx_calib_july04.mat')
-                    calib_coeff = squeeze(calib['calib_coeff'])
-                    R = squeeze(calib['R'])
+                    calib_coeff = np.squeeze(calib['calib_coeff'])
+                    R = np.squeeze(calib['R'])
 
                     calib_coeff_t=calib_coeff
                     calib = loadmat(diag_path+'mpx_calib_may05.mat')
-                    C = squeeze(calib['C'])
-                    V = squeeze(calib['V'])
+                    C = np.squeeze(calib['C'])
+                    V = np.squeeze(calib['V'])
 
-                    C=mean(C[:,:definitions.top_nchords],1) # Use the same gain for each channel
-                    mpx.top.gainC[:] = exp(interp(mpx.top.voltage,V,log(C)))
+                    C=np.mean(C[:,:definitions.top_nchords],1) # Use the same gain for each channel
+                    mpx.top.gainC[:] = np.exp(np.interp(mpx.top.voltage,V,np.log(C)))
                     mpx.top.gainR[:]=R
                         
                 if I == 4:
                     print('Same gain dependence on the high voltage value taken for each channel')
                     calib = loadmat(diag_path+'mpx_calib_may05.mat')
-                    calib_coeff = squeeze(calib['calib_coeff'])
-                    C = squeeze(calib['C'])
-                    V = squeeze(calib['V'])
+                    calib_coeff = np.squeeze(calib['calib_coeff'])
+                    C = np.squeeze(calib['C'])
+                    V = np.squeeze(calib['V'])
 
                     calib_coeff_t=calib_coeff
-                    C=mean(C[:,:definitions.top_nchords],1) # Use the same gain for each channel
-                    mpx.top.gainC[:] =exp(interp(mpx.top.voltage, V,log(C)))
+                    C=np.mean(C[:,:definitions.top_nchords],1) # Use the same gain for each channel
+                    mpx.top.gainC[:] =np.exp(np.interp(mpx.top.voltage, V,np.log(C)))
                     
                     R = loadmat(diag_path+'mpx_calib_july04.mat')['R'] #use the previous relative calibration
                     mpx.top.gainR[:]=R
@@ -682,15 +683,15 @@ def mpxdata(connect, shot,action,**kwarg):
                     print('Leaks in the bottom detector, no relative calibration of the two detectors')
                     
                     calib = loadmat(diag_path+'mpx_calib_oct05.mat')
-                    calib_coeff = squeeze(calib['calib_coeff'])
-                    C = squeeze(calib['C'])
-                    V = squeeze(calib['V'])
+                    calib_coeff = np.squeeze(calib['calib_coeff'])
+                    C = np.squeeze(calib['C'])
+                    V = np.squeeze(calib['V'])
                     
                     calib_coeff_t=calib_coeff
   
                     # Interpolation to get the proper gains wrt to the high tension value
-                    mpx.top.gainC[:]=[interp(mpx.top.voltage, V,log(C[:,jj])) for jj in range(definitions.top_nchords)]
-                    mpx.top.gainR[:]=nan
+                    mpx.top.gainC[:]=[np.interp(mpx.top.voltage, V,np.log(C[:,jj])) for jj in range(definitions.top_nchords)]
+                    mpx.top.gainR[:]=np.nan
                 if I == 6:
                     #
                     # In this case, the different behaviour of the wires is contained in the matrix of calibration coefficients.
@@ -699,15 +700,15 @@ def mpxdata(connect, shot,action,**kwarg):
                     print('Gain dependence on the high voltage value calibrated for each channel')
                     #load(sprintf('#mpx_calib_dec05_bis.mat',[mpxpath 'calibration_used/']),'calib_coeff_top','C_top_av','V_top','R')
                     calib = loadmat(diag_path+'mpx_calib_dec05_bis.mat')
-                    calib_coeff_top = squeeze(calib['calib_coeff_top'])
-                    C_top_av = squeeze(calib['C_top_av'])
-                    V_top = squeeze(calib['V_top'])
-                    R = squeeze(calib['R'])
+                    calib_coeff_top = np.squeeze(calib['calib_coeff_top'])
+                    C_top_av = np.squeeze(calib['C_top_av'])
+                    V_top = np.squeeze(calib['V_top'])
+                    R = np.squeeze(calib['R'])
                     calib_coeff_t = []
                     for jj in range(definitions.top_nchords): # Interpolation to get the proper calibration coefficient wrt the high tension value
-                        calib_coeff_t.append(interp(mpx.top.voltage, V_top,calib_coeff_top[:,jj]))
+                        calib_coeff_t.append(np.interp(mpx.top.voltage, V_top,calib_coeff_top[:,jj]))
    
-                    mpx.top.gainC[:]=exp(interp(mpx.top.voltage, V_top,log(C_top_av)))
+                    mpx.top.gainC[:]=np.exp(np.interp(mpx.top.voltage, V_top,np.log(C_top_av)))
                     mpx.top.gainR =R               
                 
             if detec in ['bot', 'both']:
@@ -717,16 +718,16 @@ def mpxdata(connect, shot,action,**kwarg):
                 if shot==32035: #special case were mpx voltage was switched of before the acquisition was finished
                     mpx.top.voltage=2000
                 
-                mpx.bot.gainC=zeros(definitions.bot_nchords)
-                mpx.bot.gainR=zeros(definitions.top_nchords)
+                mpx.bot.gainC=np.zeros(definitions.bot_nchords)
+                mpx.bot.gainR=np.zeros(definitions.top_nchords)
 
-                I=where(shot>=r_[26555,27127,29921,30759,31446])[0][-1]    
+                I=np.where(shot>=np.r_[26555,27127,29921,30759,31446])[0][-1]    
                 if I == 0:
                     print('Detector gain dependence on the high voltage value not included in the signal calibration')
                     print('There were leaks in the bottom detector wire chamber for 26554<shot<27128')
                     print('Calibration is not very meaningful')
                     calib = loadmat(diag_path+'mpx_calib_may04.mat')
-                    calib_coeff = squeeze(calib['calib_coeff'])
+                    calib_coeff = np.squeeze(calib['calib_coeff'])
               
                     #load(sprintf('#mpx_calib_may04.mat',[mpxpath 'calibration_used/']),'calib_coeff')
                     calib_coeff_b=calib_coeff[definitions.top_nchords:definitions.top_nchords+definitions.bot_nchords]
@@ -735,34 +736,34 @@ def mpxdata(connect, shot,action,**kwarg):
                     print('Same gain dependence on the high voltage value taken for each channel')
                     
                     calib = loadmat(diag_path+'mpx_calib_july04.mat')
-                    calib_coeff = squeeze(calib['calib_coeff'])
-                    R = squeeze(calib['R'])
+                    calib_coeff = np.squeeze(calib['calib_coeff'])
+                    R = np.squeeze(calib['R'])
 
                     #load(sprintf('#mpx_calib_july04.mat',[mpxpath 'calibration_used/']),'calib_coeff','R') 
                     calib_coeff_b=calib_coeff[definitions.top_nchords:definitions.top_nchords+definitions.bot_nchords]
                     #load(sprintf('#mpx_calib_may05.mat',[mpxpath 'calibration_used/']),'C','V')
                     calib = loadmat(diag_path+'mpx_calib_may05.mat')
-                    C = squeeze(calib['C'])
-                    V = squeeze(calib['V'])
+                    C = np.squeeze(calib['C'])
+                    V = np.squeeze(calib['V'])
 
-                    C=mean(C[:,definitions.top_nchords:definitions.top_nchords+definitions.bot_nchords],1) #use the same gain for each channel
+                    C=np.mean(C[:,definitions.top_nchords:definitions.top_nchords+definitions.bot_nchords],1) #use the same gain for each channel
                     #tmp=interpos(13,V,log(C),[mpx.bot.voltage mpx.bot.voltage])
                     #mpx.bot.gainC(:)=exp(tmp(1))
-                    mpx.bot.gainC[:]=exp(interp(mpx.bot.voltage, V,log(C)))
+                    mpx.bot.gainC[:]=np.exp(np.interp(mpx.bot.voltage, V,np.log(C)))
                     mpx.bot.gainR[:]=R
                 if I == 2:
                     print('Same gain dependence on the high voltage value taken for each channel')
                     
                     calib = loadmat(diag_path+'mpx_calib_may05.mat')
-                    calib_coeff = squeeze(calib['calib_coeff'])
-                    C = squeeze(calib['C'])
-                    V = squeeze(calib['V'])
+                    calib_coeff = np.squeeze(calib['calib_coeff'])
+                    C = np.squeeze(calib['C'])
+                    V = np.squeeze(calib['V'])
                     #load(sprintf('#mpx_calib_may05.mat',[mpxpath 'calibration_used/']),'calib_coeff','C','V')
                     calib_coeff_b=calib_coeff[definitions.top_nchords:definitions.top_nchords+definitions.bot_nchords]
-                    C=mean(C[:,definitions.top_nchords:definitions.top_nchords+definitions.bot_nchords],1) #use the same gain for each channel
+                    C=np.mean(C[:,definitions.top_nchords:definitions.top_nchords+definitions.bot_nchords],1) #use the same gain for each channel
                     #tmp=interpos(13,V,log(C),[mpx.bot.voltage mpx.bot.voltage])
                     #mpx.bot.gainC(:)=exp(tmp(1))
-                    mpx.bot.gainC[:]=exp(interp(mpx.bot.voltage, V,log(C)))
+                    mpx.bot.gainC[:]=np.exp(np.interp(mpx.bot.voltage, V,np.log(C)))
                     R = loadmat(diag_path+'mpx_calib_july04.mat')['R'] #use the previous relative calibration
                     mpx.bot.gainR[:]=R
                     
@@ -774,16 +775,16 @@ def mpxdata(connect, shot,action,**kwarg):
                     print('Gain dependence on the high voltage value calibrated for each channel')
                     print('Leaks in the bottom detector, no relative calibration of the two detectors')
                     calib = loadmat(diag_path+'mpx_calib_oct05.mat')
-                    calib_coeff =squeeze( calib['calib_coeff'])
-                    C = squeeze(calib['C'])
-                    V = squeeze(calib['V'])
+                    calib_coeff =np.squeeze( calib['calib_coeff'])
+                    C = np.squeeze(calib['C'])
+                    V = np.squeeze(calib['V'])
 
                     #load(sprintf('#mpx_calib_oct05.mat',[mpxpath 'calibration_used/']),'calib_coeff','C','V')
                     calib_coeff_b=calib_coeff[definitions.top_nchords:definitions.top_nchords+definitions.bot_nchords]
-                    for jj in arange(definitions.bot_nchords):
-                        mpx.bot.gainC[jj] = exp(interp(mpx.bot.voltage, V,log(C[:,jj+definitions.top_nchords])))
+                    for jj in np.arange(definitions.bot_nchords):
+                        mpx.bot.gainC[jj] = np.exp(np.interp(mpx.bot.voltage, V,np.log(C[:,jj+definitions.top_nchords])))
                     
-                    mpx.bot.gainR[:]=nan
+                    mpx.bot.gainR[:]=np.nan
                 if I == 4:
                     #
                     # In this case, the different behaviour of the wires is contained in the matrix of calibration coefficients.
@@ -794,24 +795,24 @@ def mpxdata(connect, shot,action,**kwarg):
                     print('Gain dependence on the high voltage value calibrated for each channel')
                     #load(sprintf('#mpx_calib_dec05_bis.mat',[mpxpath 'calibration_used/']),'calib_coeff_bot','C_bot_av','V_bot','R')
                     calib = loadmat(diag_path+'mpx_calib_dec05_bis.mat')
-                    calib_coeff_bot = squeeze(calib['calib_coeff_bot'])
-                    C_bot_av = squeeze(calib['C_bot_av'])
-                    V_bot = squeeze(calib['V_bot'])
-                    R = squeeze(calib['R'])
+                    calib_coeff_bot = np.squeeze(calib['calib_coeff_bot'])
+                    C_bot_av = np.squeeze(calib['C_bot_av'])
+                    V_bot = np.squeeze(calib['V_bot'])
+                    R = np.squeeze(calib['R'])
 
                     calib_coeff_b = []
                     for jj in range(definitions.bot_nchords):
                             #tmp=interpos(13,V_bot,calib_coeff_bot(:,jj),[mpx.bot.voltage mpx.bot.voltage])
                             #calib_coeff_b(jj)=tmp(1)
-                        calib_coeff_b.append(interp(mpx.bot.voltage, V_bot,calib_coeff_bot[:,jj]))
+                        calib_coeff_b.append(np.interp(mpx.bot.voltage, V_bot,calib_coeff_bot[:,jj]))
                     
                     #tmp=interpos(13,V_bot,log(C_bot_av),[mpx.bot.voltage mpx.bot.voltage],1e6)
                     #mpx.bot.gainC(:)=exp(tmp(1))    
-                    mpx.bot.gainC[:] = exp(interp(mpx.bot.voltage, V_bot,log(C_bot_av)))
-                    mpx.bot.gainR[:]=nan
+                    mpx.bot.gainC[:] = np.exp(np.interp(mpx.bot.voltage, V_bot,np.log(C_bot_av)))
+                    mpx.bot.gainR[:]=np.nan
                 
-            calib_coeff_t = asarray(calib_coeff_t)
-            calib_coeff_b = asarray(calib_coeff_b)
+            calib_coeff_t = np.asarray(calib_coeff_t)
+            calib_coeff_b = np.asarray(calib_coeff_b)
 
             #pmds.mdsclose('tcv_shot',shot)
             connect.closeTree('tcv_shot',shot)
@@ -825,14 +826,14 @@ def mpxdata(connect, shot,action,**kwarg):
         elif act == 'g':
             #print('\ncase g\n')
             print('- Load the detectors geometry.\n')
-            I=where(shot>=r_[20030,23806,26555])[0][-1] # Better than "if...else...end": the array can grow
+            I=np.where(shot>=np.r_[20030,23806,26555])[0][-1] # Better than "if...else...end": the array can grow
             mpx.top.geom = {}
             mpx.bot.geom = {}
 
             if I == 0:
                 print('MPX geometry from shot 20030 to 23806')
-                mpx.top.geom['wiresR'] = r_[0.943:0.815: -0.002]
-                mpx.top.geom['wiresZ'] = ones(64)*-1.558
+                mpx.top.geom['wiresR'] = np.r_[0.943:0.815: -0.002]
+                mpx.top.geom['wiresZ'] = np.ones(64)*-1.558
                 mpx.top.geom['length'] = 32e-3
                 mpx.top.geom['slitR'] =  0.88
                 mpx.top.geom['slitZ'] =  -1.
@@ -849,8 +850,8 @@ def mpxdata(connect, shot,action,**kwarg):
             if I == 1:
                 print('MPX geometry from shot 23807 to 26554')
                 
-                mpx.top.geom['wiresR'] = r_[0.943:0.815: -0.002]
-                mpx.top.geom['wiresZ'] = ones(64)*-1.14921
+                mpx.top.geom['wiresR'] = np.r_[0.943:0.815: -0.002]
+                mpx.top.geom['wiresZ'] = np.ones(64)*-1.14921
                 mpx.top.geom['length'] = 32e-3
                 mpx.top.geom['slitR'] =  0.88
                 mpx.top.geom['slitZ'] =  -0.92261
@@ -860,8 +861,8 @@ def mpxdata(connect, shot,action,**kwarg):
             if I == 2:
                 print('DMPX geometry since shot 26555')
                 
-                mpx.top.geom['wiresR'] = r_[0.943:0.815: -0.002]
-                mpx.top.geom['wiresZ'] = ones(64)*-1.15621
+                mpx.top.geom['wiresR'] = np.r_[0.943:0.815: -0.002]
+                mpx.top.geom['wiresZ'] = np.ones(64)*-1.15621
                 mpx.top.geom['length'] = 32e-3
                 mpx.top.geom['slitR'] =  0.88
                 mpx.top.geom['slitZ'] =  -0.92261
@@ -869,8 +870,8 @@ def mpxdata(connect, shot,action,**kwarg):
                 mpx.top.geom['slit_len'] = 32e-3  #slit length (toroidal extension)
     
     
-                mpx.bot.geom['wiresR'] = r_[0.942:0.816: -0.004]
-                mpx.bot.geom['wiresZ'] = ones(32)*-1.17421
+                mpx.bot.geom['wiresR'] = np.r_[0.942:0.816: -0.004]
+                mpx.bot.geom['wiresZ'] = np.ones(32)*-1.17421
                 mpx.bot.geom['length'] = 32e-3
                 mpx.bot.geom['slitR'] =  0.88
                 mpx.bot.geom['slitZ'] =  -0.92261
@@ -958,8 +959,8 @@ def mpxdata(connect, shot,action,**kwarg):
 
             if shot<26765:
                 print('No mobile absorber holder for shot<26765')
-                mpx.top.filters['mobile_holder_pos']=nan
-                mpx.bot.filters['mobile_holder_pos']=nan
+                mpx.top.filters['mobile_holder_pos']=np.nan
+                mpx.bot.filters['mobile_holder_pos']=np.nan
                 I_pos=4
             else:
                 if 'pos' in kwarg and pos in [1,2,3,4]:
@@ -971,7 +972,7 @@ def mpxdata(connect, shot,action,**kwarg):
                     #print 'BUGGGG!!'
                     
                     #a = [pmds.mdsvalue('\VSYSTEM::TCV_PUBLICDB_B["ILOT_NEB:A%d"]'%i).strip() == 'OFF' for i in  arange(4)]
-                    a = [connect.get('\VSYSTEM::TCV_PUBLICDB_B["ILOT_NEB:A%d"]'%i).strip() == 'OFF' for i in  arange(4)]
+                    a = [connect.get('\VSYSTEM::TCV_PUBLICDB_B["ILOT_NEB:A%d"]'%i).strip() == 'OFF' for i in  np.arange(4)]
 
                     
                                 #connect.openTree('tcv_shot',shot)
@@ -993,7 +994,7 @@ def mpxdata(connect, shot,action,**kwarg):
             mpx.top.gas = {}
             mpx.bot.gas = {}
 
-            I=where(shot>=r_[20030,21545,22043,23578,31942,32039])[0][-1] #gas in the wire chamber
+            I=np.where(shot>=np.r_[20030,21545,22043,23578,31942,32039])[0][-1] #gas in the wire chamber
             if I == 0:    
                 
                 mpx.top.gas['type']='ArCH'
@@ -1027,7 +1028,7 @@ def mpxdata(connect, shot,action,**kwarg):
                     mpx.bot.gas['thickness']=7.6e-3 # bottom detector is slightly thiner (construction flaw...)
                  
             
-            I=where(shot>=r_[20030,23806,26555])[0][-1]
+            I=np.where(shot>=np.r_[20030,23806,26555])[0][-1]
             if I == 0:
                 mpx.top.filters['material']=['He','Be']
                 mpx.top.filters['thickness']=[526.8,350e-6]
@@ -1083,9 +1084,9 @@ def mpxdata(connect, shot,action,**kwarg):
                     # Add the additional absorber between the two detectors (if present)
                     #
                     # Insert shots by pair, additional absorber betweem the two shots numbers
-                    I=where(shot>=r_[28751,28834,28862,28891,28943,28973,30681,30690])[0][-1]
+                    I=np.where(shot>=np.r_[28751,28834,28862,28891,28943,28973,30681,30690])[0][-1]
                     addi_material=['Al','Al','Al','Al']
-                    addi_thick=r_[308,308,308]*1e-6
+                    addi_thick=np.r_[308,308,308]*1e-6
                     
                     #import IPython
                     #IPython.embed()
@@ -1126,7 +1127,7 @@ def mpxdata(connect, shot,action,**kwarg):
    
                 out = XraySignals(st)
                 
-                out.response[isnan(out.response)]=0
+                out.response[np.isnan(out.response)]=0
                 mpx.top.detector = st
                 mpx.top.eff_ev=out.ev
                 mpx.top.eff_response=out.response
@@ -1145,7 +1146,7 @@ def mpxdata(connect, shot,action,**kwarg):
 
    
                 out=XraySignals(sb)
-                out.response[isnan(out.response)]=0
+                out.response[np.isnan(out.response)]=0
                 mpx.bot.eff_ev=out.ev
                 mpx.bot.eff_response=out.response       
                 mpx.bot.detector = sb
@@ -1243,7 +1244,7 @@ def XraySignals(det):
         return
            
         
-    E=linspace(200,2e5,3000);   # energy vector (eV)
+    E=np.linspace(200,2e5,3000);   # energy vector (eV)
 
 #***************  get filter transmission characteristics *********************
     tr = [] 
@@ -1251,7 +1252,7 @@ def XraySignals(det):
         [tx,error]=XraySignals_SxCurves(F['material'],F['thick'],E)
         tr.append(tx)      # each filter transmission as a function of frequency
         
-    tr=prod(tr,0)  # total filter transmission as a function of frequency
+    tr=np.prod(tr,0)  # total filter transmission as a function of frequency
 
 #***************  get detector absorbtion characteristics *********************
     diode_eff = []
@@ -1259,7 +1260,7 @@ def XraySignals(det):
         [tx,error]=XraySignals_SxCurves(A['material'],A['thick'],E);
         diode_eff.append(1-tx)  # each diode efficency as a function of frequency
     
-    diode_eff=prod(diode_eff,0) # total diode efficency as a function of frequency
+    diode_eff=np.prod(diode_eff,0) # total diode efficency as a function of frequency
 
 
 #****************************** Form output ***************************************    
@@ -1301,7 +1302,7 @@ def XraySignals_Strings(det):
     if ind == -1:
         raise Exception('Strings ERROR: No detector found in det string')   
 
-    if sum([d=='$' for d in det]) > 1:
+    if np.sum([d=='$' for d in det]) > 1:
         raise Exception('Strings ERROR: More than one detector found in det string')   
         
     
@@ -1367,161 +1368,161 @@ def XraySignals_SxCurves(abso,thick,e):
     #BUG rho is density at atmospheric pressure and room temperature!!! why?? 
     try:
         if abso=='BE':
-            ev,murho=loadtxt(directory+'be.dat',unpack=True);     
+            ev,murho=np.loadtxt(directory+'be.dat',unpack=True);     
 
             # mass attenuation coefficient (cm2 g-1)
             rho=1.845;            # Nominal density:    (g cm-3)
-            tr=exp(-(murho*rho*thick))
+            tr=np.exp(-(murho*rho*thick))
             
         elif abso=='AL':
             #out=loadmat(directory+'al.dat'); 
-            ev,murho=loadtxt(directory+'al.dat',unpack=True);     
+            ev,murho=np.loadtxt(directory+'al.dat',unpack=True);     
             rho=2.6941;
-            tr=exp(-(murho*rho*thick));
+            tr=np.exp(-(murho*rho*thick));
             
         elif abso=='SI':
             #out=loadmat(directory +'si.dat'); 
-            ev,murho=loadtxt(directory+'si.dat',unpack=True);     
+            ev,murho=np.loadtxt(directory+'si.dat',unpack=True);     
 
             rho=2.3200;
-            tr=exp(-(murho*rho*thick));            
+            tr=np.exp(-(murho*rho*thick));            
             
         elif abso=='HE':
             #out=loadmat(directory +'he.dat');    
-            ev,murho=loadtxt(directory+'he.dat',unpack=True);     
+            ev,murho=np.loadtxt(directory+'he.dat',unpack=True);     
             rho=1.6640E-04;
-            tr=exp(-(murho*rho*thick)); 
+            tr=np.exp(-(murho*rho*thick)); 
             
         elif abso=='KRCH':
             #out=loadmat(directory+ 'kr.dat');  
-            ev,murhokr=loadtxt(directory+'kr.dat',unpack=True);     
+            ev,murhokr=np.loadtxt(directory+'kr.dat',unpack=True);     
 
             rhokr=3.4840E-03;
-            murhokr=interp(e,ev*1000,murhokr);
+            murhokr=np.interp(e,ev*1000,murhokr);
 
             #out=loadmat(directory +'ch4.dat');
             #ev=(out(:,1));
-            ev,murhoch4=loadtxt(directory+'ch4.dat',unpack=True);     
+            ev,murhoch4=np.loadtxt(directory+'ch4.dat',unpack=True);     
 
             rhoch4=0.424;
             #murhoch4=(out(:,2));
-            murhoch4=interp(e,ev*1000,murhoch4);
+            murhoch4=np.interp(e,ev*1000,murhoch4);
 
             #Mixture 90# Kr and 10# CH4 
-            tr=exp(-(murhoch4*rhoch4*thick*0.1+murhokr*rhokr*thick*0.9));     #only KR generates photoelectron detected by MPX wires
+            tr=np.exp(-(murhoch4*rhoch4*thick*0.1+murhokr*rhokr*thick*0.9));     #only KR generates photoelectron detected by MPX wires
         
         elif abso=='KRCHABS':
             ##out=loadmat(directory +'kr.dat');  
-            ev,murhokr=loadtxt(directory+'kr.dat',unpack=True);     
+            ev,murhokr=np.loadtxt(directory+'kr.dat',unpack=True);     
 
             #ev=(out(:,1));
             rhokr=3.4840E-03;
             #murhokr=(out(:,2));
-            murhokr=interp(e,ev*1000,murhokr);
+            murhokr=np.interp(e,ev*1000,murhokr);
 
             #Mixture 90# Kr and 10# CH4 
-            tr=exp(-(murhokr*rhokr*thick*0.9));     
+            tr=np.exp(-(murhokr*rhokr*thick*0.9));     
             
         elif abso=='ARCH':
             #out=loadmat(directory +'ar.dat');  
-            ev,murhoar=loadtxt(directory+'ar.dat',unpack=True);     
+            ev,murhoar=np.loadtxt(directory+'ar.dat',unpack=True);     
 
             #ev=(out(:,1));
             
             rhoar=3.4840E-03;
             #murhoar=(out(:,2));
-            murhoar=interp(e,ev*1000,murhoar);
+            murhoar=np.interp(e,ev*1000,murhoar);
 
             #out=loadmat(directory+ 'ch4.dat');
             #ev=(out(:,1));
-            ev,murhoch4=loadtxt(directory+'ch4.dat',unpack=True);     
+            ev,murhoch4=np.loadtxt(directory+'ch4.dat',unpack=True);     
 
             rhoch4=0.424;
             #murhoch4=(out(:,2));
-            murhoch4=interp(e,ev*1000,murhoch4);
+            murhoch4=np.interp(e,ev*1000,murhoch4);
 
             #Mixture 90# Ar and 10# CH4 
-            tr=exp(-(murhoch4*rhoch4*thick*0.1+murhoar*rhoar*thick*0.9));                
+            tr=np.exp(-(murhoch4*rhoch4*thick*0.1+murhoar*rhoar*thick*0.9));                
 
         elif abso=='ARCHABS':
             #out=loadmat(directory +'ar.dat');     
-            ev,murhoar=loadtxt(directory+'ar.dat',unpack=True);     
+            ev,murhoar=np.loadtxt(directory+'ar.dat',unpack=True);     
 
             #ev=(out(:,1));
             rhoar=3.4840E-03;
             #murhoar=(out(:,2));
-            murhoar=interp(e,ev*1000,murhoar);
+            murhoar=np.interp(e,ev*1000,murhoar);
 
             #Mixture 90# Ar and 10# CH4 
-            tr=exp(-(murhoar*rhoar*thick*0.9));                
+            tr=np.exp(-(murhoar*rhoar*thick*0.9));                
                 
         elif abso=='XECH':
             #out=loadmat(directory +'xe.dat');     
-            ev,murhoxe=loadtxt(directory+'xe.dat',unpack=True);     
+            ev,murhoxe=np.loadtxt(directory+'xe.dat',unpack=True);     
 
             #ev=(out(:,1));
             rhoxe=5.4580E-03;
             #murhoxe=(out(:,2));
-            murhoxe=interp(e,ev*1000,murhoxe);
+            murhoxe=np.interp(e,ev*1000,murhoxe);
 
             #out=loadmat(directory +'ch4.dat');
             #ev=(out(:,1));
-            ev,murhoch4=loadtxt(directory+'ch4.dat',unpack=True);     
+            ev,murhoch4=np.loadtxt(directory+'ch4.dat',unpack=True);     
 
             rhoch4=0.424;
             #murhoch4=(out(:,2));
-            murhoch4=interp(e,ev*1000,murhoch4);
+            murhoch4=np.interp(e,ev*1000,murhoch4);
 
             #Mixture 90# Xe and 10# CH4 
-            tr=exp(-(murhoch4*rhoch4*thick*0.1+murhoxe*rhoxe*thick*0.9));     
+            tr=np.exp(-(murhoch4*rhoch4*thick*0.1+murhoxe*rhoxe*thick*0.9));     
             
         elif abso=='XECHABS':
             ##out=loadmat(directory +'xe.dat');      
-            ev,murhoxe=loadtxt(directory+'xe.dat',unpack=True);     
+            ev,murhoxe=np.loadtxt(directory+'xe.dat',unpack=True);     
 
             #ev=(out(:,1));
             rhoxe=5.4580E-03;
             #murhoxe=(out(:,2));
-            murhoxe=interp(e,ev*1000,murhoxe);
+            murhoxe=np.interp(e,ev*1000,murhoxe);
 
             #Mixture 90# Xe and 10# CH4 
-            tr=exp(-(murhoxe*rhoxe*thick*0.9));     
+            tr=np.exp(-(murhoxe*rhoxe*thick*0.9));     
 
         elif abso=='AIR'  :     
             #out=loadmat(directory +'n.dat'); 
-            ev,murhon=loadtxt(directory+'n.dat',unpack=True);     
+            ev,murhon=np.loadtxt(directory+'n.dat',unpack=True);     
 
             #ev=(out(:,1));
             rhon=1.1650E-03;
             #murhon=(out(:,2));
-            murhon=interp(e,ev*1000,murhon);
+            murhon=np.interp(e,ev*1000,murhon);
 
             #out=loadmat(directory+ 'o.dat');  
-            ev,murhoo=loadtxt(directory+'o.dat',unpack=True);     
+            ev,murhoo=np.loadtxt(directory+'o.dat',unpack=True);     
 
             #ev=(out(:,1));
             rhoo=1.3310E-03;
             #murhoo=(out(:,2));
-            murhoo=interp(e,ev*1000,murhoo);
+            murhoo=np.interp(e,ev*1000,murhoo);
 
             #out=loadmat(directory+ 'c.dat');  
-            ev,murhoc=loadtxt(directory+'c.dat',unpack=True);     
+            ev,murhoc=np.loadtxt(directory+'c.dat',unpack=True);     
 
             #ev=(out(:,1));
             rhoc=2.2600;
             #murhoc=(out(:,2));
-            murhoc=interp(e,ev*1000,murhoc);
+            murhoc=np.interp(e,ev*1000,murhoc);
 
             #out=loadmat(directory+ 'ar.dat');  
-            ev,murhoar=loadtxt(directory+'ar.dat',unpack=True);     
+            ev,murhoar=np.loadtxt(directory+'ar.dat',unpack=True);     
 
             #ev=(out(:,1));
             rhoar=3.4840E-03;
             #murhoar=(out(:,2));
-            murhoar=interp(e,ev*1000,murhoar);
+            murhoar=np.interp(e,ev*1000,murhoar);
             
             #Mixture 78.1# N, 21# O, 0.015# C, 0.47# Ar 
-            tr=exp(-(murhon*rhon*thick*0.781+murhoo*rhoo*thick*0.21+\
+            tr=np.exp(-(murhon*rhon*thick*0.781+murhoo*rhoo*thick*0.21+\
                 murhoc*rhoc*thick*0.00015+murhoar*rhoar*thick*0.0047));     
             
         else:
@@ -1533,7 +1534,7 @@ def XraySignals_SxCurves(abso,thick,e):
         
     'HE'
     if len(tr)!= len(e):
-        tr=interp(e,ev*1000,tr) 
+        tr=np.interp(e,ev*1000,tr) 
            
     
     return tr,error

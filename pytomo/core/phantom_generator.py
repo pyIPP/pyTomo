@@ -401,11 +401,11 @@ def phantom_generator(tokamak, tvec_new, nx_new=100, ny_new=100, profile = 'Gaus
     elif profile == "const":
         emissivity[:]= 1
     else:
-        try:
-            profile_fun = eval(profile)
-        except:
-            print('no such phantom exist:', (profile,))
-            raise
+        radial_profiles = {'Hamming': Hamming, 'Hollow': Hollow, 'Gaussian': Gaussian,
+                           'Emiss': Emiss, 'Peaked': Peaked, 'Flat': Flat}
+        if profile not in radial_profiles:
+            raise ValueError('no such phantom exists: %r' % (profile,))
+        profile_fun = radial_profiles[profile]
         
         
         h = 0.3

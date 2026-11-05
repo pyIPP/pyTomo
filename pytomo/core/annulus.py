@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 import numpy as np
+from pytomo import config
 import time
 from  scipy.interpolate import griddata as sc_interpolate
 from scipy.ndimage import binary_dilation, binary_closing,binary_opening
@@ -174,7 +175,7 @@ def get_rho_field_mat(tokamak, tvec,nx=None, ny=None,   extrapolate = 0,  bounda
    
         try:
             #it is working only for very carefuly prepared equilibrium, but it is much faster
-            assert safe_interpolation, 'safe_interpolation'
+            assert config.safe_interpolation, 'safe_interpolation'
             #this grid data is fast but often failures
             import delaunay  #originaly library from matplolib, but they have depricated it
 

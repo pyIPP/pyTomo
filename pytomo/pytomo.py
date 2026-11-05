@@ -57,7 +57,7 @@ for tomography and command-line interface. All functions should be fully accesib
 from pytomo import config
 
 import sys,os
-from numpy import *
+import numpy as np
 import time
 import os.path
 import socket
@@ -65,7 +65,7 @@ import matplotlib
 
 from shutil import copyfile
 
-set_printoptions(precision=4,linewidth=400)
+np.set_printoptions(precision=4,linewidth=400)
 
 global cfg_file
 cfg_file = "tomography"
@@ -232,8 +232,6 @@ For more information read the source code or contact me at tomas.odstrcil@ipp.mp
 import getopt, sys, os
 def usage():
 
-    if sys.platform != 'linux2':
-        text.replace('start.py', 'start.bat')
     print(help)
     sys.exit(1)
 
@@ -528,9 +526,10 @@ def main():
 
     wrong_dets =  inputs['wrong_dets']
     if wrong_dets != [] and isinstance(wrong_dets[0],str):
-        wrong_dets = eval('r_['+''.join(wrong_dets)+']')-1
+        from pytomo.shared_modules import parse_index_list
+        wrong_dets = parse_index_list(','.join(wrong_dets)) - 1
  
-    config.wrong_dets_pref = hstack(( config.wrong_dets_pref , wrong_dets))
+    config.wrong_dets_pref = np.hstack(( config.wrong_dets_pref , wrong_dets))
     #config.wrong_dets_defined = wrong_dets
     #print('config.wrong_dets_defined', config.wrong_dets_defined)
 

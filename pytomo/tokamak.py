@@ -5,7 +5,7 @@ import numpy as np
 import matplotlib
 from scipy import sparse
 from pytomo.shared_modules import debug, MovingAveradge, smooth
-from pytomo.core.orthogonal_trans import *
+from pytomo.core.orthogonal_trans import generalized_abel_transform, global_basis_transform
 import time
 from scipy.stats.mstats import mquantiles
 from scipy.signal import medfilt
@@ -75,7 +75,7 @@ class Tokamak(object):
                   'transform_order_r',  'boundary_width', 'transform_index',
                 'prune_dets',    
                 "boundary",'cos_com','sin_com','use_median_filter' ]:
-            exec( "self." + a+" = input_parameters['"+a+"']")
+            setattr(self, a, input_parameters[a])
         print("=========  TOKAMAK: "+ name+ " ====================")
 
 
@@ -321,7 +321,7 @@ class Tokamak(object):
         
    
 
-        ind = slice(None,None)   if N < 1000 else random.randint(N,size=1000)
+        ind = slice(None,None)   if N < 1000 else np.random.randint(N, size=1000)
         tmp_error = error[ind]
         if N>10:  m = mquantiles(tmp_error, 0.9,axis=0)
         else:     m = np.nanmean(tmp_error,axis=0)

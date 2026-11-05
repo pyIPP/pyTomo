@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-from numpy import *
+import numpy as np
 from scipy import sparse
 import sys
 import time
@@ -38,8 +38,8 @@ def LoadAtomData( file):
     while len(Te)< n_te:
         line = f.readline()
         Te = Te+[float(t) for t in line.split()]  
-    Te = array(Te)
-    ne = array(ne)
+    Te = np.array(Te)
+    ne = np.array(ne)
     ions_data = []
     for i_ion in range(n_ions):
         f.readline()#remove splitter
@@ -47,8 +47,8 @@ def LoadAtomData( file):
         while len(plsx)< n_ne*n_te:
             line = f.readline()
             plsx = plsx+[float(L) for L in line.split()] 
-        plsx = array(plsx).reshape(n_te, n_ne)
-        ions_data.append(array(plsx)-6)#W/m^3
+        plsx = np.array(plsx).reshape(n_te, n_ne)
+        ions_data.append(np.array(plsx)-6)#W/m^3
     
     return ne,Te,ions_data
 
@@ -65,7 +65,7 @@ def LoadFile( file):
     while len(Te)< n_te:
         line = f.readline()
         Te = Te+[float(t) for t in line.split()]
-    Te = array(Te)
+    Te = np.array(Te)
     ions_data = {}
     head = f.readline()
 
@@ -75,7 +75,7 @@ def LoadFile( file):
             line = f.readline()
             plsx.extend([float(L) for L in line.split()])
         element = head[:2].strip(' _')
-        ions_data[element] = array(plsx) *fact**2/1e6
+        ions_data[element] = np.array(plsx) *fact**2/1e6
         head = f.readline()
         
     
@@ -116,21 +116,21 @@ def CalcBackgroundRadiation(ne_data,te_data,Zeff,filt=5,main_ion='D',impurity = 
     #print 'filt', type(filt)
     
 
-    te_data = maximum(te_data,50)  #troubles with values close to zero
-    ne_data = maximum(ne_data,1)  #troubles with values close to zero
+    te_data = np.maximum(te_data,50)  #troubles with values close to zero
+    ne_data = np.maximum(ne_data,1)  #troubles with values close to zero
 
-    lte = log10(te_data)
-    lne = log10(ne_data)
+    lte = np.log10(te_data)
+    lne = np.log10(ne_data)
 
 
     #te[te]
-    LzM = interp(lte, log10(te),log10(coeff[main_ion]))
+    LzM = np.interp(lte, np.log10(te),np.log10(coeff[main_ion]))
     #print c_m
     emiss =  10**(LzM+2*lne)*c_m  #W/m^3
 
 
 
-    Lzi = interp(lte, log10(te),log10(coeff[impurity]))
+    Lzi = np.interp(lte, np.log10(te),np.log10(coeff[impurity]))
     #print c_i
 
     emiss +=  10**(Lzi+2*lne)*c_i  #W/m^3
@@ -213,12 +213,12 @@ def CalcZ(te_data,element='W'):
     file = 'lz_puetti_meanz.dat'   
 
     te,coeff = LoadFile(os.path.join(path,file))
-    te_data = maximum(te_data,1)
+    te_data = np.maximum(te_data,1)
 
 
     Z = coeff[element] *1e6  #1e6 is a  "bug" in the  LoadFile
      
-    Z=interp(log10(te_data), log10(te),Z)  
+    Z=np.interp(np.log10(te_data), np.log10(te),Z)  
     
     
     return Z
@@ -248,12 +248,12 @@ def CalcRadiation(ne_data,te_data,c_imp,filt=5,element='W',version=None):
     #experimental values of the cooling coefficient
     if element == 'W' and filt == 5 and load_new:
         #print 'new Lz coeff!!'
-        te, coeff = loadtxt(os.path.join(path,'new_W_lz2.txt'),unpack=True)
+        te, coeff = np.loadtxt(os.path.join(path,'new_W_lz2.txt'),unpack=True)
         coeff = {'W':coeff }
 
-    te_data = maximum(te_data,te.min())
-    Lz=interp(log10(te_data), log10(te),log10(coeff[element]))
-    emiss = 10**(Lz+2*log10(ne_data))*c_imp #W/m^3
+    te_data = np.maximum(te_data,te.min())
+    Lz=np.interp(np.log10(te_data), np.log10(te),np.log10(coeff[element]))
+    emiss = 10**(Lz+2*np.log10(ne_data))*c_imp #W/m^3
 
     if filt == 10: emiss/= 0.27#A/W
 
@@ -281,7 +281,7 @@ def plot_cooling(elements,file_name):
     plt.clf()
     
     for c,name in zip(color,elements):
-        plt.loglog(te*1e3,coeff[name]/amax(coeff[name])*1e-30,c,label=name )
+        plt.loglog(te*1e3,coeff[name]/np.amax(coeff[name])*1e-30,c,label=name )
         
     #file = 'lz_sxr_7.dat' 
     #te,coeff = LoadFile(file)

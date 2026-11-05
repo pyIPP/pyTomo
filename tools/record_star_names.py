@@ -20,7 +20,7 @@ for mod in ['numpy', 'matplotlib.pyplot', 'matplotlib.pylab', 'pylab', 'scipy']:
     for name, obj in ns.items():
         if name.startswith('__'):
             continue
-        if getattr(builtins, name, None) is obj:
+        if hasattr(builtins, name) and getattr(builtins, name) is obj:
             continue  # builtin (e.g. pylab restores max/min/abs/round)
         for prefix, m in ORIGINS:
             if getattr(m, name, object()) is obj:

@@ -194,7 +194,7 @@ def calculate_theta_angle(Tok,time, magx, magy, coord, extrapolate = 10):
     Z = np.r_[cos1[1:,1:].ravel(),cos1[1,0]]
 
     try:
-        assert safe_interpolation, 'safe_interpolation'
+        assert config.safe_interpolation, 'safe_interpolation'
 
 
         import delaunay  #oroginaly library from matplolib, but they have depricated it

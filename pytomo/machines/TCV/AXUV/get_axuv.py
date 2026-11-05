@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 
-from numpy import *
+import numpy as np
 #import pmds
 #from matplotlib.pylab import *
 #import ././tqdm
@@ -44,7 +44,7 @@ def get_axuv(connect, shotno,tbegin=None,tend=None, shotno_offset= None):
         
     axuvstruct = axuvstruct_class()
         
-    bolomap = empty((20,7),dtype=int)
+    bolomap = np.empty((20,7),dtype=int)
     bolomap[:,0]=[ 1,20, 2,19, 3,18, 4,17, 5,16, 6,15, 7,14, 8,13, 9,12,10,11]
     bolomap[:,1]=[43,62,44,61,45,60,46,59,47,58,48,57,49,56,50,55,51,54,52,53]
     bolomap[:,2]=[ 1,94, 2,93, 3,92, 4,91 ,5,90, 6,89, 7,88, 8,87, 9,86,10,85]
@@ -52,8 +52,8 @@ def get_axuv(connect, shotno,tbegin=None,tend=None, shotno_offset= None):
     bolomap[:,4]=[85,84,86,83,87,82,88,81,89,80,90,79,91,78,92,77,93,76,94,75]
     bolomap[:,5]=[21,42,22,41,23,40,24,39,25,38,26,37,27,36,28,35,29,34,30,33]
     bolomap[:,6]=[65,84,66,83,67,82,68,81,69,80,70,79,71,78,72,77,73,76,74,75]
-    boards = empty((20, 7),dtype=int)
-    boards[:,r_[0:2, 3:7]]= [11, 11, 12, 12 ,13 ,13]
+    boards = np.empty((20, 7),dtype=int)
+    boards[:,np.r_[0:2, 3:7]]= [11, 11, 12, 12 ,13 ,13]
     boards[:,2]=[12,11,12,11,12,11,12,11,12,11,12,11,12,11,12,11,12,11,12,11]
 
     if shotno>=44499:  #the cabling changed after the recommissioning!!!
@@ -62,7 +62,7 @@ def get_axuv(connect, shotno,tbegin=None,tend=None, shotno_offset= None):
         axuvstruct.geometry=axuv_calc_los(axuv_detectorpos('axuv'))
         if os.path.isfile(diag_path+'axuv_finiteetend_axuv.mat'):
             geom = loadmat(diag_path+'axuv_finiteetend_axuv.mat')
-            axuvstruct.geometry.etend=squeeze(geom['etendstruct']['etend'].item())
+            axuvstruct.geometry.etend=np.squeeze(geom['etendstruct']['etend'].item())
         
         gain=400e3
     elif shotno<44499 and shotno>=34666:
@@ -84,7 +84,7 @@ def get_axuv(connect, shotno,tbegin=None,tend=None, shotno_offset= None):
     
     
     
-    time_full= t0+arange(ns)*per
+    time_full= t0+np.arange(ns)*per
     if time_full[0]<0:
         tminoffsetindex = 0
         tmaxoffsetindex = time_full.searchsorted(0)
@@ -126,8 +126,8 @@ def get_axuv(connect, shotno,tbegin=None,tend=None, shotno_offset= None):
     time=time_full[t_ind]
 
 
-    data_raw=zeros((len(time),140),dtype='single')
-    offset = zeros(140)
+    data_raw=np.zeros((len(time),140),dtype='single')
+    offset = np.zeros(140)
     #pmds.mdsopen('crpppc250.epfl.ch::axuv,$',shotno)
     #pmds.mdsopen('crpppc250.epfl.ch',shotno)
     #pmds.mdsopen('tcv_shot',shotno)
@@ -150,7 +150,7 @@ def get_axuv(connect, shotno,tbegin=None,tend=None, shotno_offset= None):
     axuvstruct.time=time
     axuvstruct.raw.data=data_raw
     axuvstruct.raw.offset=offset
-    axuvstruct.raw.gains=tile(gain,(1,140)).T
+    axuvstruct.raw.gains=np.tile(gain,(1,140)).T
     axuvstruct.raw.convfact=0.24
     axuvstruct.raw.shotno_offset=shotno_offset
     axuvstruct.name='axuv'
@@ -180,10 +180,10 @@ def axuv_dld(connect, shotno,tbegin=.4,tend=1.8,period=5e-6, diag='PLASMA'):
     #end
     #axuv(2)=axuv(1);
     diag_path = os.path.dirname(os.path.realpath(__file__))+'/'
-    bolomap=zeros((20,7),dtype=int)
-    boards = zeros((20,7),dtype=int)
-    lymanmap = zeros((20,7),dtype=int)
-    boardsC = zeros((20,7),dtype=int)
+    bolomap=np.zeros((20,7),dtype=int)
+    boards = np.zeros((20,7),dtype=int)
+    lymanmap = np.zeros((20,7),dtype=int)
+    boardsC = np.zeros((20,7),dtype=int)
 
     if diag in ('PLASMA', 'BOTH'):
         # Patch panel
@@ -195,11 +195,11 @@ def axuv_dld(connect, shotno,tbegin=.4,tend=1.8,period=5e-6, diag='PLASMA'):
         bolomap[:,5]=[21,42,22,41,23,40,24,39,25,38,26,37,27,36,28,35,29,34,30,33]
         bolomap[:,6]=[65,84,66,83,67,82,68,81,69,80,70,79,71,78,72,77,73,76,74,75]
         
-        boards[:,r_[0:2,3:7]]= [11 ,11, 12 ,12 ,13, 13]
+        boards[:,np.r_[0:2,3:7]]= [11 ,11, 12 ,12 ,13, 13]
         boards[:,2]=[12,11,12,11,12,11,12,11,12,11,12,11,12,11,12,11,12,11,12,11]
         if shotno>=44499:  #the cabling changed after the recommissioning!!!
-            bolomap[:,2:5]=flipud(bolomap[:,2:5])
-            boards[:,2:5]=flipud(boards[:,2:5])
+            bolomap[:,2:5]=np.flipud(bolomap[:,2:5])
+            boards[:,2:5]=np.flipud(boards[:,2:5])
             axuv1=axuv_calc_los(axuv_detectorpos('axuv'))
             axuv2=axuv_calc_los(axuv_detectorpos('calibration'))
 
@@ -207,7 +207,7 @@ def axuv_dld(connect, shotno,tbegin=.4,tend=1.8,period=5e-6, diag='PLASMA'):
             if os.path.isfile(diag_path+'axuv_finiteetend_axuv.mat'):
                 geom = loadmat(diag_path+'axuv_finiteetend_axuv.mat') 
                 #change is lower than 3%
-                axuv1.etend=squeeze(geom['etendstruct']['etend'].item())
+                axuv1.etend=np.squeeze(geom['etendstruct']['etend'].item())
         
             
         elif shotno<44499 and shotno>=34666:
@@ -249,8 +249,8 @@ def axuv_dld(connect, shotno,tbegin=.4,tend=1.8,period=5e-6, diag='PLASMA'):
         boardsC[:,6]=[13,12,13,12,13,12,13,12,13,11,13,11,13,11,13,11,13,11,13,11];
 
         if shotno>=44499:  #the cabling changed after the recommissioning!!!
-            lymanmap[:,2:5]=flipud(lymanmap[:,2:5])
-            boardsC[:,2:5]=flipud(boardsC[:,2:5]);
+            lymanmap[:,2:5]=np.flipud(lymanmap[:,2:5])
+            boardsC[:,2:5]=np.flipud(boardsC[:,2:5]);
             axuv2=axuv_calc_los(axuv_detectorpos('calibration'))
             gain=400e3;
             
@@ -269,15 +269,15 @@ def axuv_dld(connect, shotno,tbegin=.4,tend=1.8,period=5e-6, diag='PLASMA'):
         BOARD = boardsC.flatten(order='F')
         CHANNEL = lymanmap.flatten(order='F')
     else:
-        BOARD=r_[boards.flatten(order='F'), boardsC.flatten(order='F')]
-        CHANNEL=r_[bolomap.flatten(order='F'), lymanmap.flatten(order='F')]
+        BOARD=np.r_[boards.flatten(order='F'), boardsC.flatten(order='F')]
+        CHANNEL=np.r_[bolomap.flatten(order='F'), lymanmap.flatten(order='F')]
 
     #pmds.mdsopen('tcv_shot',shotno)
     connect.openTree('tcv_shot',shotno)
 
     nchn=len(CHANNEL)
     #print('%03d/%03d downloaded \r'%(0,nchn))
-    tvec=array(connect.get(r'dim_of(\atlas::dt196_axuv_001:CHANNEL_001)'))
+    tvec=np.array(connect.get(r'dim_of(\atlas::dt196_axuv_001:CHANNEL_001)'))
 
     #tvec = (1,1)
     #from mds_data import mds_load
@@ -295,7 +295,7 @@ def axuv_dld(connect, shotno,tbegin=.4,tend=1.8,period=5e-6, diag='PLASMA'):
     
     convfact = 2*V_max/(2**bitres-2.)
     
-    raw = empty((len(tvec),nchn),dtype='int16')
+    raw = np.empty((len(tvec),nchn),dtype='int16')
     
     
     #tqdm.trange
@@ -328,9 +328,9 @@ def axuv_dld(connect, shotno,tbegin=.4,tend=1.8,period=5e-6, diag='PLASMA'):
     etend = axuv1.etend
 
      
-    data = raw/single(0.24*gain*etend/convfact)
+    data = raw/np.single(0.24*gain*etend/convfact)
     saturated = raw == (2**bitres-2)/2
-    if any(tvec< 0):
+    if np.any(tvec< 0):
         data-=  data[tvec<0].mean(0)
     else:
         offset = loadmat(diag_path+'axuv_offset')
@@ -340,7 +340,7 @@ def axuv_dld(connect, shotno,tbegin=.4,tend=1.8,period=5e-6, diag='PLASMA'):
         if diag == 'CALIBRATION':
             data-= offset['offsetC']/(0.24*gain*etend)
         if diag == 'BOTH':
-            data-= r_[offset['offset'],offset['offsetC']]/(0.24*gain*etend)
+            data-= np.r_[offset['offset'],offset['offsetC']]/(0.24*gain*etend)
         
         #import IPython
         #IPython.embed()
@@ -401,24 +401,24 @@ def get_chord_offset(connect,board,channel,tbeginindex,tendindex,tminoffsetindex
     #import IPython
     #IPython.embed()
     if tbeginindex is None and tendindex is None:
-        data=asarray(connect.get('.BOARD_%.2d:CHANNEL_%.3d'%(board,channel)))  #load raw data
+        data=np.asarray(connect.get('.BOARD_%.2d:CHANNEL_%.3d'%(board,channel)))  #load raw data
         if len(data) > 1:
-            offset=mean(data[tminoffsetindex:tmaxoffsetindex])
+            offset=np.mean(data[tminoffsetindex:tmaxoffsetindex])
       
     else:
         data = asarary(connect.get('.BOARD_%.2d:CHANNEL_%.3d[%d:%d]'%(board,channel,tbeginindex,tendindex)))   #load raw data
         if len(data) > 1:
-            offset=mean(mdsvalue('.BOARD_%.2d:CHANNEL_%.3d[%d:%d]'%(board,channel,tminoffsetindex,tmaxoffsetindex)))
+            offset=np.mean(mdsvalue('.BOARD_%.2d:CHANNEL_%.3d[%d:%d]'%(board,channel,tminoffsetindex,tmaxoffsetindex)))
         
         
     if shotno>=45523 and board==11 and channel==48: 
         data[data<-5]+= 10
         if tbeginindex is None:
             if len(data) > 1:
-                offset=mean(data[tminoffsetindex:tmaxoffsetindex])
+                offset=np.mean(data[tminoffsetindex:tmaxoffsetindex])
         else:
             if len(data) > 1:
-                offset=mean(mdsvalue('.BOARD_%.2d:CHANNEL_%.3d[%d:%d]'%(board,channel,tminoffsetindex,tmaxoffsetindex)))
+                offset=np.mean(mdsvalue('.BOARD_%.2d:CHANNEL_%.3d[%d:%d]'%(board,channel,tminoffsetindex,tmaxoffsetindex)))
     
     data   = data  *(10./2**16/2)
     offset = offset*(10./2**16/2)
@@ -472,13 +472,13 @@ def  axuv_calc_los(geometric_data):
     xmin=min(geometric_data.vessel_x)
     xmax=max(geometric_data.vessel_x)
 
-    chordangle=arctan2(yap-ydet,xap-xdet)
+    chordangle=np.arctan2(yap-ydet,xap-xdet)
 
     #---calculation of approximate etendues---
-    r=hypot(ydet-yap, xdet-xap)
+    r=np.hypot(ydet-yap, xdet-xap)
     
-    etend=d1*slitwidth*b1*b2*cos(chordangle-vangle)*cos((chordangle-vangle)
-            -(detangle-vangle))/r/(r-cos(chordangle-vangle)*slitdist)/4/pi # we have then m^2
+    etend=d1*slitwidth*b1*b2*np.cos(chordangle-vangle)*np.cos((chordangle-vangle)
+            -(detangle-vangle))/r/(r-np.cos(chordangle-vangle)*slitdist)/4/np.pi # we have then m^2
 
 
     #---calculation of lines of sights---
@@ -486,25 +486,25 @@ def  axuv_calc_los(geometric_data):
     b=ydet-m*xdet
 
     nl=len(xdet)
-    xchord=zeros((2,nl))
-    ychord=zeros((2,nl))
+    xchord=np.zeros((2,nl))
+    ychord=np.zeros((2,nl))
 
     xchord[0]=xdet
     ychord[0]=ydet
 
     iup=vangle<0
-    isi=vangle==pi
+    isi=vangle==np.pi
     ido=vangle>0
 
-    if any(iup):
+    if np.any(iup):
         ychord[1,iup]=ymin
         xchord[1,iup]=(ychord[1,iup]-b[iup])/m[iup]
     
-    if any(ido):
+    if np.any(ido):
         ychord[1,ido]=ymax
         xchord[1,ido]=(ychord[1,ido]-b[ido])/m[ido]
     
-    if any(isi):
+    if np.any(isi):
         xchord[1,isi]=xmin
         ychord[1,isi]=m[isi]*xchord[1,isi]+b[isi]
     
@@ -589,14 +589,14 @@ def axuv_detectorpos(det_type):
                                                                 #According to: http://www.ird-inc.com/axuvarr.html
                                                             #Warning! The effective surface is only approximated by these parameters and should be measured)
             det_length = 0.00095                           #distance between diode centers
-            vangle_cp=[-pi/2, -pi/2,pi, pi, pi, pi/2, pi/2]       # angle of pinhole surface normal to the horizontal
+            vangle_cp=[-np.pi/2, -np.pi/2,np.pi, np.pi, np.pi, np.pi/2, np.pi/2]       # angle of pinhole surface normal to the horizontal
                                                                     #the direction is: from the detector to the pinhole
 
             num_channels = 20                                   #number of diodes per detector
             xpos=[0.719, 1.04, 1.20, 1.20, 1.20, 1.04, 0.719]                    # x positions of the pinholes
             ypos=[0.795, 0.795, 0.4526, -0.0025, -0.4576, -0.795, -0.795]        # y positions of the pinholes
                     #---According to A. Degeling...---
-            geometric_data.majorcamlim= r_[20.5:140:20]                                     
+            geometric_data.majorcamlim= np.r_[20.5:140:20]                                     
             geometric_data.minorcamlim=[]
             ae_design=[-0.004,0.005,-0.0024,0,0.0024,-0.005,0.004]         #parallel shift of the detector array relative to the pinhole
             da_design=[0.012,0.015,0.009,0.0078,0.009,0.015,0.012]         #pinhole-array perpendicular poloidal distance
@@ -605,27 +605,27 @@ def axuv_detectorpos(det_type):
             slitwidtha=1e-3                                                        #slit toroidal size
             slitheighta=1e-3                                               #slit perpendicular size
             if det_type == 'axuv':      #this is the left camera
-                b1c=array([0.48,0.49,0.49,0.465,0.49,0.48,0.51])*1e-3             # aperture poloidal size            
-                b2c=array([0.97,0.97,0.98,0.97,0.99,0.97,1])*1e-3                 # aperture toroidal size
+                b1c=np.array([0.48,0.49,0.49,0.465,0.49,0.48,0.51])*1e-3             # aperture poloidal size            
+                b2c=np.array([0.97,0.97,0.98,0.97,0.99,0.97,1])*1e-3                 # aperture toroidal size
 
                 #load axuv_detectorpos_laser            
                 #load axuv_detectorpos_gauge
                 #slitdistc=sens_slit_dist[0]
 
-                slitdistc     =array([.6125,.6825,.6500,.7275,.6975,.7625,.8100])*1e-3    #according to gauge measurements
-                del_a_par_left=array([.0695,.1244,.0222,-.2831,-.0510,.1135,.1954])*1e-3  #according to laser measurements
-                del_d_par_left=array([.1741,.2223,.2234,.3190,.2381,.2326,.1320])*1e-3     #according to laser measurements
+                slitdistc     =np.array([.6125,.6825,.6500,.7275,.6975,.7625,.8100])*1e-3    #according to gauge measurements
+                del_a_par_left=np.array([.0695,.1244,.0222,-.2831,-.0510,.1135,.1954])*1e-3  #according to laser measurements
+                del_d_par_left=np.array([.1741,.2223,.2234,.3190,.2381,.2326,.1320])*1e-3     #according to laser measurements
                 ae=ae_design+del_a_par_left
                 da=da_design+del_d_par_left
             elif  det_type == 'calibration':   #this is the right camera
-                b1c=array([0.495,0.47,0.5,0.47,0.5,0.485,0.55])*1e-3              # aperture poloidal size            
-                b2c=array([0.99,0.97,0.98,0.97,0.99,0.98,1.1])*1e-3               # aperture toroidal size
+                b1c=np.array([0.495,0.47,0.5,0.47,0.5,0.485,0.55])*1e-3              # aperture poloidal size            
+                b2c=np.array([0.99,0.97,0.98,0.97,0.99,0.98,1.1])*1e-3               # aperture toroidal size
                 #load axuv_detectorpos_laser
                 #load axuv_detectorpos_gauge
                 #slitdistc=sens_slit_dist(2,:);     #according to measurement with the gauge
-                slitdistc=array([.5850,.7125,.6750,.6925,.6050,.6750,.8700])*1e-3                  #according to gauge measurements
-                del_a_par_right=array([.0399,.2102,-.1040,-.2470,-.2460,-.0599,.2010])*1e-3        #according to laser measurements
-                del_d_par_right=array([.1935,.2547,.2698,.2444,.2162,.2254,.2074])*1e-3            #according to laser measurements
+                slitdistc=np.array([.5850,.7125,.6750,.6925,.6050,.6750,.8700])*1e-3                  #according to gauge measurements
+                del_a_par_right=np.array([.0399,.2102,-.1040,-.2470,-.2460,-.0599,.2010])*1e-3        #according to laser measurements
+                del_d_par_right=np.array([.1935,.2547,.2698,.2444,.2162,.2254,.2074])*1e-3            #according to laser measurements
                 ae=ae_design+del_a_par_right
                 da=da_design+del_d_par_right
             
@@ -636,22 +636,22 @@ def axuv_detectorpos(det_type):
                                                             #According to: http://www.ird-inc.com/axuvarr.html
                                                         #Warning! The effective surface is only approximated by these parameters and should be measured)
         det_length = 0.00095                           #distance between diode centers
-        vangle_cp=[-pi/2,-pi/2,pi,pi,pi,pi/2,pi/2]       # angle of pinhole surface normal to the horizontal
+        vangle_cp=[-np.pi/2,-np.pi/2,np.pi,np.pi,np.pi,np.pi/2,np.pi/2]       # angle of pinhole surface normal to the horizontal
                                                                 #the direction is: from the detector to the pinhole
 
         num_channels = 20                             #number of diodes per detector
         xpos=[0.719,1.04,1.20,1.20,1.20,1.04,0.719]                    # x positions of the pinholes
         ypos=[0.795,0.795,0.4526,-0.0025,-0.4576,-0.795,-0.795]        # y positions of the pinholes
                 #---According to A. Degeling...---
-        geometric_data.majorcamlim=r_[20.5:140,20]                                       
+        geometric_data.majorcamlim=np.r_[20.5:140,20]                                       
         geometric_data.minorcamlim=[]
         ae_design=[-0.004,0.005,-0.0024,0,0.0024,-0.005,0.004]         #parallel shift of the detector array relative to the pinhole
         da_design=[0.012,0.015,0.009,0.0078,0.009,0.015,0.012]         #pinhole-array perpendicular poloidal distance
 
-        b1c=ones(7)*0.5e-3
-        b2c=ones(7)*5e-3
+        b1c=np.ones(7)*0.5e-3
+        b2c=np.ones(7)*5e-3
 
-        slitdistc=zeros_like(b2c)
+        slitdistc=np.zeros_like(b2c)
         slitwidtha=d2a                                 #slit toroidal size
         slitheighta=0                                  #slit perpendicular size
 
@@ -667,7 +667,7 @@ def axuv_detectorpos(det_type):
                                                         #Warning! The effective surface is only approximated by these parameters and should be measured)
         det_length = 0.00212;                             #distance between diode centers
 
-        vangle_cp=[-pi/2,pi/2];                            # angle of pinhole surface normal to the horizontal
+        vangle_cp=[-np.pi/2,np.pi/2];                            # angle of pinhole surface normal to the horizontal
                                                                 #the direction is: from the detector to the pinhole
         num_channels = 16;                              #number of diodes per detector
         #---According to A. Degeling: The AXUV Bolometer and La Camera
@@ -688,7 +688,7 @@ def axuv_detectorpos(det_type):
         geometric_data.minorcamlim=[]
 
     elif det_type in  'BOLO':
-        vangle_cp=[-pi/2,pi,pi,pi,pi,pi,pi,pi/2]                            # angle of pinhole surface normal
+        vangle_cp=[-np.pi/2,np.pi,np.pi,np.pi,np.pi,np.pi,np.pi,np.pi/2]                            # angle of pinhole surface normal
                                                                         #zero at nine o'clock 
                                                                         #direction is inside the chamber
                                                                         #surprisingly counterclockwiseclockwise 
@@ -709,19 +709,19 @@ def axuv_detectorpos(det_type):
         ydet[4:8]=ydet[:4][::-1]
         ydet[8:24]=[0.4916,0.4873,0.483,0.4787,0.473,0.468,0.4631,0.4581,\
             0.4519,0.4469,0.442,0.437,0.4313,0.427,0.4227,0.4184]
-        ydet[24:40]=array(ydet[8:24])-0.4575
-        ydet[49:56]=array(ydet[8:24])-0.915
-        ydet[56:64]=-array(ydet[0:8])
+        ydet[24:40]=np.array(ydet[8:24])-0.4575
+        ydet[49:56]=np.array(ydet[8:24])-0.915
+        ydet[56:64]=-np.array(ydet[0:8])
         #xdet and ydet are checked, they are the same but with better rounding as
             #\base::bolo:radial_pos and \base::bolo:z_pos 
         
         
         d1a=0.0015                                  # detector poloidal size
         d2a=0.004                                    # detector toroidal size
-        b1c=array([0.0026,0.0022,0.0022,0.0022,0.0022,0.0022,0.0022,0.0026])*2           # aperture poloidal size
+        b1c=np.array([0.0026,0.0022,0.0022,0.0022,0.0022,0.0022,0.0022,0.0026])*2           # aperture poloidal size
 
-        b2c=array([0.01,0.008,0.008,0.008,0.008,0.008,0.008,0.01])*2                     # aperture toroidal size
-        slitdistc=zeros_like(b2c)
+        b2c=np.array([0.01,0.008,0.008,0.008,0.008,0.008,0.008,0.01])*2                     # aperture toroidal size
+        slitdistc=np.zeros_like(b2c)
         slitwidtha=d2a 
         slitheighta=0
 
@@ -733,50 +733,50 @@ def axuv_detectorpos(det_type):
 
 
     #---calculating some properties of each chords---
-    geometric_data.b1=repeat(b1c, num_channels)
-    geometric_data.b2=repeat(b2c, num_channels)
+    geometric_data.b1=np.repeat(b1c, num_channels)
+    geometric_data.b2=np.repeat(b2c, num_channels)
 
-    geometric_data.xap=repeat(xpos, num_channels)
-    geometric_data.yap=repeat(ypos, num_channels)
+    geometric_data.xap=np.repeat(xpos, num_channels)
+    geometric_data.yap=np.repeat(ypos, num_channels)
 
-    geometric_data.vangle= repeat(vangle_cp, num_channels)
+    geometric_data.vangle= np.repeat(vangle_cp, num_channels)
 
-    geometric_data.d1=ones_like(geometric_data.b1)*d1a
-    geometric_data.d2=ones_like(geometric_data.b1)*d2a
+    geometric_data.d1=np.ones_like(geometric_data.b1)*d1a
+    geometric_data.d2=np.ones_like(geometric_data.b1)*d2a
 
     #slitdist=ones(num_channels,1)*slitdistc
-    geometric_data.slitdist=repeat(slitdistc, num_channels)
-    geometric_data.slitwidth= repeat(slitwidtha,len(geometric_data.vangle))
+    geometric_data.slitdist=np.repeat(slitdistc, num_channels)
+    geometric_data.slitwidth= np.repeat(slitwidtha,len(geometric_data.vangle))
     
-    geometric_data.slitheight= repeat(slitheighta, num_channels)
+    geometric_data.slitheight= np.repeat(slitheighta, num_channels)
     #---calculating some properties of each chords---
 
     #---calculation of detector positions and detector angles---
     if  det_type in ('axuv','calibration','axuv_old','calibration_old','axuvproto'):
         #---neccessary because the the relative position of the diodes to the
         #   aperture is given---
-        aee = repeat(ae,num_channels)
+        aee = np.repeat(ae,num_channels)
         #print shape(da)
-        rdio1=repeat(-array(da)*cos(vangle_cp), num_channels)
+        rdio1=np.repeat(-np.array(da)*np.cos(vangle_cp), num_channels)
         rdio1= rdio1 +geometric_data.xap
-        zdio1= repeat(-array(da)*sin(vangle_cp), num_channels)
+        zdio1= np.repeat(-np.array(da)*np.sin(vangle_cp), num_channels)
         zdio1= zdio1+geometric_data.yap 
 
-        indd=arange(num_channels)-(num_channels-1)/2.        #indices of diodes in one detector
+        indd=np.arange(num_channels)-(num_channels-1)/2.        #indices of diodes in one detector
         delta_dio=indd*det_length
-        ddelta_dio= tile(delta_dio, len(vangle_cp))
+        ddelta_dio= np.tile(delta_dio, len(vangle_cp))
     
         ddelta_dio=ddelta_dio+aee
-        geometric_data.xdet=rdio1-ddelta_dio*sin(geometric_data.vangle)       #x <r> coordinates of diodes
-        geometric_data.ydet=zdio1+ddelta_dio*cos(geometric_data.vangle)       #y <z> coordinates of diodes
+        geometric_data.xdet=rdio1-ddelta_dio*np.sin(geometric_data.vangle)       #x <r> coordinates of diodes
+        geometric_data.ydet=zdio1+ddelta_dio*np.cos(geometric_data.vangle)       #y <z> coordinates of diodes
         #---neccessary because the the relative position of the diodes to the
         #   aperture is given---
         geometric_data.detangle=geometric_data.vangle
         #geometric_data.detangle(find(geometric_data.detangle>=pi))=geometric_data.detangle(find(geometric_data.detangle>=pi))-2*pi;
     elif det_type in 'BOLO':
-        geometric_data.detangle = zeros_like(geometric_data.vangle)
-        for i in arange(0, len(geometric_data.vangle),num_channelplane):
-            geometric_data.detangle[i:i+num_channelplane]=arctan2(-(xdet[i+num_channelplane-1]-xdet[i]),ydet[i+num_channelplane-1]-ydet[i])#-vangle(i:i+num_channelplane-1);
+        geometric_data.detangle = np.zeros_like(geometric_data.vangle)
+        for i in np.arange(0, len(geometric_data.vangle),num_channelplane):
+            geometric_data.detangle[i:i+num_channelplane]=np.arctan2(-(xdet[i+num_channelplane-1]-xdet[i]),ydet[i+num_channelplane-1]-ydet[i])#-vangle(i:i+num_channelplane-1);
         
         geometric_data.xdet=xdet
         geometric_data.ydet=ydet

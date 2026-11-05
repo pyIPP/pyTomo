@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-from numpy import *
+import numpy as np
+import matplotlib.pyplot as plt
 import sys,os
-from matplotlib.pyplot import *
 from pytomo.tokamak import Tokamak
 from collections import OrderedDict
 from pytomo import config
@@ -158,14 +158,14 @@ class TCV(Tokamak):
             self.calb_0 = [0.822, 0.902, 0.849, 0.898, 0.563, 0.858, 0.966, 1.022, 1.172, 1.216]
             
         else:
-            self.calb_0 = ones(n_dets)
+            self.calb_0 = np.ones(n_dets)
         self.nl =  n_diods*n_dets
         
-        self.dets_index = [r_[n_diods*i:n_diods*(i+1)]for i in range(n_dets)]
-        self.dets = arange(self.nl)
+        self.dets_index = [np.r_[n_diods*i:n_diods*(i+1)]for i in range(n_dets)]
+        self.dets = np.arange(self.nl)
         
         #list of permantly wrong channels
-        config.wrong_dets_pref = r_[config.wrong_dets_pref, 163 -1]
+        config.wrong_dets_pref = np.r_[config.wrong_dets_pref, 163 -1]
         
         
         #import IPython
@@ -177,7 +177,7 @@ class TCV(Tokamak):
         try:
             assert self.remote_run
             #pp
-            data = load(self.geometry_path+'/data_%d.npz'%self.shot)
+            data = np.load(self.geometry_path+'/data_%d.npz'%self.shot)
             tvec = data['tvec']
             saturated = data['saturated'] if 'saturated' in data else None 
             data = data['data']
@@ -203,7 +203,7 @@ class TCV(Tokamak):
             #IPython.embed()
 
             if self.remote_run:
-                savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,
+                np.savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,
                     data=data,dets=self.dets,saturated=saturated)
             geom_dict = {}
 
@@ -214,7 +214,7 @@ class TCV(Tokamak):
                 self.LOSextend(cam_name, xchord, ychord)
                 geom_dict[cam_name] = (xchord, ychord)
                 
-            save(self.geometry_path+'/geom_%d.npy'%self.shot, geom_dict)
+            np.save(self.geometry_path+'/geom_%d.npy'%self.shot, geom_dict)
 
 
         
@@ -227,10 +227,10 @@ class TCV(Tokamak):
         self.tvec = tvec
     
         #BUG camera I is incorrecly wired!!
-        data[:,160:180] = copy(data[:,179:159:-1])
+        data[:,160:180] = np.copy(data[:,179:159:-1])
         if not saturated is None:
-            saturated[:,160:180] = copy(saturated[:,179:159:-1])
-        ind = r_[arange(200)[::20],arange(200)[19::20]]
+            saturated[:,160:180] = np.copy(saturated[:,179:159:-1])
+        ind = np.r_[np.arange(200)[::20],np.arange(200)[19::20]]
         data[:,ind]/= 1.1
         
         #data*=1e4  #probably convert to Wm^-2??
@@ -241,7 +241,7 @@ class TCV(Tokamak):
         data_err = data[:tvec.searchsorted(0)].std(0)
         print('saving')
         self.save_data(data.T,tvec=tvec,dets=self.dets,err=data_err,
-                        saturated=transpose(saturated))
+                        saturated=np.transpose(saturated))
 
 
 
@@ -257,18 +257,18 @@ class TCV(Tokamak):
         self.nl = 0
         self.dets_index = []
         for nd in n_dets:
-            self.dets_index.append(r_[self.nl:self.nl+nd])
+            self.dets_index.append(np.r_[self.nl:self.nl+nd])
             self.nl+= nd
             
         cam_name = ['TOP','BOT']
-        self.calb_0 = ones(n_cams)
-        self.dets = arange(self.nl)
+        self.calb_0 = np.ones(n_cams)
+        self.dets = np.arange(self.nl)
         #config.wrong_dets_pref = r_[64:97]
 
         try:
             assert self.remote_run
 
-            data = load(self.geometry_path+'/data_%d.npz'%self.shot)
+            data = np.load(self.geometry_path+'/data_%d.npz'%self.shot)
             tvec = data['tvec']
             self.dets = data['dets']
             saturated = data['saturated'] if 'saturated' in data else None 
@@ -297,16 +297,16 @@ class TCV(Tokamak):
             effectivity['bot'] = dmpx.bot.eff_ev, dmpx.bot.eff_response
             #detector
             
-            clf()
-            semilogx(dmpx.top.eff_ev, dmpx.top.eff_response,label='TOP '+dmpx.top.detector)
-            semilogx(dmpx.bot.eff_ev, dmpx.bot.eff_response,label='BOTTOM '+dmpx.bot.detector)
-            legend(loc='upper right')
-            ylim(0,1)
-            xlim(1e3,5e4)
-            xlabel('E [eV]')
-            ylabel('absorbtion efficiency')
-            savefig(self.geometry_path+'/absorbtion_efficiency%d.pdf'%self.shot)
-            clf()
+            plt.clf()
+            plt.semilogx(dmpx.top.eff_ev, dmpx.top.eff_response,label='TOP '+dmpx.top.detector)
+            plt.semilogx(dmpx.bot.eff_ev, dmpx.bot.eff_response,label='BOTTOM '+dmpx.bot.detector)
+            plt.legend(loc='upper right')
+            plt.ylim(0,1)
+            plt.xlim(1e3,5e4)
+            plt.xlabel('E [eV]')
+            plt.ylabel('absorbtion efficiency')
+            plt.savefig(self.geometry_path+'/absorbtion_efficiency%d.pdf'%self.shot)
+            plt.clf()
 
             tvec = dmpx.tvec
             data = dmpx.signal
@@ -314,9 +314,9 @@ class TCV(Tokamak):
             
             #downsample 4x  to 20kHz
             nt = (len(tvec)/4)*4
-            tvec = mean(tvec[:nt].reshape(nt/4,4),1)
-            data = mean(data[:nt].reshape(nt/4,4,-1),1)
-            saturated = any(saturated[:nt].reshape(nt/4,4,-1),1)
+            tvec = np.mean(tvec[:nt].reshape(nt/4,4),1)
+            data = np.mean(data[:nt].reshape(nt/4,4,-1),1)
+            saturated = np.any(saturated[:nt].reshape(nt/4,4,-1),1)
 
 
             
@@ -344,12 +344,12 @@ class TCV(Tokamak):
             R_start_bot = dmpx.bot.geom['wiresR']
 
             geom_dict = {}
-            geom_dict['TOP'] = (c_[R_start_top,R_end_top],c_[z_start_top,z_end_top])
-            geom_dict['BOT'] = (c_[R_start_bot,R_end_bot],c_[z_start_bot,z_end_bot])
-            save(self.geometry_path+'/geom_%d.npy'%self.shot, geom_dict)
+            geom_dict['TOP'] = (np.c_[R_start_top,R_end_top],np.c_[z_start_top,z_end_top])
+            geom_dict['BOT'] = (np.c_[R_start_bot,R_end_bot],np.c_[z_start_bot,z_end_bot])
+            np.save(self.geometry_path+'/geom_%d.npy'%self.shot, geom_dict)
             if self.remote_run:
 
-                savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,data=data,
+                np.savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,data=data,
                     saturated = saturated, dets=self.dets, effectivity=effectivity)
 
        
@@ -369,7 +369,7 @@ class TCV(Tokamak):
         data_err = data[:tvec.searchsorted(1e-2)].std(0)
         print('saving')
         self.save_data(data.T,tvec=tvec,dets=self.dets,err=data_err,
-                       saturated=transpose(saturated))
+                       saturated=np.transpose(saturated))
 
 
 
@@ -392,16 +392,16 @@ class TCV(Tokamak):
         self.min_error = 0.01
 
         self.nl = 14
-        self.dets_index = [arange(self.nl),]
+        self.dets_index = [np.arange(self.nl),]
 
         #mean relatice calibration for beginning of campaing 2015
-        self.calb_0 = ones(self.nl)
+        self.calb_0 = np.ones(self.nl)
 
       
         try:
             assert self.remote_run
 
-            data = load(self.geometry_path+'/data_%d.npz'%self.shot)
+            data = np.load(self.geometry_path+'/data_%d.npz'%self.shot)
             tvec = data['tvec']
             self.dets = data['dets']
             data = data['data']
@@ -428,13 +428,13 @@ class TCV(Tokamak):
             #pmds.mdsdisconnect()
 
 
-            self.dets = arange(self.nl)
+            self.dets = np.arange(self.nl)
             if self.remote_run:
 
-                savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,data=data,dets=self.dets)
+                np.savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,data=data,dets=self.dets)
 
-            savetxt(self.geometry_path+'/detector_FIR_x.txt',c_[R,R],fmt='%.4f')
-            savetxt(self.geometry_path+'/detector_FIR_y.txt',tile(Z,(self.nl,1)),fmt='%.4f')
+            np.savetxt(self.geometry_path+'/detector_FIR_x.txt',np.c_[R,R],fmt='%.4f')
+            np.savetxt(self.geometry_path+'/detector_FIR_y.txt',np.tile(Z,(self.nl,1)),fmt='%.4f')
                 
 
         
@@ -470,11 +470,11 @@ class TCV(Tokamak):
         self.nl = n_cams*n_diods
         #n_dets
                 
-        self.calb_0 = ones(n_cams)
+        self.calb_0 = np.ones(n_cams)
         #self.nl =  n_diods* n_cams
         
-        self.dets_index = [r_[n_diods*i:n_diods*(i+1)]for i in range(n_cams)]
-        self.dets = arange(self.nl)
+        self.dets_index = [np.r_[n_diods*i:n_diods*(i+1)]for i in range(n_cams)]
+        self.dets = np.arange(self.nl)
         
         #print self.nl
         #exit()
@@ -486,7 +486,7 @@ class TCV(Tokamak):
             print('loading')
             #import IPython
             #IPython.embed()
-            data = load(self.geometry_path+'/data_%d.npz'%self.shot)
+            data = np.load(self.geometry_path+'/data_%d.npz'%self.shot)
             tvec = data['tvec']
             self.dets = data['dets']
             saturated = data['saturated']
@@ -522,7 +522,7 @@ class TCV(Tokamak):
         
             if self.remote_run:
 
-                savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,data=data,
+                np.savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,data=data,
                       dets=self.dets,saturated=saturated)
 
             #for idet, ind in enumerate(self.dets_index):
@@ -539,7 +539,7 @@ class TCV(Tokamak):
                 self.LOSextend(cam_name, xchord, ychord)
                 geom_dict[cam_name] = (xchord, ychord)
                 
-                save(self.geometry_path+'/geom_%d.npy'%self.shot, geom_dict)
+                np.save(self.geometry_path+'/geom_%d.npy'%self.shot, geom_dict)
 
 
   
@@ -556,7 +556,7 @@ class TCV(Tokamak):
      
         data_err = data[:tvec.searchsorted(0)].std(0)
         print('saving')
-        self.save_data(data.T,tvec=tvec,dets=self.dets,err=data_err,saturated=transpose(saturated))
+        self.save_data(data.T,tvec=tvec,dets=self.dets,err=data_err,saturated=np.transpose(saturated))
 
         
         
@@ -570,20 +570,20 @@ class TCV(Tokamak):
         
         n_dets = [16,16,16]
         n_cams = len(n_dets)
-        self.nl = sum(n_dets)
+        self.nl = np.sum(n_dets)
         self.dets_index = []
         for i,nd in enumerate(n_dets):
-            self.dets_index.append(r_[i*nd:nd*(i+1)])
+            self.dets_index.append(np.r_[i*nd:nd*(i+1)])
             
         cam_name = ['low','med','hig']
-        self.calb_0 = ones(n_cams)
+        self.calb_0 = np.ones(n_cams)
 
 
         try:
             #pp
             assert self.remote_run
 
-            data = load(self.geometry_path+'/data_%d.npz'%self.shot)
+            data = np.load(self.geometry_path+'/data_%d.npz'%self.shot)
             tvec = data['tvec']
             self.dets = data['dets']
             data = data['data']
@@ -600,11 +600,11 @@ class TCV(Tokamak):
             
             #c.closeAllTrees()
 
-            self.dets = arange(self.nl)
+            self.dets = np.arange(self.nl)
             
             if self.remote_run:
 
-                savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,data=data,dets=self.dets)
+                np.savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,data=data,dets=self.dets)
 
             #for idet, ind in enumerate(self.dets_index):
                 #savetxt(self.geometry_path+'/detector_'+cam_name[idet]+'_x.txt',
@@ -622,7 +622,7 @@ class TCV(Tokamak):
                 self.LOSextend(cam_name, xchord, ychord)
                 geom_dict[name] = (xchord, ychord)
                 
-            save(self.geometry_path+'/geom.npy', geom_dict)
+            np.save(self.geometry_path+'/geom.npy', geom_dict)
 
         
 
@@ -658,17 +658,17 @@ class TCV(Tokamak):
         self.nl = 0
         self.dets_index = []
         for nd in n_dets:
-            self.dets_index.append(r_[self.nl:self.nl+nd])
+            self.dets_index.append(np.r_[self.nl:self.nl+nd])
             self.nl+= nd
             
         cam_name = ['TV','TL','ML','BL','BV']
-        self.calb_0 = ones(n_cams)
+        self.calb_0 = np.ones(n_cams)
 
 
         try:
             assert self.remote_run
 
-            data = load(self.geometry_path+'/data_%d.npz'%self.shot)
+            data = np.load(self.geometry_path+'/data_%d.npz'%self.shot)
             tvec = data['tvec']
             self.dets = data['dets']
             data = data['data']
@@ -698,16 +698,16 @@ class TCV(Tokamak):
             #pmds.mdsdisconnect()
         
 
-            self.dets = arange(self.nl)
+            self.dets = np.arange(self.nl)
             
             if self.remote_run:
 
-                savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,data=data,dets=self.dets)
+                np.savez(self.geometry_path+'/data_%d.npz'%self.shot,tvec=tvec,data=data,dets=self.dets)
 
             for idet, ind in enumerate(self.dets_index):
-                savetxt(self.geometry_path+'/detector_'+cam_name[idet]+'_x.txt',
+                np.savetxt(self.geometry_path+'/detector_'+cam_name[idet]+'_x.txt',
                         bolostruct.geometry.xchord[:,ind].T,fmt='%.4f')
-                savetxt(self.geometry_path+'/detector_'+cam_name[idet]+'_y.txt',
+                np.savetxt(self.geometry_path+'/detector_'+cam_name[idet]+'_y.txt',
                         bolostruct.geometry.ychord[:,ind].T,fmt='%.4f')
                 
 
@@ -769,7 +769,7 @@ class TCV(Tokamak):
 
         try:
             #pp
-            d = load(self.program_path+'/machines/TCV/equilibrium/MagField_%d.npz'%self.shot)
+            d = np.load(self.program_path+'/machines/TCV/equilibrium/MagField_%d.npz'%self.shot)
 
             self.tsurf = d['tsurf']
             self.magx = d['magx']
@@ -795,11 +795,11 @@ class TCV(Tokamak):
             n_rho = len(cnt[0])+1
  
                       
-            self.magx = empty((n_theta, n_rho,len(tsurf)),dtype='single')
-            self.magy = empty((n_theta, n_rho,len(tsurf)),dtype='single')
+            self.magx = np.empty((n_theta, n_rho,len(tsurf)),dtype='single')
+            self.magy = np.empty((n_theta, n_rho,len(tsurf)),dtype='single')
             self.tsurf = tsurf
             
-            theta = linspace(-pi,pi,n_theta)
+            theta = np.linspace(-np.pi,np.pi,n_theta)
             self.magx[:,0] = mag_axis[0]
             self.magy[:,0] = mag_axis[1]
             
@@ -819,13 +819,13 @@ class TCV(Tokamak):
                 #print it
                 for ir, cr in enumerate(ct[::-1]):
                     if len(cr) > 3:
-                        theta_surf = arctan2(cr[:,0]-mag_axis[0][it],cr[:,1]-mag_axis[1][it])
-                        ind = argsort(theta_surf)
+                        theta_surf = np.arctan2(cr[:,0]-mag_axis[0][it],cr[:,1]-mag_axis[1][it])
+                        ind = np.argsort(theta_surf)
                         cr_,theta_surf = cr[ind],theta_surf[ind]
-                        theta_surf = r_[theta_surf[-1]-2*pi,theta_surf,theta_surf[0]+2*pi] #periodicity
-                        cr_ = vstack((cr_[-1,],cr_,cr_[0,]))
-                        self.magx[:,-ir-1,it] = interp(theta,theta_surf,cr_[:,0])
-                        self.magy[:,-ir-1,it] = interp(theta,theta_surf,cr_[:,1])
+                        theta_surf = np.r_[theta_surf[-1]-2*np.pi,theta_surf,theta_surf[0]+2*np.pi] #periodicity
+                        cr_ = np.vstack((cr_[-1,],cr_,cr_[0,]))
+                        self.magx[:,-ir-1,it] = np.interp(theta,theta_surf,cr_[:,0])
+                        self.magy[:,-ir-1,it] = np.interp(theta,theta_surf,cr_[:,1])
                         #import IPython
                         #IPython.embed()
                         #plot(cr[:,0], cr[:,1],'+')
@@ -841,8 +841,8 @@ class TCV(Tokamak):
                         self.magx[:,-ir-1,it] = (self.magx[:,-ir,it]-mag_axis[0][it])/(n_rho-ir)*(n_rho-ir-1.)+mag_axis[0][it]
                         self.magy[:,-ir-1,it] = (self.magy[:,-ir,it]-mag_axis[1][it])/(n_rho-ir)*(n_rho-ir-1.)+mag_axis[1][it]
 
-                show()
-            savez_compressed(self.program_path+'/machines/TCV/equilibrium/MagField_%d.npz'%self.shot, 
+                plt.show()
+            np.savez_compressed(self.program_path+'/machines/TCV/equilibrium/MagField_%d.npz'%self.shot, 
                     tsurf=self.tsurf, magx = self.magx, magy = self.magy)
             
             
@@ -851,11 +851,11 @@ class TCV(Tokamak):
             
             from shared_modules import inside_convex_hull
             from scipy.spatial import ConvexHull
-            points = c_[self.magx[:,-1,:].flatten(),self.magy[:,-1,:].flatten()]
+            points = np.c_[self.magx[:,-1,:].flatten(),self.magy[:,-1,:].flatten()]
             hull = ConvexHull(points)
            
-            separatrix = c_[points[hull.vertices,0], points[hull.vertices,1]]
-            separatrix = vstack([separatrix[-1],separatrix])
+            separatrix = np.c_[points[hull.vertices,0], points[hull.vertices,1]]
+            separatrix = np.vstack([separatrix[-1],separatrix])
             
             
             #from shared_modules import read_config
@@ -883,7 +883,7 @@ class TCV(Tokamak):
             path = self.geometry_path +'/geom_corrections.txt'
         #path = None
         if not path is None:
-            ang_corr = loadtxt(path,dtype={'names': ('det', 'angle'),'formats': ('S3',  'f4')})
+            ang_corr = np.loadtxt(path,dtype={'names': ('det', 'angle'),'formats': ('S3',  'f4')})
             ang_corr =  {k:item for k,item in ang_corr}
         
         #print ang_corr
@@ -897,33 +897,33 @@ class TCV(Tokamak):
         m_alpha = []
         alphas = []
         for [r1,r2],[z1,z2] in zip(xchords, ychords):
-            m_alpha.append(abs(abs(arctan2(z2-z1,r2-r1))-pi/2))
-            alphas.append(arctan2(z2-z1,r2-r1))
+            m_alpha.append(abs(abs(np.arctan2(z2-z1,r2-r1))-np.pi/2))
+            alphas.append(np.arctan2(z2-z1,r2-r1))
 
-        alphas = unwrap(alphas)
-        m_alpha = mean(m_alpha)
+        alphas = np.unwrap(alphas)
+        m_alpha = np.mean(m_alpha)
         
 
         xfile = open(self.geometry_path+'/detector_%s_x.txt'%cam,'w')
         yfile = open(self.geometry_path+'/detector_%s_y.txt'%cam,'w')
         for j,([r1,r2],[z1,z2]) in enumerate(zip(xchords, ychords)):
-            alpha = arctan2(z2-z1,r2-r1)
-            if show_los:text(r2,z2,j)
+            alpha = np.arctan2(z2-z1,r2-r1)
+            if show_los:plt.text(r2,z2,j)
 
             if not ang_corr is None:
                 #print cam, ang_corr[cam]/180*pi 
-                alpha+= ang_corr[cam]/180*pi 
+                alpha+= ang_corr[cam]/180*np.pi 
 
-            theta = median(abs(diff(alphas)))/2 #exactly nonoverlaping LOS 
+            theta = np.median(abs(np.diff(alphas)))/2 #exactly nonoverlaping LOS 
 
-            L = hypot(r2-r1, z2-z1)
+            L = np.hypot(r2-r1, z2-z1)
 
 
-            if m_alpha < pi/4:       
-                Lr = L*abs(sin(alpha)/sin(pi-theta-alpha))
-                Ll = L*abs(sin(pi-alpha)/sin(alpha-theta))
-                r21 = r1+Ll*cos(alpha-theta)
-                r22 = r1+Lr*cos(alpha+theta)
+            if m_alpha < np.pi/4:       
+                Lr = L*abs(np.sin(alpha)/np.sin(np.pi-theta-alpha))
+                Ll = L*abs(np.sin(np.pi-alpha)/np.sin(alpha-theta))
+                r21 = r1+Ll*np.cos(alpha-theta)
+                r22 = r1+Lr*np.cos(alpha+theta)
                 
                 
                 xfile.write('%5.4f %5.4f %5.4f\n'%(r21,r22,r1))
@@ -932,13 +932,13 @@ class TCV(Tokamak):
                 verts.append([[r1,z1],[r21,z2 ],[r22,z2]])
 
             else:
-                if tan(pi-abs(alpha)-theta)*tan(pi-abs(alpha)+theta)<0 and sin(pi/2+alpha)>0:
+                if np.tan(np.pi-abs(alpha)-theta)*np.tan(np.pi-abs(alpha)+theta)<0 and np.sin(np.pi/2+alpha)>0:
                     #solve special case for almost exactly vertical LOS
                     z21 = z2  
                     z22 = z2+1e-2
                 else:
-                    z21 = z1-(r2-r1)*tan(pi-abs(alpha)-theta)*sign(alpha)
-                    z22 = z1-(r2-r1)*tan(pi-abs(alpha)+theta)*sign(alpha)
+                    z21 = z1-(r2-r1)*np.tan(np.pi-abs(alpha)-theta)*np.sign(alpha)
+                    z22 = z1-(r2-r1)*np.tan(np.pi-abs(alpha)+theta)*np.sign(alpha)
 
                         
                 yfile.write('%5.4f %5.4f %5.4f\n'%(z21,z22,z1))
@@ -948,17 +948,17 @@ class TCV(Tokamak):
         xfile.close()
         yfile.close()
         if show_los:
-            verts = array(verts)
-            ax = gca()
+            verts = np.array(verts)
+            ax = plt.gca()
             coll = PolyCollection(verts, color='r',edgecolors='none',alpha = 0.1)
             ax.add_collection(coll)
             ax.autoscale_view()
-            title(self.input_diagn+' '+cam)
+            plt.title(self.input_diagn+' '+cam)
             coord= [0.624, 1.136, -0.75, 0.75]
-            plot([0.624,1.136,1.136,0.624,0.624],[-0.75,-0.75,0.75,0.75,-0.75],'k')
+            plt.plot([0.624,1.136,1.136,0.624,0.624],[-0.75,-0.75,0.75,0.75,-0.75],'k')
             #ax.axis([0.624, 1.136, -0.75, 0.75])
             ax.axis('equal')
-            show()
+            plt.show()
 
 
 
@@ -966,10 +966,10 @@ class TCV(Tokamak):
     def load_geom(self):
         #refresh the geometry (include new position correction)
         if os.path.isfile(self.geometry_path+'/geom.npy'):
-            geom_dict = load(self.geometry_path+'/geom.npy').item()
+            geom_dict = np.load(self.geometry_path+'/geom.npy').item()
 
         elif os.path.isfile(self.geometry_path+'/geom_%d.npy'%self.shot):
-            geom_dict = load(self.geometry_path+'/geom_%d.npy'%self.shot).item()
+            geom_dict = np.load(self.geometry_path+'/geom_%d.npy'%self.shot).item()
         else:
             return 
             
@@ -985,8 +985,8 @@ class TCV(Tokamak):
         #self.impur_inject_t = loadtxt(self.program_path+'/machines/TCV/impur_injections/%d.txt'%self.shot)
 
         try:
-            self.impur_inject_t = loadtxt(self.program_path+'/machines/TCV/impur_injections/%d.txt'%self.shot)
-            self.impur_inject_t = array(self.impur_inject_t,ndmin=1)
+            self.impur_inject_t = np.loadtxt(self.program_path+'/machines/TCV/impur_injections/%d.txt'%self.shot)
+            self.impur_inject_t = np.array(self.impur_inject_t,ndmin=1)
 
         
         except:
@@ -997,7 +997,7 @@ class TCV(Tokamak):
             c.openTree('tcv_shot',self.shot)
 
             try:
-                self.impur_inject_t = [nan]
+                self.impur_inject_t = [np.nan]
                 for i in ['12','34','56','78','9A','BC']:
                     ttxt=r'\vsystem::timers_diagdb_r["TIMER_86%s:ABSOLUTE"]'
                     t_on=c.get(ttxt % i[0])
@@ -1007,7 +1007,7 @@ class TCV(Tokamak):
                         #times.append((t_on,t_off))
                         self.impur_inject_t.append(t_on)
                 c.closeAllTrees()
-                savetxt(self.program_path+'/machines/TCV/impur_injections/%d.txt'%self.shot, self.impur_inject_t,fmt='%.5g')
+                np.savetxt(self.program_path+'/machines/TCV/impur_injections/%d.txt'%self.shot, self.impur_inject_t,fmt='%.5g')
             except:
                 pass
         #return times
@@ -1018,12 +1018,12 @@ class TCV(Tokamak):
         #estimate a correlation matrix of the data
     
         try:
-            C = load(self.geometry_path+'/corr_matrix.npy')
+            C = np.load(self.geometry_path+'/corr_matrix.npy')
             
             C = C[dets][:,dets]
             
             
-            sigma = linalg.cholesky(C+diag(diag(C)))  #regularizovanou matici sigma??? 
+            sigma = np.linalg.cholesky(C+np.diag(np.diag(C)))  #regularizovanou matici sigma??? 
 
             return  sigma
         

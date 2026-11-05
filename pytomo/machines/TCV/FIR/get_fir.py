@@ -4,10 +4,9 @@
 #ssh todstrci@lac911.epfl.ch -L 8002:tcv1.epfl.ch:8000
 
 #import pmds
-from matplotlib.pylab import *
+import numpy as np
 #import ././tqdm
 import os.path 
-from numpy import *
 
 import sys,os
 #print os.path.abspath('../../')
@@ -39,9 +38,9 @@ def get_fir(connect, shot):
     
     connect.openTree('tcv_shot',shot)
     fir_data = r'\results::fir_lin_int_dens_array'
-    tvec = asarray(connect.get('_t=dim_of('+fir_data+') '))
-    fir_data = asarray(connect.get('_x=data('+fir_data+') '))
-    R = asarray(connect.get('\diagz::fir_array:radii'))
+    tvec = np.asarray(connect.get('_t=dim_of('+fir_data+') '))
+    fir_data = np.asarray(connect.get('_x=data('+fir_data+') '))
+    R = np.asarray(connect.get('\diagz::fir_array:radii'))
     Z = -0.75, 0.75
     connect.closeTree('tcv_shot',shot)
     
@@ -53,41 +52,41 @@ def get_fir(connect, shot):
 
     #FRIGES CORRECTION
     #NOTE!!  only experimental, not extensively tested
-    for k in arange(len(fir_data)):
-        sig = cumsum(fir_data[k])
+    for k in np.arange(len(fir_data)):
+        sig = np.cumsum(fir_data[k])
         from scipy.signal import argrelmax
 
         #remove phase jumps and some low frequency information
         knots,vals = [],[]
-        ind_knots = r_[list(range(0,len(tvec),20)),-1]
-        peaks = inf
+        ind_knots = np.r_[list(range(0,len(tvec),20)),-1]
+        peaks = np.inf
         ind = slice(None,None)
         dsig,tvec_ = sig,tvec
         for i in range(7):
-            if not any(peaks>11):
+            if not np.any(peaks>11):
                 break
             knots.extend(tvec_[ind_knots])
             vals.extend(dsig[ind_knots])
-            sort_ind = argsort(knots)
-            retrofit = interp(tvec_, array(knots)[sort_ind], array(vals)[sort_ind])
+            sort_ind = np.argsort(knots)
+            retrofit = np.interp(tvec_, np.array(knots)[sort_ind], np.array(vals)[sort_ind])
             peaks = abs(dsig-retrofit)
             ind = peaks> fringe*1.5
             ind_knots = argrelmax(peaks[ind],0,100)[0]
             dsig = dsig[ind]
             tvec_ = tvec_[ind]
 
-        sort_ind = argsort(knots)
-        retrofit = interp(tvec, array(knots)[sort_ind], array(vals)[sort_ind])
+        sort_ind = np.argsort(knots)
+        retrofit = np.interp(tvec, np.array(knots)[sort_ind], np.array(vals)[sort_ind])
         #plot(diff(retrofit));show()
         
-        fringes = diff(retrofit)-unwrap(diff(retrofit)/1e19*2*pi, pi*1.5)*1e19/(2*pi)
+        fringes = np.diff(retrofit)-np.unwrap(np.diff(retrofit)/1e19*2*np.pi, np.pi*1.5)*1e19/(2*np.pi)
         #plot(copy(fir_data[k]))
         #plot(diff(retrofit)-unwrap(diff(retrofit)/1e19*2*pi, pi*1.5)*1e19/(2*pi) )
         #plot(diff(retrofit) )
         
         #show()
         
-        fir_data[k]-= r_[fringes,0]
+        fir_data[k]-= np.r_[fringes,0]
         #plot(fir_data[k])
         #show()
 
@@ -95,11 +94,11 @@ def get_fir(connect, shot):
     #remove vibration at 46-75 Hz!!
     background = fir_data.mean(0)
     n = len(background)/2*2
-    fback = fft.rfft(background[:n])
-    fvec = linspace(0,.5/(tvec[1]-tvec[0]), n/2+1)
+    fback = np.fft.rfft(background[:n])
+    fvec = np.linspace(0,.5/(tvec[1]-tvec[0]), n/2+1)
     fback[slice(*fvec.searchsorted([46,75]))] = 0
 
-    background_ = fft.irfft(fback)
+    background_ = np.fft.irfft(fback)
 
     fir_data = fir_data[:,:n]-(background[:n]-background_)
     tvec = tvec[:n]

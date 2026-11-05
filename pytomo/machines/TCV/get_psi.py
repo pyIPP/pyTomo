@@ -3,9 +3,9 @@
 
 #ssh todstrci@lac911.epfl.ch -L 8002:tcv1.epfl.ch:8000
 
-from numpy import *
+import numpy as np
+import matplotlib.pyplot as plt
 #import pmds
-from matplotlib.pylab import *
 import os.path 
 import sys,os
 sys.path.append(os.path.abspath('../../'))
@@ -56,17 +56,17 @@ def get_psi(connect, shotnumber,liuqenumber=None,return_contours=False):
     #pmds.mdsclose('tcv_shot',shotnumber)
     
     
-    time = asarray(connect.get(r'dim_of(\results::psi'+numberstr+',2)'))
-    lcfs = [asarray(connect.get(r'\results::r_contour'+numberstr)),
-           asarray(connect.get(r'\results::z_contour'+numberstr))]
-    mag_axis = [asarray(connect.get(r'\results::r_axis'+numberstr)),
-               asarray(connect.get(r'\results::z_axis'+numberstr))]
-    psi_axis = asarray(connect.get(r'\results::psi_axis'+numberstr))
+    time = np.asarray(connect.get(r'dim_of(\results::psi'+numberstr+',2)'))
+    lcfs = [np.asarray(connect.get(r'\results::r_contour'+numberstr)),
+           np.asarray(connect.get(r'\results::z_contour'+numberstr))]
+    mag_axis = [np.asarray(connect.get(r'\results::r_axis'+numberstr)),
+               np.asarray(connect.get(r'\results::z_axis'+numberstr))]
+    psi_axis = np.asarray(connect.get(r'\results::psi_axis'+numberstr))
 
 
-    xmesh = asarray(connect.get(r'dim_of(\results::psi'+numberstr+',0)'))
-    ymesh = asarray(connect.get(r'dim_of(\results::psi'+numberstr+',1)'))
-    Psi   = asarray(connect.get(r'\results::psi'+numberstr))
+    xmesh = np.asarray(connect.get(r'dim_of(\results::psi'+numberstr+',0)'))
+    ymesh = np.asarray(connect.get(r'dim_of(\results::psi'+numberstr+',1)'))
+    Psi   = np.asarray(connect.get(r'\results::psi'+numberstr))
     #psi_dow.q=connect.get(r'\results::q_psi'+numberstr)
     connect.closeTree('tcv_shot',shotnumber)
     
@@ -97,10 +97,10 @@ def GetRhoContours(Rmesh,Zmesh, Psi,psi_axis,lcfs, N):
     nz = len(Zmesh)
     
     zoom_fac = 4
-    R_= linspace(Rmesh[0], Rmesh[-1], nr*zoom_fac)
-    Z_= linspace(Zmesh[0], Zmesh[-1], nz*zoom_fac)
-    R_,Z_ = np.meshgrid(R_,Z_)
-    rho = linspace(0,1,N+1)
+    R_= np.linspace(Rmesh[0], Rmesh[-1], nr*zoom_fac)
+    Z_= np.linspace(Zmesh[0], Zmesh[-1], nz*zoom_fac)
+    R_,Z_ = plt.np.meshgrid(R_,Z_)
+    rho = np.linspace(0,1,N+1)
     psi_edge = Psi.max(1).max(1)
 
     
@@ -124,19 +124,19 @@ def GetRhoContours(Rmesh,Zmesh, Psi,psi_axis,lcfs, N):
         it_contours = []
 
         #plot(lcfs[0][it], lcfs[1][it]);show()
-        ind = isfinite(lcfs[1][it])
-        boundary = c_[lcfs[0][it][ind],lcfs[1][it][ind]]
+        ind = np.isfinite(lcfs[1][it])
+        boundary = np.c_[lcfs[0][it][ind],lcfs[1][it][ind]]
         #inside_convex_hull(boundary[::-1] , lines[1])
 
         for f in psi_c:
             nlist = c.trace(level0=f,level1=f,nchunk=0)
             lines = nlist[:len(nlist)//2]
             if len(lines) == 0:
-                lines = [np.empty((0,2)),]
+                lines = [plt.np.empty((0,2)),]
             line = []
             #choose the longest line
             for l in lines:
-                if len(l)>=len(line) and any(inside_convex_hull(boundary[::-1],l)):
+                if len(l)>=len(line) and np.any(inside_convex_hull(boundary[::-1],l)):
                     line = l
             it_contours.append(line)  
             #for l in lines: plot(l[:,0], l[:,1])
@@ -168,15 +168,15 @@ def main():
     it = psi_dow.time.searchsorted(1.)
     from matplotlib.patches import Rectangle
     rec = Rectangle([psi_dow.vessel_x[0],psi_dow.vessel_y[0]],
-              diff(psi_dow.vessel_x), diff(psi_dow.vessel_y),facecolor='none')
-    contour(psi_dow.xmesh, psi_dow.ymesh, -psi_dow.data[it],20,lw=.5,colors='r')
-    for c in cnt[it]: plot(c[:,0],c[:,1],lw=.5,c='k')
-    plot(psi_dow.lcfsx[it],psi_dow.lcfsy[it],'b')
-    plot( psi_dow.axisx[it], psi_dow.axisy[it],'x' )
+              np.diff(psi_dow.vessel_x), np.diff(psi_dow.vessel_y),facecolor='none')
+    plt.contour(psi_dow.xmesh, psi_dow.ymesh, -psi_dow.data[it],20,lw=.5,colors='r')
+    for c in cnt[it]: plt.plot(c[:,0],c[:,1],lw=.5,c='k')
+    plt.plot(psi_dow.lcfsx[it],psi_dow.lcfsy[it],'b')
+    plt.plot( psi_dow.axisx[it], psi_dow.axisy[it],'x' )
     
-    gca().add_patch(rec)
-    axis('equal')
-    show()
+    plt.gca().add_patch(rec)
+    plt.axis('equal')
+    plt.show()
     
     
 if __name__ == "__main__":

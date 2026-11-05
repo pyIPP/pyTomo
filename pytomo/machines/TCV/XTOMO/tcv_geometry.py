@@ -1,12 +1,12 @@
 
 
-from numpy import *
-from matplotlib.pylab import *
+import numpy as np
+import matplotlib.pyplot as plt
 from scipy.io import loadmat,savemat
 
 #import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D
-fig = figure()
+fig = plt.figure()
 ax = fig.add_subplot(111, projection='3d')
 
 
@@ -19,7 +19,7 @@ ax = fig.add_subplot(111, projection='3d')
 
 #chamber boundary
 coord= [0.624, 1.136, -0.75, 0.75]
-vessel = c_[
+vessel = np.c_[
  [1.137 ,  0.547],
  [0.9685,  0.748],
  [0.678,    0.749],
@@ -59,26 +59,26 @@ tilt = [18.,0,-21,0,0,0,0,17,0, -12]#values from technical drawing
 # angle of detector surface normal 
 #vangle=[108,90,69,0,0,0,0,-73,-90,-102];
 
-xpos_slit=r_[71.5,87.7,103.9,123.1,123.1,123.1,123.1,104.04,87.84,71.64]
+xpos_slit=np.r_[71.5,87.7,103.9,123.1,123.1,123.1,123.1,104.04,87.84,71.64]
 # x position of the slits in [cm]
 
-ypos_slit=r_[80.35,80.35,80.35,48.1,1.95,-2.45,-48.6,-80.35,-80.35,-80.35];
+ypos_slit=np.r_[80.35,80.35,80.35,48.1,1.95,-2.45,-48.6,-80.35,-80.35,-80.35];
 # y position of the slits in [cm]
 
-ae=r_[6.09,0,-6.01,5,9,-9,-5,6.85,1.5,-5.6] #cam 9 is corrected
+ae=np.r_[6.09,0,-6.01,5,9,-9,-5,6.85,1.5,-5.6] #cam 9 is corrected
 #excentricity array/slit [mm]   
 
-da=   r_[17.93,15.84,16.06,9.9,13.4,13.4, 9.9,22.41,21.78,25.44];
+da=   np.r_[17.93,15.84,16.06,9.9,13.4,13.4, 9.9,22.41,21.78,25.44];
 # poloidal slit-array distance in [mm]
 
-da2= r_[37,34.4,37,55.9,59.4,59.4,55.9,37,34.4,37];
+da2= np.r_[37,34.4,37,55.9,59.4,59.4,55.9,37,34.4,37];
 #toriodal slit array [mm];
 
 ### da2 are not used, not clear what they are (heat shield apertures?), HW 15.11.05
 
 #small correction in distance between slit and chip
 #where is it caming from????
-deltada=r_[   -0.0311 ,0,  -0.0458  , -0.1179   ,-0.0615  , -0.1105,
+deltada=np.r_[   -0.0311 ,0,  -0.0458  , -0.1179   ,-0.0615  , -0.1105,
         -0.0510  , -0.0515 , 0 , -0.3223] #[mm]
 deltada[3]=0;
 deltada[5]=0;   
@@ -110,16 +110,16 @@ class slit:
     def show(self):
         
         slit1,slit2,slit3 = self.coordinates3D()
-        plot(slit1[:,0],slit1[:,1])
-        plot(slit2[:,0],slit2[:,1])
-        plot(slit3[:,0],slit3[:,1])
+        plt.plot(slit1[:,0],slit1[:,1])
+        plt.plot(slit2[:,0],slit2[:,1])
+        plt.plot(slit3[:,0],slit3[:,1])
     
     def show3D(self,ax):
         
         slit1,slit2,slit3 = self.coordinates3D()
-        slit1 = r_[slit1[(-1,),:],slit1]
-        slit2 = r_[slit2[(-1,),:],slit2]
-        slit3 = r_[slit3[(-1,),:],slit3]
+        slit1 = np.r_[slit1[(-1,),:],slit1]
+        slit2 = np.r_[slit2[(-1,),:],slit2]
+        slit3 = np.r_[slit3[(-1,),:],slit3]
 
         ax.plot(slit1[:,0],slit1[:,1],slit1[:,2])
         ax.plot(slit2[:,0],slit2[:,1],slit2[:,2])
@@ -129,10 +129,10 @@ class slit:
 
     def coordinates3D(self):
         
-        dx = cos(self.angle)*self.width1/2
-        dy = sin(self.angle)*self.width1/2
-        dx_ = sin(self.angle)*self.thickness1/2
-        dy_ = cos(self.angle)*self.thickness1/2
+        dx = np.cos(self.angle)*self.width1/2
+        dy = np.sin(self.angle)*self.width1/2
+        dx_ = np.sin(self.angle)*self.thickness1/2
+        dy_ = np.cos(self.angle)*self.thickness1/2
         
         
         A1 = [self.pos[0]-dx, self.pos[1]-dy, self.height1/2]
@@ -140,16 +140,16 @@ class slit:
         A3 = [self.pos[0]+dx, self.pos[1]+dy, -self.height1/2]
         A4 = [self.pos[0]-dx, self.pos[1]-dy, -self.height1/2]
         
-        slit1 = vstack((A1,A2,A3,A4))+r_[dx_,dy_,0]
-        slit2 = vstack((A1,A2,A3,A4))-r_[dx_,dy_,0]
+        slit1 = np.vstack((A1,A2,A3,A4))+np.r_[dx_,dy_,0]
+        slit2 = np.vstack((A1,A2,A3,A4))-np.r_[dx_,dy_,0]
         
-        dx = cos(self.angle)*self.width2/2
-        dy = sin(self.angle)*self.width2/2
+        dx = np.cos(self.angle)*self.width2/2
+        dy = np.sin(self.angle)*self.width2/2
         #dx_ = sin(self.angle)*self.thickness2/2
         #dy_ = cos(self.angle)*self.thickness2/2
         
-        dax_ = -abs(sin(self.angle))*self.distance
-        day_ = -cos(self.angle)*self.distance
+        dax_ = -abs(np.sin(self.angle))*self.distance
+        day_ = -np.cos(self.angle)*self.distance
         
         
         
@@ -159,7 +159,7 @@ class slit:
         A3 = [self.pos[0]+dx, self.pos[1]+dy, -self.height2/2]
         A4 = [self.pos[0]-dx, self.pos[1]-dy, -self.height2/2]
         
-        slit3 = vstack((A1,A2,A3,A4))+r_[dax_,day_,0]
+        slit3 = np.vstack((A1,A2,A3,A4))+np.r_[dax_,day_,0]
         
         
         return slit1, slit2,slit3
@@ -169,9 +169,9 @@ class slit:
 class diod_chip:
     def __init__(self, angle,xc,yc):
         
-        one_diod = array(([0,-d2/2],[d1,d2/2]))
+        one_diod = np.array(([0,-d2/2],[d1,d2/2]))
         
-        chip = dstack([one_diod+[i*(d1+sep),0] for i in range(Ndiods)])
+        chip = np.dstack([one_diod+[i*(d1+sep),0] for i in range(Ndiods)])
         
         w_center = (chip[0,0,0]+chip[1,0,-1])/2
 
@@ -186,13 +186,13 @@ class diod_chip:
     def show(self):
         diods = self.coordinates3D()
         for d in diods.T:
-            plot(d[0],d[1])
+            plt.plot(d[0],d[1])
 
     def show3D(self,ax):
         diods = self.coordinates3D()
 
 
-        diods = r_[diods[(-1,),:],diods]
+        diods = np.r_[diods[(-1,),:],diods]
 
         for d in diods.T:
             ax.plot(d[0],d[1],d[2],'g')
@@ -203,17 +203,17 @@ class diod_chip:
         
         X, Y = [],[]
         for i in range(self.chip.shape[2]):
-            dx = self.chip[:,0,i]*cos(self.angle)
-            dy = self.chip[:,0,i]*sin(self.angle)
-            X.append(mean(dx)+self.xc)
-            Y.append(mean(dy)+self.yc)
+            dx = self.chip[:,0,i]*np.cos(self.angle)
+            dy = self.chip[:,0,i]*np.sin(self.angle)
+            X.append(np.mean(dx)+self.xc)
+            Y.append(np.mean(dy)+self.yc)
         return X,Y
     
     def coordinates3D(self):
         diods_coord = []
         for i in range(self.chip.shape[2]):
-            x = self.chip[:,0,i]*cos(self.angle)+self.xc
-            y = self.chip[:,0,i]*sin(self.angle)+self.yc
+            x = self.chip[:,0,i]*np.cos(self.angle)+self.xc
+            y = self.chip[:,0,i]*np.sin(self.angle)+self.yc
             z = self.chip[:,1,i]
    
             
@@ -222,9 +222,9 @@ class diod_chip:
             C = [x[1],y[1],z[1]]
             D = [x[1],y[1],z[0]]
             
-            diods_coord.append(vstack((A,B,C,D)))
+            diods_coord.append(np.vstack((A,B,C,D)))
 
-        return dstack(diods_coord)
+        return np.dstack(diods_coord)
 
 
 
@@ -234,22 +234,22 @@ class camera:
     def __init__(self,num):
         self.num = num+1
         if self.num > 3 and self.num < 8 :
-            self.camera_angle = pi/2*3
+            self.camera_angle = np.pi/2*3
         elif self.num <= 3:
             self.camera_angle = 0
         elif self.num >= 8:
-            self.camera_angle = pi
+            self.camera_angle = np.pi
             
         #print shape(da), num
         self.dR = da[num]*1e-3 #distance between slit and center of the diod
         self.dZ = ae[num]*1e-3 #distance between slit and center of the diod
-        self.tilt = tilt[num]/180.*pi
+        self.tilt = tilt[num]/180.*np.pi
 
 
         self.slit = slit(num, self.camera_angle)
 
-        shift_x = cos(self.camera_angle+pi/2)*self.dR -sin(self.camera_angle+pi/2)*self.dZ
-        shift_y = sin(self.camera_angle+pi/2)*self.dR +cos(self.camera_angle+pi/2)*self.dZ
+        shift_x = np.cos(self.camera_angle+np.pi/2)*self.dR -np.sin(self.camera_angle+np.pi/2)*self.dZ
+        shift_y = np.sin(self.camera_angle+np.pi/2)*self.dR +np.cos(self.camera_angle+np.pi/2)*self.dZ
 
         
         self.chip = diod_chip( self.camera_angle+self.tilt,
@@ -259,20 +259,20 @@ class camera:
 
     def plot_los(self):
         Xc,Yc = self.chip.centers_of_mass()
-        X_los = zeros((20,2))
-        Y_los = zeros((20,2))
+        X_los = np.zeros((20,2))
+        Y_los = np.zeros((20,2))
 
         for i,(x,y) in enumerate(zip(Xc,Yc)):
-            t = linspace(0,100, 10000)
+            t = np.linspace(0,100, 10000)
             X = -(x-self.slit.pos[0])*t+x
             Y = -(y-self.slit.pos[1])*t+y
             ind = (t<3)|((X>coord[0])&(X<coord[1])&(Y>coord[2])&(Y<coord[3]))
             X = X[ind]
             Y = Y[ind]
             
-            plot(r_[X[0],X[-1]],r_[Y[0],Y[-1]],'b')
-            X_los[i] = r_[X[0],X[-1]]
-            Y_los[i] = r_[Y[0],Y[-1]]
+            plt.plot(np.r_[X[0],X[-1]],np.r_[Y[0],Y[-1]],'b')
+            X_los[i] = np.r_[X[0],X[-1]]
+            Y_los[i] = np.r_[Y[0],Y[-1]]
         return X_los.T,Y_los.T
             
             
@@ -280,24 +280,24 @@ class camera:
         Xc,Yc = self.chip.centers_of_mass()
 
         for x,y in zip(Xc,Yc):
-            t = linspace(0,100, 10000)
+            t = np.linspace(0,100, 10000)
             X = -(x-self.slit.pos[0])*t+x
             Y = -(y-self.slit.pos[1])*t+y
             ind = (t<3)|((X>coord[0])&(X<coord[1])&(Y>coord[2])&(Y<coord[3]))
             X = X[ind]
             Y = Y[ind]
             
-            ax.plot(r_[X[0],X[-1]],r_[Y[0],Y[-1]],[0,0],'b')
+            ax.plot(np.r_[X[0],X[-1]],np.r_[Y[0],Y[-1]],[0,0],'b')
         
 
 geom=loadmat('cat_defaults2008_.mat')
 geom2=loadmat('cat_defaults2008_2.mat')
-close()
+plt.close()
 #plot(geom['angfact'].flatten(order='F'))
 #plot(geom2['angfact'].flatten(order='F'))
 #show()
-plot(geom['corfact'].flatten(order='F'))
-plot(geom2['corfact'].flatten(order='F'))
+plt.plot(geom['corfact'].flatten(order='F'))
+plt.plot(geom2['corfact'].flatten(order='F'))
 show()
 
 
@@ -317,20 +317,20 @@ show()
 #figure()
 #title('geometry')
 #plot(xpos_slit/100,ypos_slit/100,'ro')
-X_los = zeros((2,200))
-Y_los = zeros((2,200))
+X_los = np.zeros((2,200))
+Y_los = np.zeros((2,200))
 
 for i in range(10):
     ychords = geom['ychord'][:,i*Ndiods:(i+1)*Ndiods]/100
     xchords = geom['xchord'][:,i*Ndiods:(i+1)*Ndiods]/100      
-    plot(xchords,ychords,'k',lw=.2)
+    plt.plot(xchords,ychords,'k',lw=.2)
     
     C = camera(i)
     X_los[:,i*20:(i+1)*20],Y_los[:,i*20:(i+1)*20] = C.plot_los()
     C.chip.show()
     C.slit.show()
    
-angfact = 1/load('NamesEtendPolys_TCV_34800.npz')['Etend']/1e4
+angfact = 1/np.load('NamesEtendPolys_TCV_34800.npz')['Etend']/1e4
 #print geom['angfact'].shape
 #exit()
 #close()
@@ -345,17 +345,17 @@ angfact = 1/load('NamesEtendPolys_TCV_34800.npz')['Etend']/1e4
 #plot(geom['xchord'].T,'r')
 #show()
 
-mdict = {'xchord':X_los*100,'ychord':Y_los*100,'corfact':ones((20,10)),
+mdict = {'xchord':X_los*100,'ychord':Y_los*100,'corfact':np.ones((20,10)),
          'angfact':angfact.reshape(20,10,order='F'),'vangle':geom['vangle']}
 savemat('cat_defaults2008_2.mat',mdict)
 
 exit()
-plot(vessel_in[0], vessel_in[1],'k')
-plot(vessel_out[0], vessel_out[1],'k')
+plt.plot(vessel_in[0], vessel_in[1],'k')
+plt.plot(vessel_out[0], vessel_out[1],'k')
 
-axis('equal')
+plt.axis('equal')
 coord= [0.624, 1.136, -0.75, 0.75]
-xlim(coord[0],coord[1])
+plt.xlim(coord[0],coord[1])
 #################################  calculate 3D coordinates of the slits+ detectors ########################
 
 diod_arrays = []
@@ -368,7 +368,7 @@ for i in range(10):
 
 
 #close()
-fig = figure()
+fig = plt.figure()
 ax = fig.add_subplot(111, projection='3d')
 
 ax.set_title('geometry 3D')
@@ -394,8 +394,8 @@ ax.set_zlim(-.1,.1)
 ##################################  calculate 3D coordinates of the slits+ detectors ########################
 
 
-ax.plot(vessel_in[0], vessel_in[1],zeros_like(vessel_in[1]),'k')
-ax.plot(vessel_out[0], vessel_out[1],zeros_like(vessel_out[1]),'k')
+ax.plot(vessel_in[0], vessel_in[1],np.zeros_like(vessel_in[1]),'k')
+ax.plot(vessel_out[0], vessel_out[1],np.zeros_like(vessel_out[1]),'k')
 
 show()
 

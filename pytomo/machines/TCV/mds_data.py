@@ -8,9 +8,8 @@
 
 
 
-from numpy import *
+import numpy as np
 #import pmds
-from matplotlib.pylab import *
 #import ././tqdm
  
 import sys,os
@@ -20,8 +19,8 @@ parent_path = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(_
 sys.path.append(parent_path)
 from pytomo.utils import tqdm
 
-def mds_load(connect, nodes,chns, chnfmt=None, tmin=-inf,tmax=inf,step=1,raw=True,
-             remove_offset=False,offset_time_min = -inf, offset_time_max=0):
+def mds_load(connect, nodes,chns, chnfmt=None, tmin=-np.inf,tmax=np.inf,step=1,raw=True,
+             remove_offset=False,offset_time_min = -np.inf, offset_time_max=0):
 
     #TODO načítat celé listy nodů?? 
 
@@ -80,7 +79,7 @@ def mds_load(connect, nodes,chns, chnfmt=None, tmin=-inf,tmax=inf,step=1,raw=Tru
     try:
         #shot = pmds.mdsvalue( '$shot')
         shot = int(connect.get( '$shot'))
-        if not isscalar(shot):
+        if not np.isscalar(shot):
             raise Exception('No MDS connection open')
     except:
         #pmds.mdsvalue(
@@ -122,7 +121,7 @@ def mds_load(connect, nodes,chns, chnfmt=None, tmin=-inf,tmax=inf,step=1,raw=Tru
     #tvec = t_range[3]+arange(t_range[0],t_range[1])*t_range[2]
     #print get_tb
     #tvec = pmds.mdsvalue(get_tb)
-    tvec = asarray(connect.get(get_tb))
+    tvec = np.asarray(connect.get(get_tb))
     #print tvec
     
     
@@ -132,7 +131,7 @@ def mds_load(connect, nodes,chns, chnfmt=None, tmin=-inf,tmax=inf,step=1,raw=Tru
 
 
     # range string
-    if isinf(tmin) and isinf(tmax):
+    if np.isinf(tmin) and np.isinf(tmax):
         # if all data is required, it's a little faster to do without
         # range indexation
         irange = ''
@@ -165,13 +164,13 @@ def mds_load(connect, nodes,chns, chnfmt=None, tmin=-inf,tmax=inf,step=1,raw=Tru
     from pytomo.utils.tqdm import tqdm, trange
     #print chn
     n_sigs = [len(chn) for chn in chns]
-    Nch = sum(n_sigs)
-    data = empty((len(tvec),Nch))
+    Nch = np.sum(n_sigs)
+    data = np.empty((len(tvec),Nch))
 
     for ich in trange(Nch):
-        i_node = where( cumsum(n_sigs) >ich)[0][0]
+        i_node = np.where( np.cumsum(n_sigs) >ich)[0][0]
         node = nodes[i_node]
-        chn = chns[i_node][int(ich-sum(n_sigs[:i_node]))]
+        chn = chns[i_node][int(ich-np.sum(n_sigs[:i_node]))]
 
 
         datacmd = '_x='
@@ -180,25 +179,25 @@ def mds_load(connect, nodes,chns, chnfmt=None, tmin=-inf,tmax=inf,step=1,raw=Tru
         datacmd += '('+fmtstr%chn+')'+irange
         
    
-        data[:,ich] = asarray(connect.get(datacmd))
+        data[:,ich] = np.asarray(connect.get(datacmd))
         #print sig.shape
 
         if remove_offset:
             data[:,ich] -= connect.get('word(mean(float(_x%s)))'%(ioffset))
-        if data.dtype in (int16, int32):
-            data[:,ich] = data[:,ich]*float32(convfact)
+        if data.dtype in (np.int16, np.int32):
+            data[:,ich] = data[:,ich]*np.float32(convfact)
         #data[:,ich] = sig
         
     #import IPython
     #IPython.embed()
-    lens = array([len(d) for d in data])
-    if any(lens != median(lens)):
-        print(median(lens), lens)
+    lens = np.array([len(d) for d in data])
+    if np.any(lens != np.median(lens)):
+        print(np.median(lens), lens)
         raise Exception('not all DAS has provided the same length if signals')
     
     
         
-    return tvec,vstack(data)
+    return tvec,np.vstack(data)
 
 
 #server =  'localhost:8002'

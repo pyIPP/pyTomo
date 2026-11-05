@@ -35,7 +35,6 @@ from matplotlib.ticker import MaxNLocator
 from pytomo.utils import fconf as fconf
 
 import os
-from numpy import *
 #from matplotlib import Widget
 from scipy import sparse
 import sys
@@ -89,7 +88,7 @@ def colorize(z):
     r = np.abs(z)
     arg = np.angle(z) 
 
-    h = (arg + pi)  / (2 * pi) + 0.5
+    h = (arg + np.pi)  / (2 * np.pi) + 0.5
     l = 1.0 - 1.0/(1.0 + r**0.3)
     s = 0.8
 
@@ -101,25 +100,25 @@ def colorize(z):
 
 def comb_filter(win_t, dt, f0,n=5,window='hamming',pass_DC=True):
 
-    harm =  arange(not pass_DC,n+1)
+    harm =  np.arange(not pass_DC,n+1)
 
-    tvec_win = arange(0,win_t, dt )
+    tvec_win = np.arange(0,win_t, dt )
 
     if len(tvec_win)%2 == 0:
         tvec_win = tvec_win[:-1]
 
-    win = exp(1j*2*pi*f0*tvec_win[None,:])**harm[:,None]
+    win = np.exp(1j*2*np.pi*f0*tvec_win[None,:])**harm[:,None]
 
-    win = r_[win.real, win.imag]
+    win = np.r_[win.real, win.imag]
     win_fun = get_window(window, len(tvec_win))
 
     q,r = qr(win.T)
 
-    filter = dot(q[len(tvec_win)//2,:], q.T)
+    filter = np.dot(q[len(tvec_win)//2,:], q.T)
 
     filter*= win_fun
     if pass_DC:
-        filter/= sum(filter)
+        filter/= np.sum(filter)
     
     return  filter
 
@@ -128,9 +127,9 @@ def comb_filter2(win_t, dt, f0,n=5,window='hamming',pass_DC=True):
     
     length = int(win_t/dt)
     
-    harm =  arange(not pass_DC,n+1)
+    harm =  np.arange(not pass_DC,n+1)
     
-    f_pass = (harm[:,None] +array([0,1e-5]) ).ravel()*f0
+    f_pass = (harm[:,None] +np.array([0,1e-5]) ).ravel()*f0
     if pass_DC:
         f_pass = f_pass[1:]
 
@@ -142,14 +141,14 @@ def comb_filter2(win_t, dt, f0,n=5,window='hamming',pass_DC=True):
 def comb_filter3(win_t, dt, f0,n=5,window='hamming',pass_DC=True):
     
     n = 2*(int(win_t/dt)//2)+1
-    filter = zeros(n)
-    dn = 1/(f0*dt*pi)
+    filter = np.zeros(n)
+    dn = 1/(f0*dt*np.pi)
     i = 0
     while(int(i*dn)<n/2):
         filter[n//2+int(i*dn)]=1
         filter[n//2-int(i*dn)]=1
         i+=1
-    filter/= sum(filter)
+    filter/= np.sum(filter)
     return filter
 
 
@@ -158,8 +157,8 @@ def filter_bank(  win_t, dt, f0,n=5,window='hamming' ):
     
     length = int(win_t/dt)
 
-    filter = zeros((n+1,length))
-    for i in arange(n+1):
+    filter = np.zeros((n+1,length))
+    for i in np.arange(n+1):
         filter[i,:] = firwin(length, [(i+1e-3)*f0,(i+2e-3)*f0], pass_zero=False,
                         nyq=1/dt/2, window = window)
 
@@ -283,9 +282,9 @@ class SVDFilter():
         self.n_svd = 3#BUG
         self.n_harm = 4#BUG
         print('loading data')
-        self.f0 = nan
-        self.TSS = nan
-        self.RSS = nan
+        self.f0 = np.nan
+        self.TSS = np.nan
+        self.RSS = np.nan
         self.fig2 = None
         
         if os.path.isfile('data'+os.sep+'tvec_%d.npz'%self.shot):
@@ -334,7 +333,7 @@ class SVDFilter():
         
  
 
-        tvec = load(self.path+'/tvec_%d.npz'%(self.shot))['tvec'][self.ind]
+        tvec = np.load(self.path+'/tvec_%d.npz'%(self.shot))['tvec'][self.ind]
         t_range = self.SpecWin.ax.get_xlim()
 
         iimin = tvec.searchsorted(t_range[0])
@@ -349,13 +348,13 @@ class SVDFilter():
 
 
         for d in self.SXR_detectors:   
-            self.data_list.append(load(self.path+'/%s_%d.npy'%(d,self.shot), mmap_mode='r')[self.ind])
+            self.data_list.append(np.load(self.path+'/%s_%d.npy'%(d,self.shot), mmap_mode='r')[self.ind])
             self.det_ind[d] = slice(self.ndets,self.ndets+self.data_list[-1].shape[1])
             traceback.print_exc()
 
             try:
-                detector_stat = load(self.path+'/'+d+"_"+str(self.shot)+"_stat.npy")
-                self.wrong_det.append(where(~detector_stat)[0]+self.ndets)
+                detector_stat = np.load(self.path+'/'+d+"_"+str(self.shot)+"_stat.npy")
+                self.wrong_det.append(np.where(~detector_stat)[0]+self.ndets)
             except Exception as e:
                 print(e)
                 pass
@@ -364,7 +363,7 @@ class SVDFilter():
 
 
 
-        self.data = empty((iimax-iimin,self.ndets ), dtype=single)
+        self.data = np.empty((iimax-iimin,self.ndets ), dtype=np.single)
         from pytomo.utils.tqdm import tqdm
         for det_data,i,det in tqdm(list(zip(self.data_list,self.dets,self.SXR_detectors))):
             self.data[:,i:i+det_data.shape[1]] = det_data[ind]
@@ -372,12 +371,12 @@ class SVDFilter():
         print('data loaded')
         
         #BUG načítat z tomografie!!
-        self.wrong_det = hstack(self.wrong_det+ [where(mean(self.data,0)<0)[0],where(any(isnan(self.data),0))[0]])
-        self.wrong_det = r_[self.wrong_det,80]
-        self.wrong_det = unique(self.wrong_det)
+        self.wrong_det = np.hstack(self.wrong_det+ [np.where(np.mean(self.data,0)<0)[0],np.where(np.any(np.isnan(self.data),0))[0]])
+        self.wrong_det = np.r_[self.wrong_det,80]
+        self.wrong_det = np.unique(self.wrong_det)
  
         #BUG!!
-        self.err = ones(self.ndets)
+        self.err = np.ones(self.ndets)
         self.err[155:172] = 1e4
         self.err[172:] = 11
         self.err[:16] = 4
@@ -394,16 +393,16 @@ class SVDFilter():
         dt = (self.tvec[-1]-self.tvec[0])/(len(self.tvec)-1)
         f =  fftfreq(nt, dt)[:nt//2+1]
         frange = self.SpecWin.f_range
-        t_win = ptp(self.SpecWin.t_range)
+        t_win = np.ptp(self.SpecWin.t_range)
         t_range = self.SpecWin.ax.get_xlim()
-        if t_win > ptp(t_range)/2:
+        if t_win > np.ptp(t_range)/2:
             raise Exception('Please select smaller window')
         
         
                
 
-        self.f0 = self.OptimizeF0(self.tvec, self.data, mean(frange),
-                            df0 = max(frange)-mean(frange),ch = self.ch0,n_steps=1e2)
+        self.f0 = self.OptimizeF0(self.tvec, self.data, np.mean(frange),
+                            df0 = max(frange)-np.mean(frange),ch = self.ch0,n_steps=1e2)
         nmax = int(self.f0*dt*nt)
 
         print((t_win, dt, self.f0))
@@ -413,20 +412,20 @@ class SVDFilter():
 
 
 
-        cmpl_exp = zeros(2**int(ceil(log2(nt))),dtype='single')
+        cmpl_exp = np.zeros(2**int(np.ceil(np.log2(nt))),dtype='single')
         cmpl_exp[(nmax*len(cmpl_exp))//nt] = 1
         cmpl_exp = ifft(cmpl_exp)[:nt]*len(cmpl_exp)
 
 
-        offset = mean(self.data,axis=0)
+        offset = np.mean(self.data,axis=0)
         #from matplotlib.mlab import detrend_linear
         #offset = data-detrend_linear(data,axis=0 )
         self.data -= offset[None,:] 
 
 
-        n_fft = 2**int(ceil(log2(nt+len(b)-1)))
+        n_fft = 2**int(np.ceil(np.log2(nt+len(b)-1)))
         fsig = fft(self.data,axis=0,n=n_fft)#použít RFFT? 
-        fb   = fft(single(b),axis=0,n=n_fft)
+        fb   = fft(np.single(b),axis=0,n=n_fft)
 
 
 
@@ -435,8 +434,8 @@ class SVDFilter():
         #IPython.embed()
         #print self.err, offset,mean(offset)
 
-        self.retrofit = zeros((nt-f_bank.shape[1]//2, self.ndets ),dtype=single)
-        weight = 1/single(self.err/(offset+mean(offset)/100))  #weight
+        self.retrofit = np.zeros((nt-f_bank.shape[1]//2, self.ndets ),dtype=np.single)
+        weight = 1/np.single(self.err/(offset+np.mean(offset)/100))  #weight
         #plot(offset)
         #show()
         #plot(std(diff(fsig,axis=0),axis=0)/std(fsig))
@@ -445,7 +444,7 @@ class SVDFilter():
         #show()N=
         #plot(mean(weight)/weight/100)
         #show()
-        downsample = int(ceil(1/dt/(self.f0*2*self.n_harm))) *2
+        downsample = int(np.ceil(1/dt/(self.f0*2*self.n_harm))) *2
         downsample = max(downsample, nt/100)
         #retrofit_unmodulate = zeros(((nt-f_bank.shape[1]/2)/downsample+1, ndets ),dtype=single)
         #phi = ones((nt-f_bank.shape[1]/2)/downsample+1)
@@ -493,12 +492,12 @@ class SVDFilter():
         #ax1.yaxis.set_major_formatter( MyFormatter() )
         len_b = len(b)//2
         self.len_b = len_b
-        axes = array(axes)
+        axes = np.array(axes)
         extent=(0,self.ndets,self.tvec[0],self.tvec[-len_b])
         len_red = len_b//downsample
 
-        cmpl_exp_i = ones_like(cmpl_exp)
-        phi = ones((nt-(f_bank.shape[1]+1)//2)//downsample+1)
+        cmpl_exp_i = np.ones_like(cmpl_exp)
+        phi = np.ones((nt-(f_bank.shape[1]+1)//2)//downsample+1)
         t = time.time()
         from pytomo.utils.tqdm import trange
         for i_harm in trange(self.n_harm):
@@ -517,13 +516,13 @@ class SVDFilter():
 
 
             #complex SVD filtration of the harmonics
-            filtered_harmonic_low = copy(filtered_harmonic[:-len_red:downsample,:])
+            filtered_harmonic_low = np.copy(filtered_harmonic[:-len_red:downsample,:])
             filtered_harmonic_low*=weight[None,:]  #weight channels according their error
 
-            U,s,V = linalg.svd(filtered_harmonic_low/phi[:,None]**i_harm,full_matrices=0)
+            U,s,V = np.linalg.svd(filtered_harmonic_low/phi[:,None]**i_harm,full_matrices=0)
             
             fact = 1 if i_harm == 0 else 2
-            svd_filtered_harm = dot(dot(conj(V[:max(1,self.n_svd-i_harm)]*weight[None,:]),
+            svd_filtered_harm = np.dot(np.dot(np.conj(V[:max(1,self.n_svd-i_harm)]*weight[None,:]),
                                         filtered_harmonic.T).T, V[:max(1,self.n_svd-i_harm)]/(weight[None,:]/fact))
 
             #svd_filtered_harm*=weight[None,:]
@@ -555,8 +554,8 @@ class SVDFilter():
             #retrofit_unmodulate+= einsum('ij,i->ij',svd_filtered_harm[::downsample,:].imag,(angle**i_harm).imag)
             
             #calculate a retrofit of the original signal 
-            self.retrofit+= einsum('ij,i->ij',svd_filtered_harm.real,cmpl_exp_i.real[f_bank.shape[1]//2:])
-            self.retrofit+= einsum('ij,i->ij',svd_filtered_harm.imag,cmpl_exp_i.imag[f_bank.shape[1]//2:])
+            self.retrofit+= np.einsum('ij,i->ij',svd_filtered_harm.real,cmpl_exp_i.real[f_bank.shape[1]//2:])
+            self.retrofit+= np.einsum('ij,i->ij',svd_filtered_harm.imag,cmpl_exp_i.imag[f_bank.shape[1]//2:])
             #if not remove_rotation:
             cmpl_exp_i*= cmpl_exp
             #angle**i_harm
@@ -579,12 +578,12 @@ class SVDFilter():
                                     #vmin=0,vmax=1,extent=(0,ndets, 0,nt/downsample))
 
         self.actual = True
-        self.TSS = linalg.norm(self.data[len_b:-len_b])**2
-        self.RSS = linalg.norm(self.data[len_b:-len_b]-self.retrofit[:-len_b])**2
+        self.TSS = np.linalg.norm(self.data[len_b:-len_b])**2
+        self.RSS = np.linalg.norm(self.data[len_b:-len_b]-self.retrofit[:-len_b])**2
         #data-retrofit
         
-        save('data', self.data[len_b:-len_b])
-        save('resid', self.data[len_b:-len_b]-self.retrofit[:-len_b])
+        np.save('data', self.data[len_b:-len_b])
+        np.save('resid', self.data[len_b:-len_b]-self.retrofit[:-len_b])
 
 
         self.data += offset[None,:]
@@ -596,9 +595,9 @@ class SVDFilter():
         #len_b = len(b)/2
 
         #correctly estimated errorbars for gaussian noise!!
-        errors = std(self.data[len_b:-len_b]-self.retrofit[:-len_b],0)*linalg.norm(self.b_comb) 
+        errors = np.std(self.data[len_b:-len_b]-self.retrofit[:-len_b],0)*np.linalg.norm(self.b_comb) 
         #errors = std(data[len_b:-len_b,:]-retrofit[:-len_b,:],0)*linalg.norm(b_comb)   #correctly estimated errorbars for gaussian noise!!
-        errors = hypot(errors, self.data.mean()*0.005)
+        errors = np.hypot(errors, self.data.mean()*0.005)
         
         
         #return 
@@ -821,15 +820,15 @@ class SVDFilter():
 
         ax2.set_title('filtered',fontsize=10)
         extent=(0,self.ndets,self.tvec[0],self.tvec[-1])
-        im1 = ax2.imshow(-(self.retrofit-self.data.mean(0))/sqrt(self.retrofit.std(0)+1),aspect='auto'
+        im1 = ax2.imshow(-(self.retrofit-self.data.mean(0))/np.sqrt(self.retrofit.std(0)+1),aspect='auto'
                         ,vmin=-vmax,vmax=vmax,cmap='seismic',extent=extent,
                         interpolation='nearest',origin='lower');
         ax1.set_title('original',fontsize=10)
-        im2 = ax1.imshow(-(self.data[len_b:,:]-self.data.mean(0))/sqrt(self.retrofit.std(0)+1),
+        im2 = ax1.imshow(-(self.data[len_b:,:]-self.data.mean(0))/np.sqrt(self.retrofit.std(0)+1),
                         aspect='auto',vmin=-vmax,vmax=vmax,cmap='seismic',
                         extent=extent,interpolation='nearest',origin='lower') ;
         ax3.set_title('original-filtered',fontsize=10)
-        im3 = ax3.imshow(-(self.data[len_b:,:]-self.retrofit)/sqrt(self.retrofit.std(0)+1),
+        im3 = ax3.imshow(-(self.data[len_b:,:]-self.retrofit)/np.sqrt(self.retrofit.std(0)+1),
                         aspect='auto',vmin=-vmax,vmax=vmax,cmap='seismic',
                         extent=extent,interpolation='nearest',origin='lower');
         #cbar = self.fig2.colorbar(im3) 
@@ -903,7 +902,7 @@ class SVDFilter():
                 #pass
             self.fig2.canvas.draw()
             
-        update_single_plot(0,inf, self.ch0)
+        update_single_plot(0,np.inf, self.ch0)
 
 
       
@@ -949,19 +948,19 @@ class SVDFilter():
         
         len_b = self.len_b
         #correctly estimated errorbars for gaussian noise!!
-        errors = std(self.data[len_b:-len_b]-self.retrofit[:-len_b],0)*linalg.norm(self.b_comb) 
-        errors = hypot(errors, self.data.mean()*0.005)
+        errors = np.std(self.data[len_b:-len_b]-self.retrofit[:-len_b],0)*np.linalg.norm(self.b_comb) 
+        errors = np.hypot(errors, self.data.mean()*0.005)
         
 
         #save filtered signals
 
         for i,d in enumerate(self.SXR_detectors):
-            save('results/%s_%d_err.npy'%(d,self.shot),single(errors[self.dets[i]:self.dets[i+1]] ))
-            save('results/'+d+"_"+str(self.shot)+"_stat.npy",all(abs(self.retrofit[:,self.dets[i]:self.dets[i+1]])>1,axis=0))
+            np.save('results/%s_%d_err.npy'%(d,self.shot),np.single(errors[self.dets[i]:self.dets[i+1]] ))
+            np.save('results/'+d+"_"+str(self.shot)+"_stat.npy",np.all(abs(self.retrofit[:,self.dets[i]:self.dets[i+1]])>1,axis=0))
 
 
-            savez('results/tvec_%d.npz'%(self.shot),tvec=self.tvec[:-self.len_b])
-            save('results/%s_%d.npy'%(d,self.shot),single(self.retrofit[:,self.dets[i]:self.dets[i+1]] ))
+            np.savez('results/tvec_%d.npz'%(self.shot),tvec=self.tvec[:-self.len_b])
+            np.save('results/%s_%d.npy'%(d,self.shot),np.single(self.retrofit[:,self.dets[i]:self.dets[i+1]] ))
 
 
 
@@ -976,16 +975,16 @@ class SVDFilter():
         ind = slice(None,None) if ch is None else slice(ch,ch+1)
 
         sig = sig[:,ind]-sig.mean(0)[None,ind]
-        difference = zeros(n_steps)
+        difference = np.zeros(n_steps)
         
-        test_fun = exp(1j*2*pi*(f0-df0)*tvec)
-        test_fun/= linalg.norm(test_fun)
-        dtest_fun = exp(1j*2*pi*(2*df0/float(n_steps))*tvec)
+        test_fun = np.exp(1j*2*np.pi*(f0-df0)*tvec)
+        test_fun/= np.linalg.norm(test_fun)
+        dtest_fun = np.exp(1j*2*np.pi*(2*df0/float(n_steps))*tvec)
         
-        for i in arange(n_steps):
+        for i in np.arange(n_steps):
 
-            retro = outer(test_fun, dot(conj(test_fun), sig))
-            difference[i] = linalg.norm(retro.real-sig)
+            retro = np.outer(test_fun, np.dot(np.conj(test_fun), sig))
+            difference[i] = np.linalg.norm(retro.real-sig)
             
             test_fun*= dtest_fun
             
@@ -997,11 +996,11 @@ class SVDFilter():
         #ax.axvline(x=f0)
         #fig.savefig('f0.pdf')
         #fig.clf()
-        savetxt('data.txt', c_[linspace(-df0,df0,n_steps)+f0,difference/linalg.norm(sig)])
+        np.savetxt('data.txt', np.c_[np.linspace(-df0,df0,n_steps)+f0,difference/np.linalg.norm(sig)])
             
-        print('F0  %f %f %d'%( f0+(argmin(difference)*2.-n_steps+1)/(n_steps)*df0, f0,ch))
+        print('F0  %f %f %d'%( f0+(np.argmin(difference)*2.-n_steps+1)/(n_steps)*df0, f0,ch))
             
-        return f0+(argmin(difference)*2.-n_steps+1)/(n_steps)*df0
+        return f0+(np.argmin(difference)*2.-n_steps+1)/(n_steps)*df0
     
 
     def shift_array(self,x,shift):
@@ -1009,7 +1008,7 @@ class SVDFilter():
         if shift < 0:
             raise Exception('not implemented yet')
     
-        tmp = copy(x[-shift:])
+        tmp = np.copy(x[-shift:])
         x[shift:] = x[:-shift]
         x[:shift] = tmp
         return x
@@ -1646,7 +1645,7 @@ class DataSettingWindow(QMainWindow):
         #if path:
             #canvas.print_figure(path, dpi=self.dpi)
         try:
-            savez(path, tvec = self.SVDF.tvec, data = self.SVDF.data, 
+            np.savez(path, tvec = self.SVDF.tvec, data = self.SVDF.data, 
                         filtered=self.SVDF.retrofit)
             #TODO musí se to uložit aby to bylo správně posunuté 
             self.statusBar().showMessage('Saved to %s' % path, 2000)
@@ -1812,7 +1811,7 @@ class DataSettingWindow(QMainWindow):
         
         #fig_data
 
-        self.LOS_names = hstack([i for k,i in  list(self.tokamak.detectors_dict.items())])
+        self.LOS_names = np.hstack([i for k,i in  list(self.tokamak.detectors_dict.items())])
 
         self.link = self.fig_data.canvas.mpl_connect('pick_event', self.onpick_data)
         self.wrong_dets_mouse = []
@@ -1926,8 +1925,8 @@ class DataSettingWindow(QMainWindow):
         self.tmin_spin.valueChanged.connect(self.parent.tminChanged)
         #self.connect(self.tmax_spin, SIGNAL('valueChanged(double)'), self.parent.tmaxChanged)
         self.tmax_spin.valueChanged.connect(self.parent.tmaxChanged)
-        self.tmin_spin.setValue(double(self.parent.tmin))
-        self.tmax_spin.setValue(double(self.parent.tmax))
+        self.tmin_spin.setValue(np.double(self.parent.tmin))
+        self.tmax_spin.setValue(np.double(self.parent.tmax))
 
         self.RefreshEvent(True)
 
@@ -1971,8 +1970,9 @@ class DataSettingWindow(QMainWindow):
         dets = str(self.Edit_wrongDetectors.text())
         if len(dets.strip()) > 0:
             try:
-                dets_list = eval('r_['+dets+']')
-                wrong_dets_pref = array(int_(dets_list)-1, ndmin=1)
+                from pytomo.shared_modules import parse_index_list
+                dets_list = parse_index_list(dets)
+                wrong_dets_pref = np.array(np.int_(dets_list)-1, ndmin=1)
             except:
                 wrong_dets_pref = []
                 QMessageBox.warning(self,"Input problem",
@@ -1986,7 +1986,7 @@ class DataSettingWindow(QMainWindow):
     
     def SetWrongDets(self, wrong):
         
-        wrong = unique(wrong)
+        wrong = np.unique(wrong)
 
         wrong_dets_str = ''
         i = 0
@@ -2023,14 +2023,14 @@ class DataSettingWindow(QMainWindow):
             
         wrong_dets_pref =  self.ReadWrongDets(init)
         wrong = self.tokamak.dets[~self.tokamak.get_correct_dets(include_pref  = False)]
-        config.wrong_dets_pref  = unique(setdiff1d( wrong_dets_pref,wrong))
+        config.wrong_dets_pref  = np.unique(np.setdiff1d( wrong_dets_pref,wrong))
         
         
                     
         if not os.path.exists(self.tokamak.geometry_path+'wrong_channels'):
             os.mkdir(self.tokamak.geometry_path+'wrong_channels')
 
-        savetxt(os.path.join(self.tokamak.geometry_path,'wrong_channels',str(self.setting['shot'])), config.wrong_dets_pref,fmt='%d')
+        np.savetxt(os.path.join(self.tokamak.geometry_path,'wrong_channels',str(self.setting['shot'])), config.wrong_dets_pref,fmt='%d')
 
         self.parent.setting = self.setting
         self.parent.tokamak = self.tokamak
@@ -2182,7 +2182,7 @@ class DataSettingWindow(QMainWindow):
         self.detector  = QComboBox(self.cWidget)
         self.detector.setToolTip('Select signal for the spectrogram')
         for N,det in zip(self.det_num, self.SXR_detectors):
-            for i in arange(N):
+            for i in np.arange(N):
                 self.detector.addItem(det+'_%.3d'%(i+1)) 
                 
                 

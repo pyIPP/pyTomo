@@ -4,7 +4,7 @@
 
 #ssh todstrci@lac911.epfl.ch -L 8002:tcv1.epfl.ch:8000
 
-from numpy import *
+import numpy as np
 #import pmds
 #from matplotlib.pylab import *
 #import ././tqdm
@@ -21,7 +21,7 @@ sys.path.append(os.path.abspath(parent_path))
 
 
 
-def dget_xtomo(connect, shot,tmin=-inf,tmax=inf):
+def dget_xtomo(connect, shot,tmin=-np.inf,tmax=np.inf):
     
     from pytomo.machines.TCV.mds_data import mds_load
 
@@ -93,11 +93,11 @@ def dget_xtomo(connect, shot,tmin=-inf,tmax=inf):
     
     # Correspondance between diodes and acquisition channels due to incorrect cabling
     if shot <= 34800:
-        INDEX=r_[0:180,180+array([2,1,4,3,6,5,8,7,10,9,12,11,14,13,16,15,18,17,20,19])]
+        INDEX=np.r_[0:180,180+np.array([2,1,4,3,6,5,8,7,10,9,12,11,14,13,16,15,18,17,20,19])]
     else:     
-        INDEX=r_[0:20, 39:19:-1,59:39:-1,60:80, 80:100,119:99:-1,139:119:-1,140:160,179:159:-1,199:179:-1]
+        INDEX=np.r_[0:20, 39:19:-1,59:39:-1,60:80, 80:100,119:99:-1,139:119:-1,140:160,179:159:-1,199:179:-1]
         
-    if len(INDEX)!= len(unique(INDEX)):
+    if len(INDEX)!= len(np.unique(INDEX)):
         raise Exception('wronmg index')
 
 
@@ -143,11 +143,11 @@ def dget_xtomo(connect, shot,tmin=-inf,tmax=inf):
     #IPython.embed()
     #print 'Jak zkontrolovat že je to dobře?? nějaký hodně protažený výboj? '
     eta = TOMOCal(shot)
-    calib = ones(all_data.shape[1])
+    calib = np.ones(all_data.shape[1])
     
     calib *= A   #1/etendue cm^2 * sterad'
     calib /= G   #gain
-    calib *= 1/eta*4*pi*3.63/2.2e5   #absolute calibration, W/mm^2 sterad --> W/m^3  
+    calib *= 1/eta*4*np.pi*3.63/2.2e5   #absolute calibration, W/mm^2 sterad --> W/m^3  
     calib *= 1/C # correction to larger edge cells surface in detector array 
 
     all_data *= calib  #apply corrections
@@ -212,17 +212,17 @@ def sxr_gains(connect, shot):
 
     # Correspondance between diodes and acquisition channels due to incorrect cabling
     if shot<=34800:
-        INDEX=r_[0:180,180+array([2,1,4,3,6,5,8,7,10,9,12,11,14,13,16,15,18,17,20,19])]
+        INDEX=np.r_[0:180,180+np.array([2,1,4,3,6,5,8,7,10,9,12,11,14,13,16,15,18,17,20,19])]
     else:     
-        INDEX=r_[0:20, 39:19:-1,59:39:-1,60:80, 80:100,119:99:-1,139:119:-1,140:160,179:159:-1,199:179:-1]
+        INDEX=np.r_[0:20, 39:19:-1,59:39:-1,60:80, 80:100,119:99:-1,139:119:-1,140:160,179:159:-1,199:179:-1]
 
     #pmds.mdsopen('tcv_shot',shot)
     connect.openTree('tcv_shot',shot)
 
     #gain
-    G = empty((n_diod, n_cam))
-    for ic in arange(n_cam):
-        for id in arange(n_diod):
+    G = np.empty((n_diod, n_cam))
+    for ic in np.arange(n_cam):
+        for id in np.arange(n_diod):
             com=r'\vsystem::tcv_publicdb_i["XTOMO_AMP:%.3d_%.3d"]'%(ic+1,id+1)
             #G[id,ic]=10**pmds.mdsvalue(com)
      
@@ -236,7 +236,7 @@ def sxr_gains(connect, shot):
     connect.closeTree('tcv_shot',shot)
 
 
-    G = G.flatten(order='F')[argsort(INDEX)]
+    G = G.flatten(order='F')[np.argsort(INDEX)]
     A = angfact.flatten(order='F')#[argsort(INDEX)]
     C = corfact.flatten(order='F') 
  
@@ -267,10 +267,10 @@ def TOMOCal(shot):
 
     if shot<=34800:
         diode=2
-        INDEX=r_[0:180,180+array([2,1,4,3,6,5,8,7,10,9,12,11,14,13,16,15,18,17,20,19])]
+        INDEX=np.r_[0:180,180+np.array([2,1,4,3,6,5,8,7,10,9,12,11,14,13,16,15,18,17,20,19])]
     else:     
         diode=1
-        INDEX=r_[0:20, 39:19:-1,59:39:-1,60:80, 80:100,119:99:-1,139:119:-1,140:160,179:159:-1,199:179:-1]
+        INDEX=np.r_[0:20, 39:19:-1,59:39:-1,60:80, 80:100,119:99:-1,139:119:-1,140:160,179:159:-1,199:179:-1]
         
 
 
@@ -305,29 +305,29 @@ def TOMOCal(shot):
         L0=200             # 'standard' diffusion length
         filt=4      # only Si3N2
     
-    fans=ones(10)
-    actn=r_[0:200]
+    fans=np.ones(10)
+    actn=np.r_[0:200]
 
     
-    th=arctan(diff(cat_default['ychord'].T)/diff(cat_default['xchord'].T))*180/pi
+    th=np.arctan(np.diff(cat_default['ychord'].T)/np.diff(cat_default['xchord'].T))*180/np.pi
     nl=len(th)
     # determine angle of incidence (referred to detector surface normal)
     # for every detector
 
-    thp=squeeze(th)
+    thp=np.squeeze(th)
     thp[thp < 0]=180+thp[thp < 0]
     
-    thdet = repeat(cat_default['vangle'][0], 20)
+    thdet = np.repeat(cat_default['vangle'][0], 20)
 
     angles=thdet-thp
     mist= (angles<0) & (abs(angles)>90)
     angles[mist]+= 180
-    th_inc=angles*pi/180
+    th_inc=angles*np.pi/180
 
     # --- now get diode parameters -----------------------------------------------
 
     if diode==1:
-        result=loadtxt(path+'/new_xtomo_calibration_2008.res')
+        result=np.loadtxt(path+'/new_xtomo_calibration_2008.res')
     else:
         #  disp('use 2001 calibration')
         result=fopen(path+'/cat_calibs_30kv.res') #Old caibration file
@@ -341,14 +341,14 @@ def TOMOCal(shot):
     L=result[actn,4] #??
             
 
-    dp/=cos(th_inc)**0.8  #??
+    dp/=np.cos(th_inc)**0.8  #??
 
     ###### get/set spectral distributions #######################################
 
     # According to M Anton's get_spectrum.m and get_filters.m (spec=3,filt=4):
     Epts=100         # number of points of the energy vector
     Eup = min(10*kT,50)
-    KEV = linspace(0.01,Eup,Epts)
+    KEV = np.linspace(0.01,Eup,Epts)
     al = TOMOLinAbs(['SI',],KEV)       
 
     if diode==1:
@@ -358,19 +358,19 @@ def TOMOCal(shot):
     
     linbe=TOMOLinAbs(['BE',],KEV)
 
-    r=linspace(0,0.99,50)[:,None]
-    psi=ones_like(r)*(1-r**2)
+    r=np.linspace(0,0.99,50)[:,None]
+    psi=np.ones_like(r)*(1-r**2)
     Te=psi**texp
     N2=psi**nexp
     kT1=1/(kT*Te)
     
 
-    EDIST=sum(sqrt(kT1)*exp(maximum(-kT1*KEV,-100)),0)
-    EDIST=EDIST/sum(EDIST)
+    EDIST=np.sum(np.sqrt(kT1)*np.exp(np.maximum(-kT1*KEV,-100)),0)
+    EDIST=EDIST/np.sum(EDIST)
 
 
-    tau = exp(-47*linbe) 
-    EDIST = tau*EDIST/sum(tau*EDIST)
+    tau = np.exp(-47*linbe) 
+    EDIST = tau*EDIST/np.sum(tau*EDIST)
 
     #EDIST=ones(nl,1)*EDIST
 
@@ -379,22 +379,22 @@ def TOMOCal(shot):
     #  according to M.Anton's eta_spec_av.m
 
     if diode==1:
-        fd=c_[1162*dd*ones(nl), dd/3*ones(nl), dp]       # IRD
+        fd=np.c_[1162*dd*np.ones(nl), dd/3*np.ones(nl), dp]       # IRD
     else:
-        fd=c_[1638*dd*ones(nl),0.6355*dd*ones(nl),dp] # centronic
+        fd=np.c_[1638*dd*np.ones(nl),0.6355*dd*np.ones(nl),dp] # centronic
     
 
 
 
-    COS1=(1/cos(th_inc))[:,None]
+    COS1=(1/np.cos(th_inc))[:,None]
     woft=w*COS1
     Doft=D*COS1
     FD=fd*COS1   
-    weigh=EDIST*exp(dot(-FD,fmu))
-    LD1=(cos(th_inc)/L)[:,None]
+    weigh=EDIST*np.exp(np.dot(-FD,fmu))
+    LD1=(np.cos(th_inc)/L)[:,None]
 
-    aeta=1-exp(-woft*al)+al/(al+LD1)*(exp(-woft*al)-exp(-Doft*al)*exp(-(Doft-woft)*LD1))
-    eta=sum((aeta*weigh),1)
+    aeta=1-np.exp(-woft*al)+al/(al+LD1)*(np.exp(-woft*al)-np.exp(-Doft*al)*np.exp(-(Doft-woft)*LD1))
+    eta=np.sum((aeta*weigh),1)
 
     ###############  
 
@@ -433,31 +433,31 @@ def TOMOLinAbs(filt,KEV):
     #determine number of filters used (nfilt)
 
     nfilt = len(filt)
-    nener = argmax(KEV)+1
+    nener = np.argmax(KEV)+1
 
     #initialise LINABS
 
-    LINA=zeros((nfilt,nener))
+    LINA=np.zeros((nfilt,nener))
 
 
     #convert array of energies from keV to eV and to array of logarithms
 
     ep=KEV*1000         
     E=ep
-    LOGE=log10(E)
+    LOGE=np.log10(E)
 
     #----------LOOP OVER FILTERS--------------
     for nf,f in enumerate(filt):
 
         #initialise cross-section
-        excr=100*ones_like(ep)
+        excr=100*np.ones_like(ep)
 
         #get cross-section data
         [RHO,NER,E1,E2,A1,A2,A3,A4] = TOMOCros2(f)
 
         #-- energies lower than first E1 --
         ind = KEV < E1[0]
-        if any(ind):
+        if np.any(ind):
             #**disp('below first E1')
             excr[ind] = ((A4[0]*LOGE[ind]+A3[0])*LOGE[ind]+A2[0])*LOGE[ind]+A1[0]
         
@@ -465,23 +465,23 @@ def TOMOLinAbs(filt,KEV):
         for n in range(NER): # loop over each energy interval
             #-- find energies in the current range --
             ind=(KEV>=E1[n])&(KEV<=E2[n])
-            if any(ind):
+            if np.any(ind):
                 excr[ind]=((A4[n]*LOGE[ind]+A3[n])*LOGE[ind]+A2[n])*LOGE[ind]+A1[n]
         
             #-- energies in-between this range + next --
             if n<NER-1:
                 ind=(KEV>E2[n])&(KEV<E1[n+1])
-                if any(ind):
+                if np.any(ind):
                     #**disp(['in-between range ',num2str(n),' and ',num2str(n+1)])
-                    ea=log10(E2[n]*1000)# low-E side of gap
-                    eb=log10(E1[n+1]*1000)# high-E side of gap
+                    ea=np.log10(E2[n]*1000)# low-E side of gap
+                    eb=np.log10(E1[n+1]*1000)# high-E side of gap
                     excra=((A4[n]*ea+A3[n])*ea+A2[n])*ea+A1[n]
                     excrb=((A4[n+1]*eb+A3[n+1])*eb+A2[n+1])*eb+A1[n+1]
-                    excr[ind]=excra+(KEV[ind]-E2[n]*ones(size(ind)))*(excrb-excra)/(E1[n+1]-E2[n])
+                    excr[ind]=excra+(KEV[ind]-E2[n]*np.ones(np.size(ind)))*(excrb-excra)/(E1[n+1]-E2[n])
      
         #check that excr is defined at all energies
         ind = excr > 99
-        if any(ind):
+        if np.any(ind):
             raise Exception('ERROR: unable to calculate cross-section at some energies')
             #str='       E(j),j='
             #for i=1:length(ind)
@@ -495,7 +495,7 @@ def TOMOLinAbs(filt,KEV):
         LINA[nf,:]=1.0e-4*RHO*cr
 
         ind = LINA>50.0
-        if any(ind):
+        if np.any(ind):
             LINA[ind]=LINA[ind]*0+50.0
 
 

@@ -14,7 +14,6 @@ from scipy.sparse import spdiags, eye
 from copy import deepcopy, copy
 import gc
 import multiprocessing 
-from pytomo.prepare_data import *
 from pytomo.shared_modules import debug
 from pytomo import config
 from pytomo.shared_modules import make_postprocessing

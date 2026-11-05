@@ -20,11 +20,11 @@ from pytomo.gui.qt import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, Q
 
 
 sys.path.append('../')
-from pytomo.make_graphs import *
+from pytomo.make_graphs import CalcPoloidalModeSpectrum, make_graphs, make_svd, postprocessing_plot
 from pytomo.analysis.sawtooths import sawtooths_detection
 from pytomo.analysis.imp_analysis import imp_analysis
 import traceback
-from pytomo.prepare_data import *
+from pytomo.prepare_data import loaddata
 from pytomo.main import tomography
 from pytomo import pytomo
 import time

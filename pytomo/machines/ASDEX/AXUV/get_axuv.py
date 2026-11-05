@@ -7,7 +7,7 @@ from collections import OrderedDict
 
 #from matplotlib.pylab import *
 import time 
-from numpy import *
+import numpy as np
 
     
     
@@ -77,7 +77,7 @@ class loader_AXUV():
             for i in range(ncalib):
                 multi.append(self.dd.GetParameter(name, 'MULTIA%.2d'%i))
                 offset = offset*multi[-1]+self.dd.GetParameter(name,'SHIFTB%.2d'%i)
-            self.calib[name[1:]]  = prod(multi)
+            self.calib[name[1:]]  = np.prod(multi)
             self.offset[name[1:]] = offset
             channel = self.dd.GetParameter(name, 'Channel')
             camera = self.dd.GetParameter(name, 'Cam').item().strip().decode('utf-8')
@@ -91,11 +91,11 @@ class loader_AXUV():
 
 
 
-        all_cams = unique(list(self.Cams.keys()))
-        active_los = {s:bool_(self.dd.GetParameter(s, 'active' )) for s in all_cams}
-        activ_cam = [c for c in all_cams if any(active_los[c]) and not c in ('DT1', 'DT3')]
-        nlos =  [sum(active_los[c]) for c in activ_cam]
-        ind = argsort(nlos)
+        all_cams = np.unique(list(self.Cams.keys()))
+        active_los = {s:np.bool_(self.dd.GetParameter(s, 'active' )) for s in all_cams}
+        activ_cam = [c for c in all_cams if np.any(active_los[c]) and not c in ('DT1', 'DT3')]
+        nlos =  [np.sum(active_los[c]) for c in activ_cam]
+        ind = np.argsort(nlos)
         activ_cam = [activ_cam[i] for i in ind[::-1]]
       
 
@@ -105,7 +105,7 @@ class loader_AXUV():
         self.z_start = {s:self.dd.GetParameter(s, 'z_Blende' )[active_los[s]] for s in activ_cam}
         self.R_end   = {s:self.dd.GetParameter(s, 'R_end'    )[active_los[s]] for s in activ_cam}
         self.z_end   = {s:self.dd.GetParameter(s, 'z_end'    )[active_los[s]] for s in activ_cam}
-        self.theta   = {s:arctan2(self.z_end[s]-self.z_start[s],self.R_end[s]-self.R_start[s])  for s in activ_cam}
+        self.theta   = {s:np.arctan2(self.z_end[s]-self.z_start[s],self.R_end[s]-self.R_start[s])  for s in activ_cam}
         self.delta   = {s:self.dd.GetParameter(s, 'delta'    )[active_los[s]] for s in activ_cam}
         self.sig_dict= {s:[c.decode('utf-8') for c in self.dd.GetParameter(s,'RAW')] for s in activ_cam}
         self.dd.Close()
@@ -113,20 +113,20 @@ class loader_AXUV():
         #IPython.embed()
   
         
-        self.subcam_ind = {c:[self.delta[c]+self.R_start[c] == r for r in unique(self.delta[c]+self.R_start[c])] for c in activ_cam}
+        self.subcam_ind = {c:[self.delta[c]+self.R_start[c] == r for r in np.unique(self.delta[c]+self.R_start[c])] for c in activ_cam}
         self.DAS_limit = 2**14-1
 
 
         #geometric corrections  only estimated!!!
         n =  self.R_end['DHC']-self.R_start['DHC'], self.z_end['DHC']-self.z_start['DHC']
         corr = 0.04#rad
-        self.R_end['DHC'][self.subcam_ind['DHC'][1]]+= -n[1][self.subcam_ind['DHC'][1]]*tan(corr)
-        self.z_end['DHC'][self.subcam_ind['DHC'][1]]+= +n[0][self.subcam_ind['DHC'][1]]*tan(corr)
+        self.R_end['DHC'][self.subcam_ind['DHC'][1]]+= -n[1][self.subcam_ind['DHC'][1]]*np.tan(corr)
+        self.z_end['DHC'][self.subcam_ind['DHC'][1]]+= +n[0][self.subcam_ind['DHC'][1]]*np.tan(corr)
             
         n =  self.R_end['DVC']-self.R_start['DVC'], self.z_end['DVC']-self.z_start['DVC']
         corr = 0.02#rad
-        self.R_end['DVC'][self.subcam_ind['DVC'][0]]+= -n[1][self.subcam_ind['DVC'][0]]*tan(corr)
-        self.z_end['DVC'][self.subcam_ind['DVC'][0]]+= +n[0][self.subcam_ind['DVC'][0]]*tan(corr)
+        self.R_end['DVC'][self.subcam_ind['DVC'][0]]+= -n[1][self.subcam_ind['DVC'][0]]*np.tan(corr)
+        self.z_end['DVC'][self.subcam_ind['DVC'][0]]+= +n[0][self.subcam_ind['DVC'][0]]*np.tan(corr)
         
         self.activ_cam = activ_cam
 
@@ -141,9 +141,9 @@ class loader_AXUV():
         for c in activ_cam:
             for isub,ind in enumerate(self.subcam_ind[c]):
                 name = '' if len(self.subcam_ind[c])==1 else '_'+str(isub+1)
-                self.scam_ind[c+name] = where(ind)[0]+nlos
-            self.cam_ind[c] = nlos+arange(len(ind))
-            nlos+= sum(active_los[c])
+                self.scam_ind[c+name] = np.where(ind)[0]+nlos
+            self.cam_ind[c] = nlos+np.arange(len(ind))
+            nlos+= np.sum(active_los[c])
             self.detectors_dict[c] = [c+'_%d'%self.channels[n] for n in self.Cams[c]]
             self.all_los.extend(self.detectors_dict[c])
 
@@ -151,8 +151,8 @@ class loader_AXUV():
         self.nl = nlos
         self.activ_subcam = self.scam_ind.keys()
 
-        self.calb_0 = ones(len(self.activ_subcam))
-        self.dets = arange(self.nl)
+        self.calb_0 = np.ones(len(self.activ_subcam))
+        self.dets = np.arange(self.nl)
         
         
         
@@ -167,15 +167,15 @@ class loader_AXUV():
      
         self.dd.Open('XVR', self.shot)
         tlen = self.dd.GetInfo('Dio-Time').tlen
-        tbeg = squeeze(self.dd.GetTimebase('Dio-Time',1,1))
-        tend = squeeze(self.dd.GetTimebase('Dio-Time',tlen,tlen))
-        self.tvec = linspace(tbeg, tend,tlen) #BUG assume equally spaced time vector, but faster loading, double accuracy
+        tbeg = np.squeeze(self.dd.GetTimebase('Dio-Time',1,1))
+        tend = np.squeeze(self.dd.GetTimebase('Dio-Time',tlen,tlen))
+        self.tvec = np.linspace(tbeg, tend,tlen) #BUG assume equally spaced time vector, but faster loading, double accuracy
         self.dd.Close()
         
         
 
     
-    def get_data(self,tmin=-inf,tmax=inf):
+    def get_data(self,tmin=-np.inf,tmax=np.inf):
         """ Main diagnostics are diod Bolometers,
         """
 
@@ -191,9 +191,9 @@ class loader_AXUV():
        
         
         #load raw data
-        data = empty((nt,self.nl),dtype=int16)
-        offset = zeros((noffset, self.nl),dtype=int16)
-        calib = zeros(self.nl)
+        data = np.empty((nt,self.nl),dtype=np.int16)
+        offset = np.zeros((noffset, self.nl),dtype=np.int16)
+        calib = np.zeros(self.nl)
         for bs in bolo_shotfiles:
             #if bs == bolo_shotfiles[1]:
             self.dd.Open(bs, self.shot)
@@ -212,21 +212,21 @@ class loader_AXUV():
 
       
         #averadge over "n_smooth" points 
-        data = mean(data[:(nt//self.n_smooth)*self.n_smooth].reshape(nt//self.n_smooth, self.n_smooth,self.nl),1,dtype='float32')
-        tvec = mean(tvec[:(nt//self.n_smooth)*self.n_smooth].reshape(nt//self.n_smooth, self.n_smooth),1)
+        data = np.mean(data[:(nt//self.n_smooth)*self.n_smooth].reshape(nt//self.n_smooth, self.n_smooth,self.nl),1,dtype='float32')
+        tvec = np.mean(tvec[:(nt//self.n_smooth)*self.n_smooth].reshape(nt//self.n_smooth, self.n_smooth),1)
 
-        mad = lambda x: mean(abs(x-mean(x,0)),0)*1.4
+        mad = lambda x: np.mean(abs(x-np.mean(x,0)),0)*1.4
         noise = mad(offset)
-        offset = mean(offset,0)
+        offset = np.mean(offset,0)
         data -= offset
         data *= calib
         das_upper_limit = calib*(self.DAS_limit-offset)
         das_lower_limit = -calib*(offset)
         noise*= calib
 
-        data_err = ones_like(data)
+        data_err = np.ones_like(data)
         data_err*= noise
-        data_err[(data>das_upper_limit*0.99 )|(data<=das_lower_limit*0.99)] = inf  
+        data_err[(data>das_upper_limit*0.99 )|(data<=das_lower_limit*0.99)] = np.inf  
         
     
         
@@ -259,8 +259,8 @@ class loader_AXUV():
             Z1 = self.z_start[det]
             R2 = self.R_end[det]  
             Z2 = self.z_end[det]  
-            savetxt(self.geometry_path+'/detector_%s_x.txt'%det,c_[R2,R1],fmt='%.4f')
-            savetxt(self.geometry_path+'/detector_%s_y.txt'%det,c_[Z2,Z1],fmt='%.4f')
+            np.savetxt(self.geometry_path+'/detector_%s_x.txt'%det,np.c_[R2,R1],fmt='%.4f')
+            np.savetxt(self.geometry_path+'/detector_%s_y.txt'%det,np.c_[Z2,Z1],fmt='%.4f')
 
      
      

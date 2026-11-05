@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 import os,sys
-from numpy import *
+import numpy as np
 import time
 from pytomo import config
 from collections import OrderedDict
@@ -331,7 +331,7 @@ class ASDEX(Tokamak):
         self.dets_index = loader.dets_index
         self.dets = loader.dets
         self.tvec = loader.tvec
-        self.tvec = linspace(loader.tvec[0],loader.tvec[-1], loader.tvec.size/loader.n_smooth)
+        self.tvec = np.linspace(loader.tvec[0],loader.tvec[-1], loader.tvec.size/loader.n_smooth)
         self.sample_freq =  500e3/loader.n_smooth
 
         
@@ -352,7 +352,7 @@ class ASDEX(Tokamak):
 
 
         
-    def get_data(self, failsave = True,tmin = -inf,tmax = inf):
+    def get_data(self, failsave = True,tmin = -np.inf,tmax = np.inf):
         
         #print( 'tmin, tmax',tmin, tmax)
         global loader
@@ -365,21 +365,21 @@ class ASDEX(Tokamak):
 
  
         
-        wrong_dets_damaged = where(in1d(loader.all_los,loader.wrong_dets_damaged))[0]
+        wrong_dets_damaged = np.where(in1d(loader.all_los,loader.wrong_dets_damaged))[0]
         
-        self.wrong_dets_damaged  = unique(r_[self.wrong_dets_damaged,wrong_dets_damaged])
+        self.wrong_dets_damaged  = np.unique(np.r_[self.wrong_dets_damaged,wrong_dets_damaged])
                 
        
         ind_t = slice(None,None)
-        if  len(tvec) > 5000:  ind_t = random.randint(len(tvec),size=1000)
+        if  len(tvec) > 5000:  ind_t = np.random.randint(len(tvec),size=1000)
         
-        mean_data = nanmean(data[ind_t],axis=0)
+        mean_data = np.nanmean(data[ind_t],axis=0)
         #print 'asdex config.wrong_dets_defined ', config.wrong_dets_defined 
         
 
        #include also "nonstatistical noise"  by min_error and sigma
         # new array: error may be a view of the loader cache, which must not be modified
-        error = hypot(error, single(mean_data*self.sigma))
+        error = np.hypot(error, np.single(mean_data*self.sigma))
         error += abs(mean_data)*self.min_error
 
         print('loading time: %.1f s'%( time.time()-t))
@@ -408,8 +408,8 @@ class ASDEX(Tokamak):
         #IPython.embed()
         
         try:
-            self.impur_inject_t = atleast_1d(loadtxt(lbo_path))             
-            if all(isnan(self.impur_inject_t)):
+            self.impur_inject_t = np.atleast_1d(np.loadtxt(lbo_path))             
+            if np.all(np.isnan(self.impur_inject_t)):
                 self.impur_inject_t = None
         except Exception as e:
             #print e
@@ -421,13 +421,13 @@ class ASDEX(Tokamak):
                 LBO = self.dd.GetSignalGroup('DAC-Sig').T
                 self.dd.Close()
  
-                impur_inject_t = linspace(0,8,8*20+1)
-                LBO_ind = zeros_like(impur_inject_t, dtype='bool')
-                for i in where(any(LBO>1,axis=0))[0]:  
+                impur_inject_t = np.linspace(0,8,8*20+1)
+                LBO_ind = np.zeros_like(impur_inject_t, dtype='bool')
+                for i in np.where(np.any(LBO>1,axis=0))[0]:  
                     LBO_ind[(impur_inject_t>=LBOtvec[i]+1e-3)&(impur_inject_t<=LBOtvec[i+1]-1e-3)]=True
 
                 lbo_times = impur_inject_t[LBO_ind]
-                savetxt(lbo_path, lbo_times,fmt='%3.5f' )
+                np.savetxt(lbo_path, lbo_times,fmt='%3.5f' )
                 self.impur_inject_t = lbo_times
                 #debug( 'LBO time:'+str(lbo_times))
             else:
@@ -435,7 +435,7 @@ class ASDEX(Tokamak):
                 #print e
 
                 self.impur_inject_t = None
-                savetxt(lbo_path, (nan,))
+                np.savetxt(lbo_path, (np.nan,))
          
         #print  self.impur_inject_t
 
@@ -510,7 +510,7 @@ class ASDEX(Tokamak):
 
             R = self.dd.GetSignalGroup('R_core', nbeg=ind_t.start+1,nend=ind_t.stop)
             z = self.dd.GetSignalGroup('Z_core')
-            z,R = meshgrid(z,R)
+            z,R = np.meshgrid(z,R)
             rho = self.eqm.rz2rho(R,z, tvec)
     
 
@@ -523,35 +523,35 @@ class ASDEX(Tokamak):
             
             self.dd.Close()
             
-            rhop = linspace(0,1,100)
+            rhop = np.linspace(0,1,100)
             
             valid = (Te_>10)&(Ne_>10)
-            valid_ind = any(valid,axis=1)
+            valid_ind = np.any(valid,axis=1)
             tvec = tvec[valid_ind]
             
-            Ne_low_[Ne_low_<=0] = nan
-            Te_low_[Te_low_<=0] = nan
+            Ne_low_[Ne_low_<=0] = np.nan
+            Te_low_[Te_low_<=0] = np.nan
 
-            Te = zeros((len(rhop), sum(valid_ind)))
-            ne = zeros((len(rhop), sum(valid_ind)))
-            ne_high = zeros((len(rhop), sum(valid_ind)))
-            ne_low = zeros((len(rhop), sum(valid_ind)))
-            Te_high = zeros((len(rhop), sum(valid_ind)))
-            Te_low = zeros((len(rhop), sum(valid_ind)))
+            Te = np.zeros((len(rhop), np.sum(valid_ind)))
+            ne = np.zeros((len(rhop), np.sum(valid_ind)))
+            ne_high = np.zeros((len(rhop), np.sum(valid_ind)))
+            ne_low = np.zeros((len(rhop), np.sum(valid_ind)))
+            Te_high = np.zeros((len(rhop), np.sum(valid_ind)))
+            Te_low = np.zeros((len(rhop), np.sum(valid_ind)))
 
-            for i,ii in enumerate(where(valid_ind)[0]):
+            for i,ii in enumerate(np.where(valid_ind)[0]):
                 ind = valid[ii]
-                sind = arange(rho.shape[1])[ind][argsort(rho[ii,ind])]
-                Te[:,i] = interp(rhop, rho[ii,sind], Te_[ii,sind],left=nan)
-                ne[:,i] = interp(rhop, rho[ii,sind], Ne_[ii,sind],left=nan)
-                ne_high[:,i] = interp(rhop, rho[ii,sind], Ne_up_[ii,sind],left=nan)
-                ne_low[:,i] = interp(rhop, rho[ii,sind], Ne_low_[ii,sind],left=nan)
-                Te_high[:,i] = interp(rhop, rho[ii,sind], Te_up_[ii,sind],left=nan)
-                Te_low[:,i] = interp(rhop, rho[ii,sind], Te_low_[ii,sind],left=nan)
+                sind = np.arange(rho.shape[1])[ind][np.argsort(rho[ii,ind])]
+                Te[:,i] = np.interp(rhop, rho[ii,sind], Te_[ii,sind],left=np.nan)
+                ne[:,i] = np.interp(rhop, rho[ii,sind], Ne_[ii,sind],left=np.nan)
+                ne_high[:,i] = np.interp(rhop, rho[ii,sind], Ne_up_[ii,sind],left=np.nan)
+                ne_low[:,i] = np.interp(rhop, rho[ii,sind], Ne_low_[ii,sind],left=np.nan)
+                Te_high[:,i] = np.interp(rhop, rho[ii,sind], Te_up_[ii,sind],left=np.nan)
+                Te_low[:,i] = np.interp(rhop, rho[ii,sind], Te_low_[ii,sind],left=np.nan)
 
             
         else:
-            savez(data_path)
+            np.savez(data_path)
             return 
             
         
@@ -570,20 +570,20 @@ class ASDEX(Tokamak):
                                                                     CalcRadiation, CalcZ)
         
         
-        BR = ones_like(Te)*nan
-        BR_low = ones_like(Te)*nan
-        BR_up = ones_like(Te)*nan
-        W = ones_like(Te)*nan
-        W_low = ones_like(Te)*nan
-        W_up = ones_like(Te)*nan
+        BR = np.ones_like(Te)*np.nan
+        BR_low = np.ones_like(Te)*np.nan
+        BR_up = np.ones_like(Te)*np.nan
+        W = np.ones_like(Te)*np.nan
+        W_low = np.ones_like(Te)*np.nan
+        W_up = np.ones_like(Te)*np.nan
         
-        ind = isfinite(Te)&isfinite(ne)
+        ind = np.isfinite(Te)&np.isfinite(ne)
         BR[ind] = CalcBackgroundRadiation(ne[ind],Te[ind], Zeff)
         W[ind]  = CalcRadiation(ne[ind],Te[ind],1e-4)
-        ind = isfinite(Te_low)&isfinite(ne_low)
+        ind = np.isfinite(Te_low)&np.isfinite(ne_low)
         BR_low[ind] = CalcBackgroundRadiation(ne_low[ind],Te_low[ind], Zeff/1.1)
         W_low[ind]  = CalcRadiation(ne_low[ind],Te_low[ind],1e-4)
-        ind = isfinite(Te_high)&isfinite(ne_high)
+        ind = np.isfinite(Te_high)&np.isfinite(ne_high)
         BR_up[ind] = CalcBackgroundRadiation(ne_high[ind],Te_high[ind], Zeff*1.3)
         W_up[ind]  = CalcRadiation(ne_high[ind],Te_high[ind],1e-4)
 
@@ -603,7 +603,7 @@ class ASDEX(Tokamak):
             if 'R_time' in self.dd.GetNames():
                 R_cxrs = self.dd.GetAreabase('R_time')
                 z_cxrs = self.dd.GetAreabase('z_time')
-                ind = all(R_cxrs > 0,0)
+                ind = np.all(R_cxrs > 0,0)
             else:
                 R_cxrs = self.dd.GetAreabase('R')
                 z_cxrs = self.dd.GetAreabase('z')
@@ -620,45 +620,45 @@ class ASDEX(Tokamak):
 
             self.eqm.read_ssq()
 
-            R0 = interp(tvec_cxrs,self.eqm.t_eq, self.eqm.ssq['Rmag'])[:,None]
+            R0 = np.interp(tvec_cxrs,self.eqm.t_eq, self.eqm.ssq['Rmag'])[:,None]
             
             rho_asym = self.eqm.rz2rho(R_cxrs,z_cxrs,tvec_cxrs)
        
-            mach = sqrt(2*m_u/e*vtor**2/(2*Ti))
+            mach = np.sqrt(2*m_u/e*vtor**2/(2*Ti))
       
             Te_ = interp1d(tvec, Te,axis=1,bounds_error=False)(tvec_cxrs)
-            Te_ = array([interp(r, rhop, te) for r, te in zip(rho_asym, Te_.T)])
+            Te_ = np.array([np.interp(r, rhop, te) for r, te in zip(rho_asym, Te_.T)])
 
-            Te_[~isfinite(Te_)] = Ti[~isfinite(Te_)]
+            Te_[~np.isfinite(Te_)] = Ti[~np.isfinite(Te_)]
             Z_w  = CalcZ(Te_)
 
 
             M02 = (mach**2*m_z/m_i*(1-(m_i/m_z*Z_w*Zeff)*Te_/(Ti+Zeff*Te_)))/R_cxrs**2*R0**2
             #print('mach', nanmax(M02), sum(~isfinite(M02)), R0.min())
 
-            asym_CF = exp((M02/R0**2)*(R0**2-R_cxrs**2))
+            asym_CF = np.exp((M02/R0**2)*(R0**2-R_cxrs**2))
             asym_CF = abs(1-asym_CF)/(asym_CF+1) #not consistent with tomography definition for large Mach! 
 
 
-            asym=array([interp(rhop,r_[0,sort(r)],r_[0,a[argsort(r)]], right=0) for r,a in zip(rho_asym,asym_CF)])
+            asym=np.array([np.interp(rhop,np.r_[0,np.sort(r)],np.r_[0,a[np.argsort(r)]], right=0) for r,a in zip(rho_asym,asym_CF)])
                     
             asym = interp1d( tvec_cxrs, asym,axis=0,bounds_error=False)(tvec).T
  
             
         else:
-            asym = zeros_like(BR )
+            asym = np.zeros_like(BR )
             
             
                     
-        savez_compressed(data_path,
-                    tvec=single(tvec),rho=single(rhop),
-                    BR=single(BR.T),
-                    BR_low=single(BR_low.T),
-                    BR_high=single(BR_up.T),
-                    W=single(W.T),
-                    W_low=single(W_low.T),
-                    W_high=single(W_up.T),
-                    asym=single(asym.T))
+        np.savez_compressed(data_path,
+                    tvec=np.single(tvec),rho=np.single(rhop),
+                    BR=np.single(BR.T),
+                    BR_low=np.single(BR_low.T),
+                    BR_high=np.single(BR_up.T),
+                    W=np.single(W.T),
+                    W_low=np.single(W_low.T),
+                    W_high=np.single(W_up.T),
+                    asym=np.single(asym.T))
             
     
         
@@ -678,7 +678,7 @@ class ASDEX(Tokamak):
 
         try:
             assert config.useCache, 'do not use cache'
-            ICRH_rezonance = load(ICRH_pos_file,allow_pickle=True,encoding='latin1')
+            ICRH_rezonance = np.load(ICRH_pos_file,allow_pickle=True,encoding='latin1')
             if 'tvec' in ICRH_rezonance:
                 self.ICRH_rezonance = {k:v for k,v in ICRH_rezonance.items()}
         except:
@@ -689,10 +689,10 @@ class ASDEX(Tokamak):
                 assert not self.dd is None, 'No DD library'
                 assert self.dd.Open('ICP', self.shot), 'No ICP shotfile'
 
-                freqs = array([self.dd.GetParameter('Frequenz', 'Freq%s'%d) for d in range(1,5)])
+                freqs = np.array([self.dd.GetParameter('Frequenz', 'Freq%s'%d) for d in range(1,5)])
                 ICRH_tvec = self.dd.GetTimebase('T-B')
                 
-                PICRF = c_[[self.dd.GetSignal( "pnet%s"%d) for d in range(1,5)]]
+                PICRF = np.c_[[self.dd.GetSignal( "pnet%s"%d) for d in range(1,5)]]
                 ICRH_on = PICRF > 1e5
                 
                 if self.shot > 30160:
@@ -705,23 +705,23 @@ class ASDEX(Tokamak):
                     Bt = self.dd.GetSignalCalibrated('BTF')
                 self.dd.Close()
 
-                Bt = interp(ICRH_tvec, mag_tvec[:len(Bt)-1],Bt[:-1])
+                Bt = np.interp(ICRH_tvec, mag_tvec[:len(Bt)-1],Bt[:-1])
 
                 from scipy import constants
                 R0 = 1.65
                 BtR = abs(Bt)*R0 #T*m
                 #He3 minority discharges!!!
-                m_q_minor = 3/2. if self.shot in r_[28313:28321,28390,28391,31552:31556,31562:31564,31585,31587,31566,34694:34705 ] else 1
-                Bc = (2*pi*freqs[None,:]*m_q_minor*constants.m_u/constants.e)
+                m_q_minor = 3/2. if self.shot in np.r_[28313:28321,28390,28391,31552:31556,31562:31564,31585,31587,31566,34694:34705 ] else 1
+                Bc = (2*np.pi*freqs[None,:]*m_q_minor*constants.m_u/constants.e)
                 R = BtR[:,None]/Bc
 
-                R[~ICRH_on.T] = nan
-                self.ICRH_rezonance = {'tvec':single(ICRH_tvec),'R': single(R)}
+                R[~ICRH_on.T] = np.nan
+                self.ICRH_rezonance = {'tvec':np.single(ICRH_tvec),'R': np.single(R)}
 
 
-                savez_compressed(ICRH_pos_file , **self.ICRH_rezonance)
+                np.savez_compressed(ICRH_pos_file , **self.ICRH_rezonance)
             except Exception as e:
-                savez_compressed(ICRH_pos_file , None)
+                np.savez_compressed(ICRH_pos_file , None)
                 print('no ICRH', e)
                 
                 
@@ -749,7 +749,7 @@ class ASDEX(Tokamak):
      
         try:
             #zz
-            data = load(eq_path,allow_pickle=True,encoding='latin1')
+            data = np.load(eq_path,allow_pickle=True,encoding='latin1')
      
             self.tsurf = data['tsurf']
             self.surf_coeff = data['surf_coeff']
@@ -792,7 +792,7 @@ class ASDEX(Tokamak):
             else:
                 output = EQU.getStandartEquilibrium()
             output[mag_diag] = mag_diag
-            savez_compressed(eq_path,diag=mag_diag,exp=self.mag_exp,ed=self.mag_ed, **output)
+            np.savez_compressed(eq_path,diag=mag_diag,exp=self.mag_exp,ed=self.mag_ed, **output)
 
             
             self.tsurf = output['tsurf']
@@ -803,11 +803,11 @@ class ASDEX(Tokamak):
 
 
 
-        self.mag_dt = amax(diff(self.mag_axis['tvec']))
+        self.mag_dt = np.amax(np.diff(self.mag_axis['tvec']))
 
         if mag_diag == 'TRA':
-            self.mag_axis['Rmag'] = copy(self.surf_coeff[:,-1,0,0])
-            self.mag_axis['Zmag'] = copy(self.surf_coeff[:,-1,0,1])
+            self.mag_axis['Rmag'] = np.copy(self.surf_coeff[:,-1,0,0])
+            self.mag_axis['Zmag'] = np.copy(self.surf_coeff[:,-1,0,1])
             self.surf_coeff[:,-1,0,:2] = 0
 
         
@@ -835,11 +835,11 @@ class ASDEX(Tokamak):
                 
         def surf_polyval(rho,theta, p_rcos,p_zcos,p_rsin,p_zsin):
             #evaluate equilibrium polynom
-            nmom = size(p_rcos,-1)
-            rho = atleast_1d(rho)
+            nmom = np.size(p_rcos,-1)
+            rho = np.atleast_1d(rho)
 
-            P = double(dstack((p_rcos,p_zcos,p_rsin,p_zsin)))
-            moments = zeros((nmom, 4, size(rho)))
+            P = np.double(np.dstack((p_rcos,p_zcos,p_rsin,p_zsin)))
+            moments = np.zeros((nmom, 4, np.size(rho)))
                 
             #horner scheme
             for p in P:
@@ -847,25 +847,25 @@ class ASDEX(Tokamak):
                 moments += p[:,:,None]
             
 
-            angle = outer(arange(nmom),theta )
-            C = cos(angle)
-            S = sin(angle)
-            r_plot = tensordot(moments[:,0].T,C,axes=([-1,0])) #rcos
-            r_plot+= tensordot(moments[:,2].T,S,axes=([-1,0])) #rsin
-            z_plot = tensordot(moments[:,1].T,C,axes=([-1,0])) #zcos
-            z_plot+= tensordot(moments[:,3].T,S,axes=([-1,0])) #zsin
+            angle = np.outer(np.arange(nmom),theta )
+            C = np.cos(angle)
+            S = np.sin(angle)
+            r_plot = np.tensordot(moments[:,0].T,C,axes=([-1,0])) #rcos
+            r_plot+= np.tensordot(moments[:,2].T,S,axes=([-1,0])) #rsin
+            z_plot = np.tensordot(moments[:,1].T,C,axes=([-1,0])) #zcos
+            z_plot+= np.tensordot(moments[:,3].T,S,axes=([-1,0])) #zsin
         
             
             return r_plot.T, z_plot.T
 
 
         if rho is None:
-            rho = linspace(0,1,n_rho)#[surf_slice]
-        tvec = atleast_1d(tvec).astype('double')
+            rho = np.linspace(0,1,n_rho)#[surf_slice]
+        tvec = np.atleast_1d(tvec).astype('double')
         
 
       
-        tvec  =  copy(tvec)
+        tvec  =  np.copy(tvec)
 
 
         tvec[tvec<self.tsurf[0]] = self.tsurf[0]
@@ -873,33 +873,33 @@ class ASDEX(Tokamak):
 
         
         
-        ind  = slice(max(0,searchsorted( self.tsurf, tvec.min()-self.mag_dt*2)-1), 
-                     min(len(self.tsurf),searchsorted( self.tsurf, tvec.max()+self.mag_dt*2)+1))
+        ind  = slice(max(0,np.searchsorted( self.tsurf, tvec.min()-self.mag_dt*2)-1), 
+                     min(len(self.tsurf),np.searchsorted( self.tsurf, tvec.max()+self.mag_dt*2)+1))
 
         from shared_modules import MovingAveradge
 
-        theta = linspace(-pi,pi,n_theta)
+        theta = np.linspace(-np.pi,np.pi,n_theta)
         fast_tvec = self.mag_axis['tvec']
 
         #calculate separatrix
         if len(tvec) > 1:
-            n_smooth = max(int(mean(diff(tvec))/mean(diff(fast_tvec))),1)
+            n_smooth = max(int(np.mean(np.diff(tvec))/np.mean(np.diff(fast_tvec))),1)
         else:
-            n_smooth = sum((fast_tvec<tvec[-1]+self.mag_dt)&(fast_tvec>tvec[0]-self.mag_dt))
+            n_smooth = np.sum((fast_tvec<tvec[-1]+self.mag_dt)&(fast_tvec>tvec[0]-self.mag_dt))
 
-        surf_coeff = copy(self.surf_coeff[ind])
+        surf_coeff = np.copy(self.surf_coeff[ind])
             
-        tsurf = copy(self.tsurf[ind])
+        tsurf = np.copy(self.tsurf[ind])
 
-        surf_coeff = interp1d(tsurf, surf_coeff,axis=0,copy=False, bounds_error=False, fill_value=nan)(tvec)
+        surf_coeff = interp1d(tsurf, surf_coeff,axis=0,copy=False, bounds_error=False, fill_value=np.nan)(tvec)
 
         if return_mean:
             ind_fast = slice(fast_tvec.searchsorted(tvec[0]-self.mag_dt),
                              fast_tvec.searchsorted(tvec[-1]+self.mag_dt)+1)
-            ahor = atleast_1d(median(self.mag_axis['ahor'][ind_fast]))
-            bver = atleast_1d(median(self.mag_axis['bver'][ind_fast]))
-            R0   = atleast_1d(median(self.mag_axis['Rmag'][ind_fast]))
-            Z0   = atleast_1d(median(self.mag_axis['Zmag'][ind_fast]))
+            ahor = np.atleast_1d(np.median(self.mag_axis['ahor'][ind_fast]))
+            bver = np.atleast_1d(np.median(self.mag_axis['bver'][ind_fast]))
+            R0   = np.atleast_1d(np.median(self.mag_axis['Rmag'][ind_fast]))
+            Z0   = np.atleast_1d(np.median(self.mag_axis['Zmag'][ind_fast]))
             
         else:
             fast_tvec = fast_tvec
@@ -912,16 +912,16 @@ class ASDEX(Tokamak):
             
             
             
-            ahor = MovingAveradge(double(copy(self.mag_axis['ahor'][imin:imax])),n_smooth)
-            bver = MovingAveradge(double(copy(self.mag_axis['bver'][imin:imax])),n_smooth)
-            R0   = MovingAveradge(double(copy(self.mag_axis['Rmag'][imin:imax])),n_smooth)
-            Z0   = MovingAveradge(double(copy(self.mag_axis['Zmag'][imin:imax])),n_smooth)
+            ahor = MovingAveradge(np.double(np.copy(self.mag_axis['ahor'][imin:imax])),n_smooth)
+            bver = MovingAveradge(np.double(np.copy(self.mag_axis['bver'][imin:imax])),n_smooth)
+            R0   = MovingAveradge(np.double(np.copy(self.mag_axis['Rmag'][imin:imax])),n_smooth)
+            Z0   = MovingAveradge(np.double(np.copy(self.mag_axis['Zmag'][imin:imax])),n_smooth)
             mag_tvec = fast_tvec[imin:imax]
 
-            ahor = interp(tvec,mag_tvec, ahor)
-            bver = interp(tvec,mag_tvec, bver)
-            R0   = interp(tvec,mag_tvec,   R0)
-            Z0   = interp(tvec,mag_tvec,   Z0)
+            ahor = np.interp(tvec,mag_tvec, ahor)
+            bver = np.interp(tvec,mag_tvec, bver)
+            R0   = np.interp(tvec,mag_tvec,   R0)
+            Z0   = np.interp(tvec,mag_tvec,   Z0)
                 
 
              
@@ -950,7 +950,7 @@ class ASDEX(Tokamak):
    
         
         if  return_mean:      
-            p_rcos,p_zcos,p_rsin,p_zsin = mean(surf_coeff, 0).T
+            p_rcos,p_zcos,p_rsin,p_zsin = np.mean(surf_coeff, 0).T
             magx,magy = surf_polyval( rho ,theta, p_rcos.T,p_zcos.T,p_rsin.T,p_zsin.T)
             
      
@@ -959,24 +959,24 @@ class ASDEX(Tokamak):
             p_rcos,p_zcos,p_rsin,p_zsin = surf_coeff.T
             p_rcos,p_zcos,p_rsin,p_zsin = p_rcos.T,p_zcos.T,p_rsin.T,p_zsin.T
             
-            magx = empty((size(theta), size(rho),size(tvec)),dtype='single')
-            magy = empty((size(theta), size(rho),size(tvec)),dtype='single')
+            magx = np.empty((np.size(theta), np.size(rho),np.size(tvec)),dtype='single')
+            magy = np.empty((np.size(theta), np.size(rho),np.size(tvec)),dtype='single')
             
 
             for it, t in enumerate(tvec): #slowest
                 magx[:,:,it],magy[:,:,it] = surf_polyval( rho ,theta, p_rcos[it],p_zcos[it],p_rsin[it],p_zsin[it])
 
    
-        if any(isnan(magx)):
+        if np.any(np.isnan(magx)):
             raise Exception('nans in mag. surfaces!!')
         
         
         if radial_coordinate is None: radial_coordinate = self.radial_coordinate
         
-        if radial_coordinate == 'r_a'  and size(rho)>1:
+        if radial_coordinate == 'r_a'  and np.size(rho)>1:
             self.convert_rho_2_r_a(rho, magx,magy)
         
-        if radial_coordinate == 'r_V'  and size(rho)>1:
+        if radial_coordinate == 'r_V'  and np.size(rho)>1:
             self.convert_rho_2_r_V(rho, magx,magy)
         
         
@@ -991,7 +991,7 @@ class ASDEX(Tokamak):
         try:
             from pytomo.machines.ASDEX.map_equ import get_gc
             comp_r, comp_z = get_gc(self.shot)
-            self.struct_dict = {c:array((comp_r[c], comp_z[c])) for c in list(comp_r.keys())}
+            self.struct_dict = {c:np.array((comp_r[c], comp_z[c])) for c in list(comp_r.keys())}
         except:
             
             vessel_file = open(os.path.join(self.program_path, 'machines', 'ASDEX', 'vessel.coords'))
@@ -1011,7 +1011,7 @@ class ASDEX(Tokamak):
             vessel_file.close()
             for k, items in struct_dict.items():    
                 if len(items) > 0: 
-                    self.struct_dict[k] = array(items).T
+                    self.struct_dict[k] = np.array(items).T
  
     
 #https://www.aug.ipp.mpg.de/cgibin/local_or_sfread/cview.cgi?shot=29022

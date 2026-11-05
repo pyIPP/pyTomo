@@ -155,7 +155,7 @@ def global_basis_transform(basis,tokamak, tvec, N_r,N_a,cos_com,sin_com):
 
     from pytomo.utils.zernike import zernike, bessel, polynom
     from pytomo.core.annulus import get_bd_mat
-    transform = eval(basis)
+    transform = {'zernike': zernike, 'bessel': bessel, 'polynom': polynom}[basis]
 
 
     extrapolate = 1.01

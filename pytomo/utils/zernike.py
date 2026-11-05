@@ -3,8 +3,7 @@ Module defining the Zernike polynomials
 """
 
 import types
-from scipy import *
-from numpy import  *
+import numpy as np
 from math import factorial
 from numpy.ma import masked_array
 #from pyoptools.misc.Poly2D import *
@@ -27,11 +26,11 @@ def polar_array(Rmax=1.,DS=0.1, pr=1.):
     TODO: This function should be moved to a auxiliary functions module
     """
 
-    X,Y= mgrid[-Rmax:Rmax+DS:DS,-Rmax:Rmax+DS:DS]/pr
-    r = sqrt(X**2+Y**2)
-    th= arccos(X/r).T
-    th= where(th<2*pi,th,0)
-    th= where(X<0,2*pi-th,th)
+    X,Y= np.mgrid[-Rmax:Rmax+DS:DS,-Rmax:Rmax+DS:DS]/pr
+    r = np.sqrt(X**2+Y**2)
+    th= np.arccos(X/r).T
+    th= np.where(th<2*np.pi,th,0)
+    th= np.where(X<0,2*np.pi-th,th)
     return r,th
 
 
@@ -51,22 +50,22 @@ def rnm(n,m, rho):
     http://www.univie.ac.at/nuhag-php/janssen/data/p156.pdf
     """
     m = abs(m)
-    if (mod(n-m, 2) == 1):
+    if (np.mod(n-m, 2) == 1):
         return rho*0.0
     
     def Un(x,n):
-        t = arccos(x)
+        t = np.arccos(x)
         t[abs(t)<1e-6] = 1e-6
-        return sin((n+1)*t)/sin(t)
+        return np.sin((n+1)*t)/np.sin(t)
     
     N = 2*n+1
     
 
     
-    Rmn = zeros_like(rho)
+    Rmn = np.zeros_like(rho)
     
     for k in range(N):
-        Rmn +=  Un( rho*cos(2*pi/N*k),n)* cos(2*pi/N*m*k)
+        Rmn +=  Un( rho*np.cos(2*np.pi/N*k),n)* np.cos(2*np.pi/N*m*k)
     Rmn/= N
     
     return Rmn
@@ -83,13 +82,13 @@ def rnm_(n,m, rho):
     """
     
     m = abs(m)
-    if (mod(n-m, 2) == 1):
+    if (np.mod(n-m, 2) == 1):
         return rho*0.0
-    poly = zeros(n+1)
+    poly = np.zeros(n+1)
     for k in range((n-m)/2+1):
         poly[2*k] = (-1)**k * factorial(n-k) / ( factorial(k) * v( (n+m)/2 - k ) * factorial( (n-m)/2 - k ) )
 
-    wf = polyval(poly,rho)
+    wf = np.polyval(poly,rho)
  
     return wf
 
@@ -126,23 +125,23 @@ def zernike(n,m,rho,theta,N):
     """
 
     
-    rho_ = linspace(0,1,100)
-    theta_ = linspace(-pi,pi,40)
+    rho_ = np.linspace(0,1,100)
+    theta_ = np.linspace(-np.pi,np.pi,40)
     
 
-    NC=sqrt(2*(n+1))
+    NC=np.sqrt(2*(n+1))
     Rnm=rnm(n,m,rho_)*NC
 
         
     if m>0:
-        Zmn_t = cos(m*theta_)
+        Zmn_t = np.cos(m*theta_)
     elif m<0:
-        Zmn_t = sin(m*theta_)
+        Zmn_t = np.sin(m*theta_)
     else:
-        Zmn_t = sqrt(0.5)*ones_like(theta_)
+        Zmn_t = np.sqrt(0.5)*np.ones_like(theta_)
 
     #trick to speed up the computation
-    Zmn = interp(rho,rho_,Rnm)*interp(theta,theta_,Zmn_t)
+    Zmn = np.interp(rho,rho_,Rnm)*np.interp(theta,theta_,Zmn_t)
 
         
     return Zmn
@@ -159,8 +158,8 @@ def i2nm(i):
     # Calculate the polynomial order
     #Order      0   1   2   3   4
     #initindex  0   1   3   6   N
-    ia=array(i)
-    n=(1+(sqrt(8*(ia)+1)-3)/2).astype(int)
+    ia=np.array(i)
+    n=(1+(np.sqrt(8*(ia)+1)-3)/2).astype(int)
     ni=n*(n+1)/2
     m=-n+2*(i-ni)
     m = int(m)
@@ -176,21 +175,21 @@ def bessel(n,m,rho,theta,N):
     #large numerical errors!
 
     #faster version
-    rho_ = linspace(0,1,100)
-    theta_ = linspace(-pi,pi,40)
+    rho_ = np.linspace(0,1,100)
+    theta_ = np.linspace(-np.pi,np.pi,40)
 
     if m>0:
         Bmn_r = jn(m,rho_*jn_zeros(m,n+1)[-1])
-        Bmn_t = cos(m*theta_)
+        Bmn_t = np.cos(m*theta_)
     elif m<0:
         Bmn_r = jn(-m,rho_*jn_zeros(-m,n+1)[-1])
-        Bmn_t = sin(m*theta_)
+        Bmn_t = np.sin(m*theta_)
     else:
         Bmn_r = jn(m,rho_*jn_zeros(m,n+1)[-1])
-        Bmn_t = ones_like(theta_)
+        Bmn_t = np.ones_like(theta_)
 
 
-    Bmn = interp(rho,rho_,Bmn_r)*interp(theta,theta_,Bmn_t)
+    Bmn = np.interp(rho,rho_,Bmn_r)*np.interp(theta,theta_,Bmn_t)
 
     
 
@@ -201,14 +200,14 @@ def polynom(n,m,rho,theta,N):
 
         
     if n > 0:
-        coeff = exp(-rho**2*n)
+        coeff = np.exp(-rho**2*n)
     else :
-        coeff = ones_like(rho)
+        coeff = np.ones_like(rho)
         
     if m > 0:
-        coeff*= rho**abs(m)*cos(m*theta)
+        coeff*= rho**abs(m)*np.cos(m*theta)
     elif m < 0:
-        coeff*= rho**abs(m)*sin(m*theta)
+        coeff*= rho**abs(m)*np.sin(m*theta)
 
     
     coeff[rho>0.96*min(1,rho.max())] *= 0#exp(-rho[rho>1]*20)

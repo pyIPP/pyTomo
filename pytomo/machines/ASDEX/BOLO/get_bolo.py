@@ -5,8 +5,8 @@
 
 import os,sys
 from collections import OrderedDict
-from numpy import *
-from matplotlib.pyplot import *
+import time
+import numpy as np
 from annulus import get_bd_mat
 
 
@@ -18,16 +18,16 @@ def ReadTomo(path, diag, shot, time,geometry_path):
     ed = f.readline()
     nx,ny = f.readline().split()
     nx,ny = int(nx)+1, int(ny)+1
-    R = array([float(f.readline().replace('D','E')) for i in range(nx)])
-    z = array([float(f.readline().replace('D','E')) for i in range(ny)])
+    R = np.array([float(f.readline().replace('D','E')) for i in range(nx)])
+    z = np.array([float(f.readline().replace('D','E')) for i in range(ny)])
     E = [float(f.readline()) for i in range(ny*nx)]
-    dR = mean(diff(R))
-    dz = mean(diff(z))
+    dR = np.mean(np.diff(R))
+    dz = np.mean(np.diff(z))
 
-    E = reshape(E, (nx,ny)).T
+    E = np.reshape(E, (nx,ny)).T
     ndets  = int(f.readline())
-    data,retro,err,fact = array([float64(f.readline().split()) for i in range(ndets)]).T
-    err[err<0] = inf
+    data,retro,err,fact = np.array([np.float64(f.readline().split()) for i in range(ndets)]).T
+    err[err<0] = np.inf
     err*= data
     r1, r2 = f.readline().split()
     chi2 = float(f.readline())
@@ -41,18 +41,18 @@ def ReadTomo(path, diag, shot, time,geometry_path):
     R_ = [float(f.readline()) for i in range(nx)]
     z_ = [float(f.readline()) for i in range(ny)]
 
-    psi,par,per = array([float64(f.readline().split()) for i in range(ny*nx)]).T
-    psi = reshape(psi, (nx,ny))
-    par = reshape(par, (nx,ny))
-    per = reshape(per, (nx,ny))
+    psi,par,per = np.array([np.float64(f.readline().split()) for i in range(ny*nx)]).T
+    psi = np.reshape(psi, (nx,ny))
+    par = np.reshape(par, (nx,ny))
+    per = np.reshape(per, (nx,ny))
 
     ed2 = f.readline()
     ndets = int(f.readline())
 
-    r1,z1,psi,d,theta,f,_,_,_,_,data_,gain,used,fact_ = array([float64(f.readline().split()) for i in range(ndets)]).T
+    r1,z1,psi,d,theta,f,_,_,_,_,data_,gain,used,fact_ = np.array([np.float64(f.readline().split()) for i in range(ndets)]).T
 
 
-    border = loadtxt(geometry_path+'/border.txt')
+    border = np.loadtxt(geometry_path+'/border.txt')
     from scipy.ndimage import zoom
 
     #zoom to reduce discretisation error when the radiation outside of the borders is set to zero
@@ -60,8 +60,8 @@ def ReadTomo(path, diag, shot, time,geometry_path):
     E = zoom(E, n,order=0)
     R = zoom(R, n,order=0)
     z = zoom(z, n,order=0)
-    dR = mean(diff(R))
-    dz = mean(diff(z))
+    dR = np.mean(np.diff(R))
+    dz = np.mean(np.diff(z))
     
 
     bbox = R[0]-dR/2, R[-1]+dR/2, z[0]-dz/2, z[-1]+dz/2
@@ -70,7 +70,7 @@ def ReadTomo(path, diag, shot, time,geometry_path):
     E[BdMat.reshape(ny*n, nx*n,order='F')] = 0
 
 
-    power = 2*pi*sum(E*R[None])*dR*dz
+    power = 2*np.pi*np.sum(E*R[None])*dR*dz
 
 
 
@@ -130,8 +130,8 @@ class loader_BOLO():
 
         cams = [b for b in names if b[0] == 'F' and len(b) == 3]
    
-        active_los = {s:bool_(self.dd.GetParameter(s, 'active' )) for s in cams}
-        activ_cam = [c for c in cams if any(active_los[c])]
+        active_los = {s:np.bool_(self.dd.GetParameter(s, 'active' )) for s in cams}
+        activ_cam = [c for c in cams if np.any(active_los[c])]
         try:
             activ_cam.remove('FEC')
         except:
@@ -149,9 +149,9 @@ class loader_BOLO():
 
         self.dd.Close()
 
-        self.theta = {s:arctan2(self.z_end[s]-self.z_start[s],self.R_end[s]-self.R_start[s])  for s in activ_cam}
-        self.subcam_ind = {c:[self.R_start[c] == r for r in unique(self.R_start[c])] for c in activ_cam}
-        self.channels = {s:arange(len(a))[a]  for s,a in  active_los.items()}
+        self.theta = {s:np.arctan2(self.z_end[s]-self.z_start[s],self.R_end[s]-self.R_start[s])  for s in activ_cam}
+        self.subcam_ind = {c:[self.R_start[c] == r for r in np.unique(self.R_start[c])] for c in activ_cam}
+        self.channels = {s:np.arange(len(a))[a]  for s,a in  active_los.items()}
 
      
         self.activ_cam = activ_cam
@@ -163,22 +163,22 @@ class loader_BOLO():
         nlos = 0
         self.all_los = []
         for c in activ_cam:
-            self.cam_ind[c] = nlos+arange(sum(active_los[c]))
-            nlos+= sum(active_los[c])
+            self.cam_ind[c] = nlos+np.arange(np.sum(active_los[c]))
+            nlos+= np.sum(active_los[c])
             self.detectors_dict[c] = [c+'_%d'%ch for ch in self.channels[c]]
             self.all_los.extend(self.detectors_dict[c])
         self.nl = nlos
 
 
-        self.calb_0 = ones(len(activ_cam))
-        self.dets = arange(self.nl)
+        self.calb_0 = np.ones(len(activ_cam))
+        self.dets = np.arange(self.nl)
         self.dets_index = [v for k,v in self.cam_ind.items()]
         
         
         if not self.dd.Open('BLB',self.shot, experiment=self.experiment, edition=self.ed):
             raise Exception('Bolometric data do not exists!!!')
         tvec = self.dd.GetTimebase('timFVC')
-        self.tvec = arange(tvec[0],tvec[-1], self.dt )  #timevector for dowsampled data
+        self.tvec = np.arange(tvec[0],tvec[-1], self.dt )  #timevector for dowsampled data
         
         if self.shot > 33800 :
             self.wrong_dets_damaged += [  'FDC_4',]
@@ -190,8 +190,8 @@ class loader_BOLO():
             r = len(x)//n
             if r > 1:
                 nt = len(x)
-                x = mean(x[:(nt//r)*r].reshape(-1, r),1)
-                y = mean(y[:(nt//r)*r].reshape(-1, r),1)
+                x = np.mean(x[:(nt//r)*r].reshape(-1, r),1)
+                y = np.mean(y[:(nt//r)*r].reshape(-1, r),1)
 
             return x,y
 
@@ -257,7 +257,7 @@ class loader_BOLO():
                 R, z, E, data,retro,err, power,bbox, border,fact = ReadTomo(folder, diag, self.shot, time, self.geometry_path)
                 total_power.append(power)
             print( "loaded M. Bernett's tomography ed:%d  times:"%ed, times)
-            out.append(['BLB:mbern', times,array(total_power)])
+            out.append(['BLB:mbern', times,np.array(total_power)])
 
                         
             #import IPython
@@ -295,7 +295,7 @@ class loader_BOLO():
         
       
       
-    def get_data(self,tmin=-inf,tmax=inf):
+    def get_data(self,tmin=-np.inf,tmax=np.inf):
 
         if not self.dd.Open('BLB',self.shot, experiment=self.experiment, edition=self.ed):
             raise Exception('no bolometric data!!')
@@ -308,8 +308,8 @@ class loader_BOLO():
         ntim = len(tvec)
 
         
-        data_all = empty((ntim, self.nl),dtype=single)
-        data_err_all = empty((ntim, self.nl),dtype=single)
+        data_all = np.empty((ntim, self.nl),dtype=np.single)
+        data_err_all = np.empty((ntim, self.nl),dtype=np.single)
 
         for i,det in enumerate(self.activ_cam):
             data_tvec = self.dd.GetTimebase('tim'+det)
@@ -356,13 +356,13 @@ class loader_BOLO():
 
             #dowsample to 0.001s resolution
             nt = nend-nbeg
-            reduct = int(ceil(self.dt/(tmax-tmin)*nt))
+            reduct = int(np.ceil(self.dt/(tmax-tmin)*nt))
             nt = (nt//reduct)*reduct
-            data = reshape(data[:nt,:],(nt//reduct,reduct,-1))
-            dataerr = std(data,axis=1)
-            data = mean(data,axis=1)
+            data = np.reshape(data[:nt,:],(nt//reduct,reduct,-1))
+            dataerr = np.std(data,axis=1)
+            data = np.mean(data,axis=1)
             
-            data_tvec = reshape(data_tvec[:nt],(nt//reduct,reduct))
+            data_tvec = np.reshape(data_tvec[:nt],(nt//reduct,reduct))
             data_tvec = data_tvec.mean(1)
 
             if len(data_tvec) > 1:
@@ -372,8 +372,8 @@ class loader_BOLO():
                 dataerr = interp1d(data_tvec,dataerr,fill_value=0,bounds_error=True,
                             copy=False,axis=0,assume_sorted=True)(tvec)
 
-            dataerr[isnan(data)] = inf
-            data[isnan(data)] = 0
+            dataerr[np.isnan(data)] = np.inf
+            data[np.isnan(data)] = 0
             data_all[:,  self.cam_ind[det]] = data
             data_err_all[:, self.cam_ind[det]] = dataerr
          
@@ -382,34 +382,34 @@ class loader_BOLO():
    
         def apply_correction(cam,channels,corr):
             if cam in self.cam_ind:
-                ind = isin(self.channels[cam], channels)
+                ind = np.isin(self.channels[cam], channels)
                 data_all[:,self.cam_ind[cam][ind]]*= corr
                 data_err_all[:,self.cam_ind[cam][ind]]*= corr
 
-        data_err_all+= nanmean(data_all,1)[:,None]*self.min_error+self.sigma*data_all
+        data_err_all+= np.nanmean(data_all,1)[:,None]*self.min_error+self.sigma*data_all
         #BUG adhoc corrections of the foil bolometers
 
         if self.shot > 31591: #BUG find the accurate upper boundary!!
-            apply_correction( 'FHC',  r_[12:17], 1.3)
+            apply_correction( 'FHC',  np.r_[12:17], 1.3)
             if self.shot < 32000:
-                apply_correction( 'FVC', r_[16:49], 0.58)
+                apply_correction( 'FVC', np.r_[16:49], 0.58)
         if self.shot > 30135:
                 
             apply_correction( 'FVC',  16, 2.4)
-            apply_correction( 'FVC',  r_[0:48], 0.87)
-            apply_correction( 'FHC',  r_[36:48], 0.76)
+            apply_correction( 'FVC',  np.r_[0:48], 0.87)
+            apply_correction( 'FHC',  np.r_[36:48], 0.76)
             apply_correction( 'FHC',  33, 0.91)
             apply_correction( 'FHC',  34, 0.95)
-            apply_correction( 'FHC',  r_[20:24], 1.2)
+            apply_correction( 'FHC',  np.r_[20:24], 1.2)
             ##apply_correction( 'FHC',  r_[0:12],0.7)
-            apply_correction( 'FHC',  r_[0:48], 0.87)
+            apply_correction( 'FHC',  np.r_[0:48], 0.87)
             apply_correction( 'FHC',  32, 1.1)
             apply_correction( 'FHC',  [22,25,30], 1.05)
 
                 
         elif self.shot > 28523:
-            apply_correction( 'FVC',  r_[16:48], 1/1.75)
-            apply_correction( 'FHC',  r_[36:48], 1/1.1)
+            apply_correction( 'FVC',  np.r_[16:48], 1/1.75)
+            apply_correction( 'FHC',  np.r_[36:48], 1/1.1)
             apply_correction( 'FHC',  [33,36], 1/1.1)
 
 
@@ -417,7 +417,7 @@ class loader_BOLO():
             apply_correction( 'FHC',  33, 1/1.2)
             apply_correction( 'FHC',  34, 1/1.1)
 
-        apply_correction( 'FHS', r_[0:48],1.1)
+        apply_correction( 'FHS', np.r_[0:48],1.1)
 
         #if hasattr(self, 'corrections')
             #data_all*= self.corrections
@@ -452,45 +452,45 @@ class loader_BOLO():
             Z2 = self.z_end[det]
 
             #move the begining of LOS to the center of the fan
-            I = ones_like(R1)
+            I = np.ones_like(R1)
             if det == 'FLX': R1,R2, Z1,Z2 = 1.899*I,R1,-0.945*I,Z1
             if det == 'FDO': R1,R2, Z1,Z2 = 1.473*I,R2,-1.173*I,Z2
-            if det == 'FDI': R1,R2, Z1,Z2 = 1.313*I,minimum(R1,R2),-1.148*I,maximum(Z1,Z2)
+            if det == 'FDI': R1,R2, Z1,Z2 = 1.313*I,np.minimum(R1,R2),-1.148*I,np.maximum(Z1,Z2)
 
             
-            m_alpha = abs(abs(arctan2(Z2-Z1,R2-R1))-pi/2)
-            alphas = arctan2(Z2-Z1,R2-R1)
-            alphas = unwrap(alphas)
-            m_alpha = mean(m_alpha)
+            m_alpha = abs(abs(np.arctan2(Z2-Z1,R2-R1))-np.pi/2)
+            alphas = np.arctan2(Z2-Z1,R2-R1)
+            alphas = np.unwrap(alphas)
+            m_alpha = np.mean(m_alpha)
             
             
             xfile = open(self.geometry_path+'/detector_%s_x.txt'%det,'w')
             yfile = open(self.geometry_path+'/detector_%s_y.txt'%det,'w')
             
             
-            alpha = arctan2(Z2-Z1,R2-R1) #to same jako alphas? 
+            alpha = np.arctan2(Z2-Z1,R2-R1) #to same jako alphas? 
             
-            theta = ones_like(alpha)*median(abs(diff(alphas)))/2 #exactly nonoverlaping LOS 
+            theta = np.ones_like(alpha)*np.median(abs(np.diff(alphas)))/2 #exactly nonoverlaping LOS 
             theta/= 4  #actual LOS are narrower...
                         
             if det == 'FHC':
-                theta[:9] = median(abs(diff(alphas))[:9])/2
-                theta[9:32] = median(abs(diff(alphas))[9:32])/2
-                theta[32:] = median(abs(diff(alphas))[32:])/2
+                theta[:9] = np.median(abs(np.diff(alphas))[:9])/2
+                theta[9:32] = np.median(abs(np.diff(alphas))[9:32])/2
+                theta[32:] = np.median(abs(np.diff(alphas))[32:])/2
 
 
-            L = hypot(R2-R1, Z2-Z1)
+            L = np.hypot(R2-R1, Z2-Z1)
 
             verts = []
 
-            if m_alpha < pi/4:       
-                Lr = L*abs(sin(alpha)/sin(pi-theta-alpha))
-                Ll = L*abs(sin(pi-alpha)/sin(alpha-theta))
-                R21 = R1+Ll*cos(alpha-theta)
-                R22 = R1+Lr*cos(alpha+theta)
+            if m_alpha < np.pi/4:       
+                Lr = L*abs(np.sin(alpha)/np.sin(np.pi-theta-alpha))
+                Ll = L*abs(np.sin(np.pi-alpha)/np.sin(alpha-theta))
+                R21 = R1+Ll*np.cos(alpha-theta)
+                R22 = R1+Lr*np.cos(alpha+theta)
                 
-                savetxt(self.geometry_path+'/detector_%s_x.txt'%det, c_[R21,R22,R1], fmt='%5.4f')
-                savetxt(self.geometry_path+'/detector_%s_y.txt'%det, c_[Z2,Z1], fmt='%5.4f')
+                np.savetxt(self.geometry_path+'/detector_%s_x.txt'%det, np.c_[R21,R22,R1], fmt='%5.4f')
+                np.savetxt(self.geometry_path+'/detector_%s_y.txt'%det, np.c_[Z2,Z1], fmt='%5.4f')
                 for r1,r21,z1,r22,z2 in zip(R1,R21,Z1,R22,Z2):
                     verts.append([[r1,z1],[r21,z2 ],[r22,z2]])
 
@@ -505,15 +505,15 @@ class loader_BOLO():
                 #Z21[ind] = (Z1-(R2-R1)*tan(pi-abs(alpha)-theta)*sign(alpha))[ind]
                 #Z22[ind] = (Z1-(R2-R1)*tan(pi-abs(alpha)+theta)*sign(alpha))[ind]
                 
-                Z21 = (Z1-(R2-R1)*tan(pi-abs(alpha)-theta)*sign(alpha))
-                Z22 = (Z1-(R2-R1)*tan(pi-abs(alpha)+theta)*sign(alpha))
+                Z21 = (Z1-(R2-R1)*np.tan(np.pi-abs(alpha)-theta)*np.sign(alpha))
+                Z22 = (Z1-(R2-R1)*np.tan(np.pi-abs(alpha)+theta)*np.sign(alpha))
                 
                 
                 
                 
 
-                savetxt(self.geometry_path+'/detector_%s_x.txt'%det, c_[R2,R1], fmt='%5.4f')
-                savetxt(self.geometry_path+'/detector_%s_y.txt'%det, c_[Z21,Z22,Z1], fmt='%5.4f')  
+                np.savetxt(self.geometry_path+'/detector_%s_x.txt'%det, np.c_[R2,R1], fmt='%5.4f')
+                np.savetxt(self.geometry_path+'/detector_%s_y.txt'%det, np.c_[Z21,Z22,Z1], fmt='%5.4f')  
    
                 for z1,z21,r1,z22,r2 in zip(Z1,Z21,R1,Z22,R2):
                     verts.append([[r1,z1],[r2,z21],[r2,z22]])

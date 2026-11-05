@@ -4,7 +4,7 @@
 
 #ssh todstrci@lac911.epfl.ch -L 8002:tcv1.epfl.ch:8000
 
-from numpy import *
+import numpy as np
 #import pmds
 #from matplotlib.pylab import *
 #import ././tqdm
@@ -21,7 +21,7 @@ sys.path.append(os.path.abspath(parent_path))
 
 
 
-def dget_xtepro(connect, shot,tmin=-inf,tmax=inf):
+def dget_xtepro(connect, shot,tmin=-np.inf,tmax=np.inf):
     
 
     path = os.path.dirname(os.path.realpath(__file__))
@@ -60,7 +60,7 @@ def dget_xtepro(connect, shot,tmin=-inf,tmax=inf):
     curr_pow=0.24; # diode responsivity in in A/W
                 # the theoretical value is 0.2754A/W, but the value
                 # above is used in BOIVIN...   
-    corr=aomega.flatten('F')/(4*pi); # correction of 4pi for the AOMEGA factor
+    corr=aomega.flatten('F')/(4*np.pi); # correction of 4pi for the AOMEGA factor
                                                                                                                                     
 
     saturated = data > 10

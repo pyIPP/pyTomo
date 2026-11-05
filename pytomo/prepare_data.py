@@ -14,7 +14,7 @@ from pytomo.core.geom_mat_setting import geom_mat_setting
 #from prepare_data_compass import COMPASS
 #from prepare_data_ToreSupra import ToreSupra
 #from prepare_data_ASDEX import ASDEX
-from pytomo.machines import *
+from pytomo.machines import ASDEX, COMPASS, DIIID, Golem, JET, TCV, ToreSupra
 from matplotlib import rcParams
 import gc
 from pytomo.shared_modules import debug

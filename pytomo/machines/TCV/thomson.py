@@ -46,7 +46,7 @@ it2 = np.argmin(abs(tvec-time))
 time = tvec[it2]
 it1 = np.argmin(abs(tT -time))
 
-from matplotlib.pylab import *
+import matplotlib.pyplot as plt
 
 #import IPython
 #IPython.embed()
@@ -55,37 +55,37 @@ def plot_thompson(t):
     it2 = np.argmin(abs(tvec-t))
     time = tvec[it2]
     it1 = np.argmin(abs(tT -t))
-    subplot(121)
-    title(t)
+    plt.subplot(121)
+    plt.title(t)
 
-    errorbar(psi[:,it2],ne[:,it2],ne_err[:,it2],fmt='o')
-    fill_between(rhoT,ne0[:,it1]-ne0_err[:,it1],ne0[:,it1]+ne0_err[:,it1],
+    plt.errorbar(psi[:,it2],ne[:,it2],ne_err[:,it2],fmt='o')
+    plt.fill_between(rhoT,ne0[:,it1]-ne0_err[:,it1],ne0[:,it1]+ne0_err[:,it1],
                 alpha=.2, facecolor='b',edgecolor='None')
-    plot(rhoT,ne0[:,it1])
-    xlim(0,1)
-    ylim(0,ne.max())
-    subplot(122)
-    title(t)
+    plt.plot(rhoT,ne0[:,it1])
+    plt.xlim(0,1)
+    plt.ylim(0,ne.max())
+    plt.subplot(122)
+    plt.title(t)
 
-    errorbar(psi[:,it2],Te[:,it2],Te_err[:,it2],fmt='o')
-    fill_between(rhoT,Te0[:,it1]-Te0_err[:,it1],Te0[:,it1]+Te0_err[:,it1],
+    plt.errorbar(psi[:,it2],Te[:,it2],Te_err[:,it2],fmt='o')
+    plt.fill_between(rhoT,Te0[:,it1]-Te0_err[:,it1],Te0[:,it1]+Te0_err[:,it1],
                 alpha=.2, facecolor='b',edgecolor='None')
-    plot(rhoT,Te0[:,it1])
-    xlim(0,1)
-    ylim(0,Te.max())
-    draw()
+    plt.plot(rhoT,Te0[:,it1])
+    plt.xlim(0,1)
+    plt.ylim(0,Te.max())
+    plt.draw()
     
 plot_thompson(0.6);
-show()
+plt.show()
 
     
 
-fig = figure(figsize=(10,5))
+fig = plt.figure(figsize=(10,5))
 fig.show()
 for t in  tT:
     fig.clf()
 
-    pause(.1)
+    plt.pause(.1)
     
     
     

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
-from numpy import *
+import numpy as np
 #import pmds
 #from matplotlib.pylab import *
 import os.path
@@ -82,7 +82,7 @@ def get_bolo(connect,shotno,**kwarg):
 
     #---raw data---
     #bolostruct.raw.data=pmds.mdsvalue(r'\base::bolo:source').T
-    bolostruct.raw.data=asarray(connect.get(r'\base::bolo:source')).T
+    bolostruct.raw.data=np.asarray(connect.get(r'\base::bolo:source')).T
 
         
     #import IPython
@@ -94,11 +94,11 @@ def get_bolo(connect,shotno,**kwarg):
     #if not hasattr(bolostruct.raw,'tau'):
         #bolostruct.raw.tau=pmds.mdsvalue(r'\base::bolo:tau')
             
-    bolostruct.raw.gains=asarray( connect.get(r'\base::bolo:gains'))
-    bolostruct.raw.calibration = asarray(connect.get(r'\base::bolo:calibration'))
-    etend=asarray(connect.get(r'\base::bolo:geom_fact'))
+    bolostruct.raw.gains=np.asarray( connect.get(r'\base::bolo:gains'))
+    bolostruct.raw.calibration = np.asarray(connect.get(r'\base::bolo:calibration'))
+    etend=np.asarray(connect.get(r'\base::bolo:geom_fact'))
     if not hasattr(bolostruct.raw,'tau'):
-        bolostruct.raw.tau=asarray(connect.get(r'\base::bolo:tau'))
+        bolostruct.raw.tau=np.asarray(connect.get(r'\base::bolo:tau'))
             
                  
             
@@ -113,11 +113,11 @@ def get_bolo(connect,shotno,**kwarg):
     #---geometry---
     if os.path.isfile(diag_path+'axuv_finiteetend_bolo.mat'):
         geom = loadmat(diag_path+'axuv_finiteetend_bolo.mat')
-        bolostruct.geometry.etend=squeeze(geom['etendstruct']['etend'].item())
+        bolostruct.geometry.etend=np.squeeze(geom['etendstruct']['etend'].item())
     
     bolostruct.geometry.etend=etend
     #bolostruct.time=pmds.mdsvalue(r'dim_of(\base::bolo:signals)')
-    bolostruct.time=asarray(connect.get(r'dim_of(\base::bolo:signals)'))
+    bolostruct.time=np.asarray(connect.get(r'dim_of(\base::bolo:signals)'))
     start=float(connect.get('timing("401")'))
     #start=pmds.mdsvalue('timing("401")')        #this is the point when the offset removing mechanism switched off
                                             #it is worth waiting a small time after it
@@ -129,7 +129,7 @@ def get_bolo(connect,shotno,**kwarg):
     #plot(bolostruct.raw.data.T)
     #show()     
 
-    bolostruct.raw.offset = mean(bolostruct.raw.data[offsetindexes],0) #these points are acquired before t=0
+    bolostruct.raw.offset = np.mean(bolostruct.raw.data[offsetindexes],0) #these points are acquired before t=0
     if offset_removal:
             bolostruct.special.static_voltage = bolostruct.raw.data - bolostruct.raw.offset
     else:
@@ -141,8 +141,8 @@ def get_bolo(connect,shotno,**kwarg):
             
     bolostruct.special.static_los = bolostruct.special.static_voltage/calib
 
-    bolostruct.data=zeros_like(bolostruct.raw.data,dtype='single') 
-    bolostruct.special.dynamic_voltage=zeros_like(bolostruct.data)
+    bolostruct.data=np.zeros_like(bolostruct.raw.data,dtype='single') 
+    bolostruct.special.dynamic_voltage=np.zeros_like(bolostruct.data)
     #plot(bolostruct.raw.data)
     #show()
 
@@ -155,12 +155,12 @@ def get_bolo(connect,shotno,**kwarg):
         from scipy.signal import bessel, bilinear,lfilter
    
         banalderivfordigit,aanalderivfordigit=bessel(4,filtercutoff/f_nq,analog=False)
-        banalderivfordigit=r_[banalderivfordigit[1:],0]
+        banalderivfordigit=np.r_[banalderivfordigit[1:],0]
         bderivdigit,aderivdigit=bilinear(banalderivfordigit,aanalderivfordigit, f_nq*2)
         #bderivdigit,aderivdigit = banalderivfordigit,aanalderivfordigit
         #---filter preparation---
 
-        for m in range(size(bolostruct.raw.data,1)):
+        for m in range(np.size(bolostruct.raw.data,1)):
             #BUG instability in the filter!!!!
             dynamic_part=lfilter(bderivdigit,aderivdigit,bolostruct.special.static_voltage[:,m])*bolostruct.raw.tau[m]
             bolostruct.special.dynamic_voltage[:,m]=bolostruct.special.static_voltage[:,m]+dynamic_part
@@ -172,7 +172,7 @@ def get_bolo(connect,shotno,**kwarg):
         
     elif filtertype == 'gottardi':
         #BUG neot finished axuv_gottardi_simplified
-        for m in range(size(bolostruct.raw.data,1)):
+        for m in range(np.size(bolostruct.raw.data,1)):
             ts,ys,ds=axuv_gottardi_simplified(bolostruct.time,bolostruct.special.static_voltage[:,m],
                 'knoise',knoise,'ibave',ibave,'ieave',ieave,'alevel',alevel,'time_noise',time_noise)
             bolostruct.special.dynamic_voltage[:,m]=ys+bolostruct.raw.tau[m]*ds
@@ -184,7 +184,7 @@ def get_bolo(connect,shotno,**kwarg):
         
     elif filtertype == 'interpos':
         #not finished interpos
-        for m in range(size(bolostruct.raw.data,1)):
+        for m in range(np.size(bolostruct.raw.data,1)):
             yout,youtp = interpos(13,bolostruct.time,bolostruct.raw.data[:,m],bolostruct.time,1e-8)
             bolostruct.data[:,m] = (yout+bolostruct.raw.tau[m]*youtp)\
                 /(bolostruct.raw.gains[m]*bolostruct.raw.calibration[m]
@@ -199,15 +199,15 @@ def get_bolo(connect,shotno,**kwarg):
           # Calculate S-G coefficients
         g = [savgol_coeffs(F,N, i) for i in range(3)]
         
-        dx = mean(diff(bolostruct.time))
+        dx = np.mean(np.diff(bolostruct.time))
         x = bolostruct.time
         
         #bolostruct.data = zeros(size(bolostruct.raw.data), dtype=float)
-        for m in range(size(bolostruct.raw.data,1)):            
+        for m in range(np.size(bolostruct.raw.data,1)):            
             y = bolostruct.raw.data[:,m]          
             HalfWin  = ((F+1)/2) -1            
-            SG0 = convolve(g[0][::-1],y ,mode='same')
-            SG1 = convolve(g[1][::-1],y ,mode='same')/dx # Turn differential into derivative
+            SG0 = np.convolve(g[0][::-1],y ,mode='same')
+            SG1 = np.convolve(g[1][::-1],y ,mode='same')/dx # Turn differential into derivative
             #SG2 = convolve(g[2][::-1],y ,mode='same')/dx**2  # and into 2nd derivative
             calib=bolostruct.raw.gains[m]*bolostruct.raw.calibration[m]*\
                 bolostruct.geometry.etend[m]*bolostruct.raw.convfact
@@ -216,11 +216,11 @@ def get_bolo(connect,shotno,**kwarg):
     elif filtertype == 'butter':
         from scipy.signal import butter, filtfilt
 
-        facq = 1./mean(diff(bolostruct.time))
+        facq = 1./np.mean(np.diff(bolostruct.time))
         b,a = butter(5,200./facq) # Butterworth filter at 100 Hz
         
-        for m in range(size(bolostruct.raw.data,1)):
-            rp=gradient(bolostruct.raw.data[:,m])
+        for m in range(np.size(bolostruct.raw.data,1)):
+            rp=np.gradient(bolostruct.raw.data[:,m])
             rp=filtfilt(b,a,rp)
             calib=bolostruct.raw.gains[m]*bolostruct.raw.calibration[m]*\
                 bolostruct.geometry.etend[m]*bolostruct.raw.convfact

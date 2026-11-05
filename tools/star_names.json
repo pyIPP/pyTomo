@@ -1549,6 +1549,7 @@
 "nditer": "np.nditer",
 "negative": "np.negative",
 "nested_iters": "np.nested_iters",
+"newaxis": "np.newaxis",
 "nextafter": "np.nextafter",
 "nonzero": "np.nonzero",
 "not_equal": "np.not_equal",
