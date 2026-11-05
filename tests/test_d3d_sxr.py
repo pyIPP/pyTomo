@@ -75,12 +75,9 @@ def test_flux_surfaces_match_equilibrium(d3d_server, d3d_sxr):
     assert tok.radial_coordinate == 'r_V'
     psin = eq.psin(magx, magy)  # (n_theta, n_rho)
     expected = np.interp(rho, fake_mds.r_V(eq, np.linspace(0, 1, 200)), np.linspace(0, 1, 200))
-    inner = rho > 0.1
-    assert np.allclose(psin.mean(0)[inner], expected[inner], atol=0.02)
-    # the Fourier-moment parameterization of the surfaces deviates near the edge
-    spread = psin.std(0)
-    assert np.all(spread[rho < 0.7] < 0.01)
-    assert np.all(spread[inner] < 0.05)
+    inner = rho > 0.05
+    assert np.allclose(psin.mean(0)[inner], expected[inner], atol=0.005)
+    assert np.all(psin.std(0) < 0.005)  # points lie on one flux surface (was 0.05 with fitted surfaces)
 
 
 def _rho_field_error(eq, tok):
@@ -93,25 +90,29 @@ def _rho_field_error(eq, tok):
 
 def test_rho_field_matrix(d3d_server, d3d_sxr):
     psin, err = _rho_field_error(d3d_server[1], d3d_sxr[1])
-    assert err[psin < 0.5].max() < 0.015
-    assert err[psin < 1.2].max() < 0.08  # current edge accuracy (parameterized surfaces)
+    assert err[psin < 0.5].max() < 0.002
+    assert err[psin < 1.0].max() < 0.005  # was 0.08 near the edge with fitted surfaces
 
 
-@pytest.mark.xfail(strict=True, reason='target of direct psin use instead of surface parameterization (spec 11.2/14)')
-def test_rho_field_matrix_target(d3d_server, d3d_sxr):
-    psin, err = _rho_field_error(d3d_server[1], d3d_sxr[1])
-    assert err[psin < 1.0].max() < 0.01
-
-
-def test_boundary_matrix(d3d_server, d3d_sxr):
-    from pytomo.core.annulus import get_bd_mat
-    _, eq = d3d_server
+def test_rho_field_matrix_outside(d3d_sxr):
+    from pytomo.core.annulus import get_rho_field_mat
     _, tok = d3d_sxr
-    outside = get_bd_mat(tok, time=T0).reshape(tok.ny, tok.nx, order='F')
-    X, Y = np.meshgrid(tok.xgrid + tok.dx / 2, tok.ygrid + tok.dy / 2)
-    psin = eq.psin(X, Y)
-    clear = np.abs(psin - 1) > 0.1  # ignore pixels cut by the separatrix
-    assert np.mean(outside[clear] == (psin[clear] > 1)) > 0.99
+    capped = get_rho_field_mat(tok, T0)
+    free = get_rho_field_mat(tok, T0, extrapolate=np.inf)
+    assert capped.max() <= 1.05 + 1e-6 and free.max() > 1.2
+    assert np.array_equal(capped[free < 1], free[free < 1])
+
+
+def test_equilibrium_time_handling(d3d_sxr):
+    _, tok = d3d_sxr
+    eq = tok.equilibrium
+    assert tok.equilibrium is eq  # loaded once per shot
+    t = eq.tvec[3:5]
+    p0 = tok.psin_grid(t[0])
+    p_mean = tok.psin_grid(t, return_mean=True)
+    assert p0.shape == (tok.ny, tok.nx) and p0.dtype == np.float32
+    assert tok.psin_grid(t).shape == (2, tok.ny, tok.nx)
+    assert np.allclose(p_mean, p0, equal_nan=True, atol=1e-5)  # stationary synthetic equilibrium
 
 
 # ---------------------------------------------------------------- geometry
@@ -128,12 +129,9 @@ def test_geometry_matrix_line_integrals(d3d_server, d3d_sxr):
 
 # ---------------------------------------------------------- reconstruction
 
-# Baselines were recorded with NumPy 1.26. Under NumPy 2 the DIII-D flux-surface
-# parameterization (mag_equ.Descur_fit_core, order-20 polynomial fit in float32) gives
-# surfaces that differ by up to 2 cm, which changes the emissivity by 1-8%. The strict
-# tolerance applies to the reference environment; tighten the NumPy 2 one once the
-# equilibrium is used directly as psi(R, Z) (spec 11.2).
-G_TOL = 2e-3 if np.__version__ < '2' else 0.1
+# Baselines recorded with NumPy 1.26 (tests/make_baseline.py). Small differences between
+# NumPy/SciPy versions come from the GCV regularization search and spline evaluation.
+G_TOL = 2e-3 if np.__version__ < '2' else 2e-2
 
 
 def _baseline(name):
@@ -154,7 +152,7 @@ def test_reconstruction_matches_baseline(d3d_server, d3d_sxr, name):
     assert rel(out['data'], ref['data']) < 1e-5
     assert rel(out['g'], ref['g']) < G_TOL
     assert rel(out['retro'], ref['retro']) < G_TOL
-    assert np.allclose(out['chi2'], ref['chi2'], rtol=0.02 if G_TOL < 0.01 else 0.5, atol=1e-3)
+    assert np.allclose(out['chi2'], ref['chi2'], rtol=0.02 if G_TOL < 0.01 else 0.1, atol=1e-3)
 
     err = rel(out['g'].T, phantom_on_grid(tok, eq, out['tvec']))
     assert err < meta['phantom_err'] + 0.005
@@ -224,9 +222,21 @@ def test_pedestal_profile_target_accuracy(d3d_server, d3d_sxr_pedestal):
     assert rel(out['g'].T, phantom_on_grid(tok, eq, out['tvec'], 'pedestal')) < 0.15
 
 
-@pytest.mark.xfail(strict=True, reason='positivity is a soft penalty, not a hard constraint (spec section 9.2)')
-def test_positivity_is_enforced(d3d_sxr_pedestal):
+def test_no_significant_negative_emissivity(d3d_sxr_pedestal):
+    # With the direct-flux equilibrium imgesson gives no negative values on this phantom
+    # (it gave -13 % of the peak with the old fitted surfaces). This does not test the
+    # positivity constraint itself, which is a soft penalty (spec 9.2, see MODERNIZATION.md).
     _, tok = d3d_sxr_pedestal
     _, out = reconstruct(tok, solver='svd2', regularization='imgesson', positive_constrain=True)
     g = out['g']
     assert g.min() >= -1e-3 * g.max()
+
+
+def test_mag_contours_outside_separatrix(d3d_server, d3d_sxr):
+    _, eq = d3d_server
+    _, tok = d3d_sxr
+    levels = np.array([0.5, 1.0, 1.05])
+    R, Z = tok.get_mag_contours([T0], levels)
+    for r, z, lev in zip(R[0], Z[0], levels):
+        assert len(r) > 20
+        assert np.allclose(eq.psin(r, z), lev ** 2, atol=0.01)

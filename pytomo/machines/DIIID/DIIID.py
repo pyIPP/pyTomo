@@ -205,8 +205,7 @@ np.sqrt(max(data))
             self.load_others()
         self.load_LBO()
 
-       
-        self.load_mag_equilibrium()
+
 
     
     
@@ -296,38 +295,36 @@ np.sqrt(max(data))
         if self.load_power:
             self.total_rad = loader.get_total_rad()
             
-        self.use_pfm = True
 
 
-    def init_equ(self):
-        # initialise equ_map from cached or loaded data
+    def load_equilibrium(self):
+        """Poloidal flux matrix of the EFIT run (self.mag_diag, falling back to EFIT01 and
+        EFITRT1), or of self.PFM if a flux matrix was given in the inputs."""
+        from pytomo.core.equilibrium import FluxEquilibrium
+        if self.PFM is not None:  # {'pfm' (R, Z, t) normalized, 't_eq', 'Rmesh', 'Zmesh'[, 'Rmag', 'Zmag']}
+            p = self.PFM
+            psin = np.moveaxis(np.asarray(p['pfm']), -1, 0)
+            if 'Rmag' in p:
+                Rmag, Zmag = p['Rmag'], p['Zmag']
+            else:  # axis at the minimum of psin
+                i = psin.reshape(len(psin), -1).argmin(1)
+                Rmag, Zmag = np.asarray(p['Rmesh'])[i // psin.shape[2]], np.asarray(p['Zmesh'])[i % psin.shape[2]]
+            return FluxEquilibrium(p['t_eq'], p['Rmesh'], p['Zmesh'], psin, Rmag, Zmag)
+
         from pytomo.machines.DIIID import map_equ
-        eqm = map_equ.equ_map(None)
-        
-        for k, v in self.PFM.items():
-            setattr(eqm,k,v )
-        if 'Rmag' in self.PFM:
-            eqm.ssq = {'ERROR':None, 'Rmag': eqm.Rmag, 'Zmag': eqm.Zmag,} 
-        eqm.eq_open=True 
-        
-        return eqm
+        eqm = map_equ.equ_map(self.MDSconn)
+        for diag, exp, ed in ((self.mag_diag, self.mag_exp, self.mag_ed), ('EFIT01', 'DIIID', 0), ('EFITRT1', 'DIIID', 0)):
+            if eqm.Open(self.shot, diag=diag, exp=exp, ed=ed) and np.size(eqm.t_eq) > 2:
+                break
+            warning('equilibrium %s for shot %d was not found, trying another one' % (diag, self.shot))
+        else:
+            raise IOError('no equilibrium found for shot %d' % self.shot)
+        eqm._read_pfm()
+        eqm._read_scalars()
+        psin = (eqm.pfm - eqm.psi0) / (eqm.psix - eqm.psi0)  # (R, Z, t)
+        return FluxEquilibrium(eqm.t_eq, eqm.Rmesh, eqm.Zmesh, np.moveaxis(psin, -1, 0),
+                               eqm.ssq['Rmag'], eqm.ssq['Zmag'])
 
-    def get_psi(self, tvec,xgridc, ygridc):
-        eqm = self.init_equ()
-        R,Z = np.meshgrid(xgridc,ygridc)
-        Psi = eqm.rz2rho(R[None],Z[None],tvec,coord_out='Psi')  
-      
-        return np.squeeze(np.sqrt(np.maximum(0,Psi)))
-    
-    def get_mag_contours(self,tvec,rho):
-        eqm = self.init_equ()
-        eqm.psi0 = eqm.t_eq*np.nan
-        eqm.eq_open=True        
-        
-        return eqm.rho2rz(rho**2, tvec,'Psi',True)  
-            
-  
-                
     def load_geom(self):
  
         global loader
@@ -386,125 +383,6 @@ np.sqrt(max(data))
         
         
         
-    def load_mag_equilibrium(self):
-        
-         #BUG!!!!  eqm do not support TRANSP CDF files with equlibrium
-         
-        eq_path = os.path.join(self.local_path,'geometry','DIIID','equilibrium','')
-
-        if not os.path.exists(eq_path):
-            os.mkdir(eq_path)
-
-        eq_path += 'MagField_fast_%d.npz'%self.shot
-
-        if not os.path.isfile(eq_path):
-            
-            if os.name == 'nt': #for windows!
-                os.system("""ssh  odstrcilt@cybele.gat.com -p 2039 " ssh omega 'module load intel; python /fusion/projects/codes/pytomo/load_eq.py %d %s'" """%(self.shot, self.mag_diag))
-                os.system('scp omega:/local-scratch/odstrcilt/MagField_fast_%d.npz   \\Users\\odstrcil\\tomography\\geometry\\DIIID\\equilibrium\\'%self.shot)
-                
-            else:
-          
-                print('No cached equilibrum file ' )
-                
-
-                
-                
-                
-                eq_diags = ((self.mag_diag,self.mag_exp,self.mag_ed),('EFIT01','DIIID',0),('EFITRT1','DIIID',0) )
-                
-                stat = False
-                
-                if self.PFM is None:
-                    from pytomo.machines.DIIID import map_equ
-                    if not hasattr(self,'eqm'):
-                        eqm = map_equ.equ_map(self.MDSconn)   
-                        
-                    for diag,mag_exp,mag_ed  in eq_diags:
-                        stat = eqm.Open(self.shot, diag=diag, exp=mag_exp, ed=mag_ed)
-                       
-                        if stat and np.size(eqm.t_eq) >2 : break
-                        warning('Warning: equlibrium for shot:%d diag:%s  exp:%s  ed:%d  was not found!! other will be used'%(self.shot,diag,mag_exp,mag_ed))
-
-                    if not stat:
-                        raise Exception('equlibrium for shot:%d diag:%s  exp:%s  ed:%d  was not found!! use another one'%(self.shot,self.mag_diag,self.mag_exp,self.mag_ed))
-                    mag_diag = self.mag_diag
-                    from pytomo.machines.DIIID.mag_equ import Equlibrium
-
-                    EQU = Equlibrium(self.MDSconn, eqm, self.shot, mag_diag,self.mag_exp,self.mag_ed)
-                else:
-                    eqm = self.init_equ()
-             
-                    from pytomo.machines.DIIID.mag_equ import Equlibrium
-
-                    EQU = Equlibrium(eqm = eqm) 
-                    mag_diag = 'EFIT'
-                
-    
-                
-                if 'TRA' in mag_diag:
-                    output = EQU.getTranspEquilibrium()
-                else:
-                    output = EQU.getStandartEquilibrium()
-                output[mag_diag] = mag_diag
-
-                
-                self.tsurf = output['tsurf']
-                self.surf_coeff = output['surf_coeff']
-                self.mag_axis = output
-                self.mag_axis['tvec'] = output['tvec_fast']
-            
-                try:
-                        
-                    pfm = np.copy(eqm.pfm)
-                    pfm-= eqm.psi0
-                    pfm/= (eqm.psix-eqm.psi0)
-                    pfm_tvec = eqm.t_eq
-                    pfm_R = eqm.Rmesh
-                    pfm_Z = eqm.Zmesh
-                    self.PFM = {'pfm':pfm,'t_eq':pfm_tvec,'Rmesh':pfm_R,'Zmesh':pfm_Z}
-                    output.update(self.PFM)
-                except:
-                    pass
-           
-           
-                np.savez_compressed(eq_path,diag=mag_diag,exp=self.mag_exp,
-                                ed=self.mag_ed,**output)
-
-
-                self.MDSconn.closeAllTrees()
-
-      
-        if os.path.isfile(eq_path) and not hasattr(self, 'surf_coeff'):
-            data = np.load(eq_path,allow_pickle=True)
-            self.tsurf = data['tsurf']
-            self.surf_coeff = data['surf_coeff']
-            mag_diag = data['diag'].item()
-            if isinstance(mag_diag,bytes): mag_diag = mag_diag.decode('utf-8')
-            if mag_diag != self.mag_diag and not (self.mag_diag == 'EQI' and mag_diag == 'EQH'):
-                warning('Warning: requested equilibrium differs from the stored: %s vs %s'%(mag_diag, self.mag_diag))
-
-            self.mag_axis = {'tvec':data['tvec_fast'], 'Rmag':data['Rmag'], \
-            'Zmag':data['Zmag'],'ahor':data['ahor'],'bver':data['bver']}
-            
-            if 'pfm' in data:
-                try:
-                    self.PFM = {'pfm':data['pfm'],'t_eq':data['pfm_tvec'],'Rmesh':data['pfm_R'],'Zmesh':data['pfm_Z']}
-                except:
-                    self.PFM = {'pfm':data['pfm'],'t_eq':data['t_eq'],    'Rmesh':data['Rmesh'],'Zmesh':data['Zmesh']}
-        
-        try:
-            self.mag_dt = np.amax(np.diff(self.mag_axis['tvec']))
-        except:
-            self.mag_dt = 1e-3
-            
-        self.mag_axis['Rmag'] = np.copy(self.surf_coeff[:,-1,0,0])
-        self.mag_axis['Zmag'] = np.copy(self.surf_coeff[:,-1,0,1])
-        self.surf_coeff[:,-1,0,:2] = 0
-        if np.size(self.mag_axis['ahor']) == 1 and (self.mag_axis['ahor'] is None or self.mag_axis['ahor'].item() is None):
-            self.mag_axis['ahor'] = np.ones_like(self.mag_axis['tvec'])
-            self.mag_axis['bver'] = np.ones_like(self.mag_axis['tvec'])
-
     def VesselStructures(self):
         self.struct_dict = {}
         
@@ -518,187 +396,6 @@ np.sqrt(max(data))
 
 
        
-    def mag_equilibrium(self, tvec, preferCache = True, dryRun = False, return_mean = False,
-                  surf_slice=slice(None,None),n_rho=60,n_theta=100,rho=None, radial_coordinate=None):
-    
-    
-        """ Method to load magnetic field (contours). Try to load from local cache, if it is not possible try 
-        to load from JET network and store it localy. Loaded field is only with limited precision (max 100 timeslices and it is interpolated)
-         
-        :param array tvec: Time vector  of requested  magnetic field
-        :param bool dryRun: Do not return interpolated field
-        :param bool preferCache: Use cached data if possible, it is faster
-
-        :var array magx, magy: Arrays of magnetic lines possitions
-        :var array tsurf: Time vector that belongs to ``magx``, ``magy``
-        :raises Asseration: No connection to JET network"
-        :rtype:  Coordinates of magnetic field interpolated to the requested time vector ``tvec``
-        """
-        
-                
-        def surf_polyval(rho,theta, p_rcos,p_zcos,p_rsin,p_zsin):
-            #evaluate equilibrium polynom
-            nmom = np.size(p_rcos,-1)
-            rho = np.atleast_1d(rho)
-
-            P = np.double(np.dstack((p_rcos,p_zcos,p_rsin,p_zsin)))
-            moments = np.zeros((nmom, 4, np.size(rho)))
-                
-            #horner scheme
-            for p in P:
-                moments *= rho[None,None]
-                moments += p[:,:,None]
-            
-
-            angle = np.outer(np.arange(nmom),theta )
-            C = np.cos(angle)
-            S = np.sin(angle)
-            r_plot = np.tensordot(moments[:,0].T,C,axes=([-1,0])) #rcos
-            r_plot+= np.tensordot(moments[:,2].T,S,axes=([-1,0])) #rsin
-            z_plot = np.tensordot(moments[:,1].T,C,axes=([-1,0])) #zcos
-            z_plot+= np.tensordot(moments[:,3].T,S,axes=([-1,0])) #zsin
-        
-            
-            return r_plot.T, z_plot.T
-
-
-        if rho is None:
-            rho = np.linspace(0,1,n_rho)#[surf_slice]
-        tvec = np.atleast_1d(tvec).astype('double')
-        
-
-      
-        tvec  =  np.copy(tvec)
-
-        tvec[tvec<self.tsurf[0]] = self.tsurf[0]
-        tvec[tvec>self.tsurf[-1]] = self.tsurf[-1]
-
-        
-        
-        ind  = slice(max(0,np.searchsorted( self.tsurf, tvec.min()-self.mag_dt*2)-1), 
-                     min(len(self.tsurf),np.searchsorted( self.tsurf, tvec.max()+self.mag_dt*2)+1))
-
-        from pytomo.shared_modules import MovingAveradge
-
-        theta = np.linspace(-np.pi,np.pi,n_theta)
-        fast_tvec = self.mag_axis['tvec']
-
-        #calculate separatrix
-        if len(tvec) > 1:
-            n_smooth = max(int(np.mean(np.diff(tvec))/np.mean(np.diff(fast_tvec))),1)
-        else:
-            n_smooth = sum((fast_tvec<tvec[-1]+self.mag_dt)&(fast_tvec>tvec[0]-self.mag_dt))
-    
-        surf_coeff = np.copy(self.surf_coeff[ind])
-        if np.any(np.isnan(surf_coeff)):
-            raise Exception('nans in surf_coeff!!')
-        
-        
-        tsurf = np.copy(self.tsurf[ind])
-
-        surf_coeff = interp1d(tsurf, surf_coeff,axis=0,copy=False, bounds_error=False, fill_value=np.nan)(tvec)
-
-        if return_mean:
-            ind_fast = slice(fast_tvec.searchsorted(tvec[0]-self.mag_dt),
-                             fast_tvec.searchsorted(tvec[-1]+self.mag_dt)+1)
-            
-            #print self.mag_axis['ahor']
-            ahor = np.atleast_1d(np.median(self.mag_axis['ahor'][ind_fast]))
-            bver = np.atleast_1d(np.median(self.mag_axis['bver'][ind_fast]))
-            R0   = np.atleast_1d(np.median(self.mag_axis['Rmag'][ind_fast]))
-            Z0   = np.atleast_1d(np.median(self.mag_axis['Zmag'][ind_fast]))
-            
-        else :
-            fast_tvec = fast_tvec
-
-            Dt = (tvec[-1]-tvec[0])/len(tvec)+(fast_tvec[-1]-fast_tvec[0])/fast_tvec.size
-            tmin = max(tvec[0],fast_tvec[0 ])#- Dt*(n_smooth+1)
-            tmax = min(tvec[-1],fast_tvec[-1])#+Dt*(n_smooth+1)
-            imin = len(fast_tvec)-(-fast_tvec[::-1]).searchsorted(-tmin)
-            imax = fast_tvec.searchsorted(tmax)
-            imin = max(0, imin-n_smooth-1 )
-            imax = min(len(fast_tvec), imax+n_smooth+1 ) #BUG can couse problems at the begining and end
-
-            ahor = MovingAveradge(np.double(np.copy(self.mag_axis['ahor'][imin:imax])),n_smooth)
-            bver = MovingAveradge(np.double(np.copy(self.mag_axis['bver'][imin:imax])),n_smooth)
-            R0   = MovingAveradge(np.double(np.copy(self.mag_axis['Rmag'][imin:imax])),n_smooth)
-            Z0   = MovingAveradge(np.double(np.copy(self.mag_axis['Zmag'][imin:imax])),n_smooth)
-            mag_tvec = fast_tvec[imin:imax]
-            
-            ahor = np.interp(tvec,mag_tvec, ahor)
-            bver = np.interp(tvec,mag_tvec, bver)
-            R0   = np.interp(tvec,mag_tvec,   R0)
-            Z0   = np.interp(tvec,mag_tvec,   Z0)
-                
-
-             
-        #renormalize almost circular  flux surfaces by fast equilibrium data
-        surf_coeff[...,0::2] *= ahor[:,None,None,None]
-        surf_coeff[...,1::2] *= bver[:,None,None,None]
-
-        surf_coeff[:,-1,0,0] += R0
-        surf_coeff[:,-1,0,1] += Z0
-        
-        
-        
-             
-        #apply shift from the config file
-        #input_parameters = read_config(self.local_path+'/tomography.cfg')
-       # self.magfield_shift_core = input_parameters['magfield_shift_core']
-       # self.magfield_shift_lcfs = input_parameters['magfield_shift_lcfs']
-      
-       # if hasattr( config, 'magfield_shift') and  config.magfield_shift != (0,0):
-        #    self.magfield_shift_core = config.magfield_shift
-        #    print('config shift')
-        #else:
-        #    self.magfield_shift_core = input_parameters['magfield_shift_core']
-    
-        #shift only the center, not the separatrix            
-        #surf_coeff[:,-1,0,:2] += self.magfield_shift_core
-        #s#urf_coeff[:,-2,0,:2] -= self.magfield_shift_core
-       # surf_coeff[:,-2,0,:2] += self.magfield_shift_lcfs
-
-
-        if np.any(np.isnan(surf_coeff)):
-            raise Exception('nans in surf_coeff!!')
-        
-        
-        if  return_mean:      
-            p_rcos,p_zcos,p_rsin,p_zsin = np.mean(surf_coeff, 0).T
-            magx,magy = surf_polyval( rho ,theta, p_rcos.T,p_zcos.T,p_rsin.T,p_zsin.T)
-
-        else:
-            p_rcos,p_zcos,p_rsin,p_zsin = surf_coeff.T
-            p_rcos,p_zcos,p_rsin,p_zsin = p_rcos.T,p_zcos.T,p_rsin.T,p_zsin.T
-            
-            magx = np.empty((np.size(theta), np.size(rho),np.size(tvec)),dtype='single')
-            magy = np.empty((np.size(theta), np.size(rho),np.size(tvec)),dtype='single')
-            
-
-            for it, t in enumerate(tvec): #slowest
-                magx[:,:,it],magy[:,:,it] = surf_polyval( rho ,theta, p_rcos[it],p_zcos[it],p_rsin[it],p_zsin[it])
-
-   
-        if np.any(np.isnan(magx)):
-            raise Exception('nans in mag. surfaces!!')
-        
-        
-        if radial_coordinate is None: radial_coordinate = self.radial_coordinate
-        
-        if radial_coordinate == 'r_a'  and np.size(rho)>1:
-            self.convert_rho_2_r_a(rho, magx,magy)
-        
-        if radial_coordinate == 'r_V'  and np.size(rho)>1:
-            self.convert_rho_2_r_V(rho, magx,magy)
-        
-        
-
-        
-        return rho,magx, magy
-        
-        
-
-        
     def bremsstrahlung_power(self,n_e, T_e,Zeff):
         '''
         Calculate the radiation power density from bremsstrahlung radiation.

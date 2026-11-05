@@ -104,18 +104,15 @@ def get_bd_mat(tokamak, nx=None, ny=None, boundary=None,time=None, bbox=None):
 
 
 	
-def get_rho_field_mat(tokamak, tvec,nx=None, ny=None,   extrapolate = 0,  boundary = None):
+def get_rho_field_mat(tokamak, tvec, nx=None, ny=None, extrapolate=0, boundary=None):
+    """Radial coordinate (tokamak.radial_coordinate) on the pixel centres, (ny, nx) for a
+    single time or (len(tvec), ny, nx).
+
+    Computed directly from the poloidal flux; outside the separatrix rho > 1 (the private flux
+    region is mirrored to rho > 1). With extrapolate == 0 values outside are capped at 1.05
+    (the region outside the plasma is flat), otherwise rho continues outside. Unsupported legacy
+    machines without a flux matrix use the old interpolation of flux surfaces.
     """
-    Load all annulus for given magnetic field and create matrix of size nx*ny
-
-    :param class tokamak: ``Class`` of  tokamak with all important data.
-    :param int nx, ny:  orizuntal and verticla grid resolution
-    :param array magx, magy: Coordinates of magnetic field
-    :param float extrapolate: extrapolate magnetic flux surface outside of the fluxsurfaces
-    :param array boundary:  array of coordinates point on boundary.
-
-    """
-
     if nx is None: nx = tokamak.nx
     if ny is None: ny = tokamak.ny
 
@@ -126,11 +123,17 @@ def get_rho_field_mat(tokamak, tvec,nx=None, ny=None,   extrapolate = 0,  bounda
     ygridc = (ygridc[1:]+ygridc[:-1])/2
 
          
-    try:
-        if tokamak.use_pfm:
-            return tokamak.get_psi(tvec,xgridc, ygridc)
-    except:
-        pass
+    if hasattr(tokamak, 'load_equilibrium'):
+        from pytomo.core.equilibrium import from_rho_pol
+        tvec = np.atleast_1d(tvec)
+        psin = tokamak.psin_grid(tvec, nx, ny)
+        rho_pol = np.sqrt(np.maximum(psin, 0))
+        mapping = tokamak.equilibrium.mapping(tokamak.radial_coordinate, tvec.min(), tvec.max())
+        rho = from_rho_pol(rho_pol, mapping).astype(np.float32)
+        rho[np.isnan(rho)] = np.nanmax(rho) if np.isfinite(rho).any() else 1.05
+        if not extrapolate:
+            np.minimum(rho, 1.05, out=rho)
+        return rho
 
     mag_rhop,fieldx, fieldy = tokamak.mag_equilibrium(tvec, return_mean = False)
 

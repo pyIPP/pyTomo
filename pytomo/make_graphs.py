@@ -596,7 +596,7 @@ def make_graphs(input_data, plot_svd = False):
         plot_details['mag_field'] = True
         plot_details['mag_field_rhop'] = rhop
 
-        if 'plot_surfaces_outer' in inputs and inputs['plot_surfaces_outer'] and tokamak.use_pfm:
+        if inputs.get('plot_surfaces_outer') and hasattr(tokamak, 'load_equilibrium'):
 
             rho_out = np.linspace(1,1.1,5)
             magr_out, magz_out = tokamak.get_mag_contours(tvec,rho_out)
