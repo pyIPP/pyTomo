@@ -1147,6 +1147,7 @@ class MainWindow(QMainWindow):
         self.impurities = self.impur_box.isChecked()
         self.postprocessing |= self.impurities
         self.tok_index = self.chooseTokamak.currentIndex()
+        self.diagnostic = config.DIAGNOSTICS[self.tok_index]
         self.enable_output = self.enableOutput.isChecked()
         self.positive_constrain = self.Positivity.isChecked()
         self.rgmin = 10**(-self.mfi_positivity.value())

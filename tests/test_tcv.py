@@ -13,11 +13,11 @@ def rel(a, b):
 
 
 def xtomo_inputs():
-    return dict(TCV_INPUTS, tok_index=15, tmin=T0, tmax=T0 + 0.002)   # 5 kHz -> 11 slices
+    return dict(TCV_INPUTS, diagnostic="TCV_XTOMO", tmin=T0, tmax=T0 + 0.002)   # 5 kHz -> 11 slices
 
 
 def bolo_inputs():
-    return dict(TCV_INPUTS, tok_index=17, tmin=T0, tmax=T0 + 0.005)   # 2 kHz -> 11 slices
+    return dict(TCV_INPUTS, diagnostic="TCV_BOLO", tmin=T0, tmax=T0 + 0.005)   # 2 kHz -> 11 slices
 
 
 @pytest.fixture

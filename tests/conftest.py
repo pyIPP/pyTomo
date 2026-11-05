@@ -54,7 +54,7 @@ def d3d_server():
 def default_inputs(**kw):
     from pytomo import pytomo; from pytomo import config
     inputs = pytomo.loadSetting()
-    inputs.update(tok_index=21, shot=D3D_SHOT, tmin=2.0, tmax=2.05, n_cpu=2,
+    inputs.update(diagnostic='D3D_SXR', shot=D3D_SHOT, tmin=2.0, tmax=2.05, n_cpu=2,
                   enable_output=False, save_profiles=True)
     inputs.update(kw)
     config.normalize_options(inputs)  # accept old numeric codes in tests too
@@ -162,7 +162,7 @@ def load_tokamak(**kw):
 def get_tokamak(**kw):
     # ASDEX (like DIIID) keeps its loader in a module global: keep one object per machine
     key = tuple(sorted(kw.items()))
-    name = {9: 'ASDEX', 11: 'ASDEX', 15: 'TCV', 17: 'TCV'}.get(kw['tok_index'], 'other')
+    name = kw['diagnostic'].split('_')[0]
     if _loaded.get(name, (None,))[0] != key:
         _loaded[name] = key, load_tokamak(**kw)
     return _loaded[name][1]

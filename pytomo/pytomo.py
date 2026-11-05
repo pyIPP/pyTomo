@@ -54,6 +54,7 @@ for tomography and command-line interface. All functions should be fully accesib
 
 
 
+import argparse
 from pytomo import config
 
 import sys,os
@@ -83,42 +84,13 @@ def loadSetting( Reload = False):
     :var bool solid_parallel: Use faster parallel solve, but unbreakable and without progressbar in GUI
     :var int nx:        Number of pixels in X axis
     :var int ny:        Number of pixels in Y axis
-    :var int tok_index: Index of choosen tokamak, possible indexes are following:
+    :var str diagnostic: Diagnostic name, e.g. ``D3D_SXR``, ``D3D_SXR_fast``, ``D3D_BOLO``,
+                        ``AUG_SXR``, ``TCV_XTOMO`` (see ``config.DIAGNOSTICS``; the position in
+                        that tuple is the old numeric ``tok_index``, still accepted)
 
-        
-                        ``0-1    Golem`` - bolometry, camera 
-
-                        ``2-4    COMPASS`` - BOLO, SXR, camera
-
-                        ``5-8    JET`` - SXR-slow, SXR-fast, bolo, neutrons
-
-                        ``9-12    ASDEX`` - SXR,SXRfast, bolo,axuv
-
-                        ``13-14    ToreSupra`` - SXR, Camera
-                        
-                        ``15-20    TCV`` - XTOMO, AXUV, BOLO, DMPX , FIR,XTEPRO
-                        ``21-25    DIII-D`` - SXR,  SXR fast,BOLO ,DISRAD
-
-                        
-
-    :var int regularization: Apriory regularization used for minimalization, indexes are following:
-
-                        ``0    MFI``
-s
-                        ``1    Anisotropic MFI``
-
-                        ``2    MDIFF``
-
-                        ``3    Anis. MDIFF``
-
-                        ``4    Energy ``
-                        
-                        ``5    Isotropic MNGR``
-                        
-                        ``6    Anisotropic MNGR``
-                        
-                        ``7    Anisotropic Imgesson``
-
+    :var str regularization: ``mfi_iso``, ``mfi_aniso``, ``mdiff_iso``, ``mdiff_aniso``,
+                        ``max_entropy``, ``mngr_iso``, ``mngr_aniso``, ``imgesson``
+                        (old numeric codes 0-7 in this order are still accepted)
 
     :var bool boundary:    Allow regularization with boundary => The reconstruction will be zero on the boundary
     :var bool plot_all:  Plot each timeslice separately. It can be slow
@@ -276,6 +248,156 @@ class pytomo_class:
  
         
 
+def parse_command_line(inputs, argv=None):
+    """Update `inputs` (from the configuration file) with the command line `argv`.
+    Precedence: configuration file < config.DIAGNOSTIC_DEFAULTS < command line."""
+    parser = argparse.ArgumentParser(description='Perform tomographic recontruction', 
+                                     formatter_class=argparse.RawDescriptionHelpFormatter,  epilog='''
+        Example:
+        pytomo -t D3D_SXR -d 5 -w 1,2,3 --reconstruct=1 163303
+        pytomo -t D3D_BOLO -G 163303        (bolometer defaults of the former pytomo_bolo.sh)
+        pytomo -v -t AUG_SXR -d 5 -w 1:5 -S mfi_iso -R 1 -G 30579
+        pytomo or pytomo [ options ] -G [shot] => start GUI
+
+    If an option is not defined, program will use inputs from previous run or default options.
+    For more information read the source code or contact me at odstrcilt@fusion.gat.com''')
+
+
+    parser.add_argument('shot', metavar='PULSE', help='Number of pulse', type=int, default=inputs['shot'])
+    parser.add_argument("-v", "--verbose", "--debug", help=" Set up verbose output on command-line",
+                        action='store_true', dest='DEBUG')
+    parser.add_argument("-o", "--output", dest='output_path', default=inputs['output_path'],
+                        type=str,  help="Path were are printable plots saved")
+    parser.add_argument('--enable_output',action='store_true', dest='enable_output',
+                        default=inputs['enable_output'], help="Create plots in printable quality (pdf)")
+    parser.add_argument("-n", "--noboundary", action='store_const',const=-1,   default=inputs['boundary'],
+                        dest='boundary' , help="Do not zero emissivity out of boundary" )
+    parser.add_argument("-b", "--boundary",  type=float, default=inputs['boundary'], dest='boundary',
+                        help="Boundary regularization (0 = off)" )
+    parser.add_argument("-s", "--separated-plots", action='store_true', default=inputs['plot_all'],
+                        dest='plot_all', help="Plot each timeslice separately. It can be slow"  )
+    parser.add_argument("--solver", default=inputs['solver'],
+                        help='linear solver: %s (default %%(default)s)' % ', '.join(config.SOLVERS))
+    parser.add_argument("--solver_precision", default=inputs.get('solver_precision', 'float64'),
+                        choices=('float64', 'float32'),
+                        help='precision of the decomposition and regularization search (default %(default)s)')
+    parser.add_argument("--ratiosolver", default=inputs['ratiosolver'],
+                        help='solver for the self-calibration of camera ratios: %s' % ', '.join(config.PRESOLVERS))
+    parser.add_argument("--presolver", default=inputs['presolver'],
+                        help='solver of the initial guess (background removal, rotation tomography): %s'
+                        % ', '.join(config.PRESOLVERS))
+    parser.add_argument("--lambda_solver", dest='lambda_solver', default=inputs['lambda_solver'] ,
+                        type=str, help='Method to find optimal regularization parameter,'+\
+                            ' gcv, press, chi2, or any number between 0 and 1 for manual regularization')
+    parser.add_argument("--phantom", dest='use_phantom_data', default=inputs['use_phantom_data'] ,
+                        type=str, help='Use artificial phantom instead of a real data:'+\
+                        ' Asymmetric, Hollow,Gaussian, Hamming,Flat,Peaked ,shepp_logan,Asymmetric_full,snake,mode')
+    parser.add_argument("-S", "--regularization", default=inputs['regularization'],
+                        help="regularization: %s (default %%(default)s)" % ', '.join(config.REGULARIZATIONS))
+    parser.add_argument("-t", "--tokamak", "--diagnostic", dest='diagnostic',
+                        default=inputs.get('diagnostic') or inputs['tok_index'],
+                        help="diagnostic: %s (supported); legacy: %s; or the old numeric index"
+                        % (', '.join(config.SUPPORTED_DIAGNOSTICS),
+                           ', '.join(d for d in config.DIAGNOSTICS if d not in config.SUPPORTED_DIAGNOSTICS)))
+    parser.add_argument("-B", "--rapid_blocks", type=int, dest='rapid_blocks',
+                        default=inputs['rapid_blocks'] , help="number of blocks for rapid methods")
+    parser.add_argument("-x", "--nx" , default=inputs['nx'] , type=int, help="Horizontal resolution")
+    parser.add_argument( "-y", "--ny",  default=inputs['ny'],  type=int, help="Vertical resolution")
+    parser.add_argument("--tmin", default=inputs['tmin'],  type=float, help=" Beginning of reconstruction")
+    parser.add_argument("--tmax", default=inputs['tmax'], type=float, help="End of reconstruction" )
+    parser.add_argument("-w", "--wrong_dets" ,  nargs='*', default=inputs['wrong_dets'],metavar='WRONG DET',
+                        dest='wrong_dets', help="List of wrong detectors that are ignored, starts from 0 !")
+    parser.add_argument("-d",  "--data_smooth", default=inputs['data_smooth'],type=float, dest='data_smooth'
+                        ,help="Use moving average for input data over `n` bins" )
+    parser.add_argument("-R", "--reconstruct" , default=inputs['reconstruct'],  dest='reconstruct',
+                        type=int, help='Perform tomographic reconstruction (0/1)' )
+    parser.add_argument("-P", "--preview",  default=inputs['show_preview'], dest='show_preview',
+                        action='store_true', help="Show preview and quit")
+    parser.add_argument("-G", "--gui", default=inputs['gui'], action='store_true' , 
+                        help='Start graphical interface')
+    parser.add_argument("-D", "--deriv", default=inputs['deriv'], action='store_true' , 
+                        help='Plot graph of derivation')
+    parser.add_argument("-r","--proj", default=inputs['plot_projection'], action='store_true' , 
+                        help='Plot the projection space')
+    
+    parser.add_argument("-a", "--danis",default=inputs['danis'], type=float, 
+                        help="Ratio of anisotropic matrices, B = sigmoid(-n)*Bperp+sigmoid(n)*Bpar "+\
+                            " => The bigger number the more will reconstruction follow "+\
+                                "the field For MFI is recommended ~ 4"  )
+    parser.add_argument("-e", "--errorscale",default=inputs['error_scale'], dest='error_scale',
+                        type=float , help=" Scale the expected errors, The higher number"+\
+                            " the smoother reconstruction. Original value is 1")
+    parser.add_argument("-p", "--sparallel", default=inputs['solid_parallel'], dest='solid_parallel'
+                        ,action='store_true', help="Use faster parallel solve, but "+\
+                            "unbreakable and without progressbar in GUI" )
+    parser.add_argument("--postprocessing", default=inputs['postprocessing'], dest='postprocessing'
+                        ,action='store_true', help='Perform postprocessing -- '+\
+                            'total emissivity, position of center of emissivity, entropy, smoothness'  )
+    parser.add_argument("--asymmetry", default=inputs['asymmetry'], dest='asymmetry',action='store_true',
+                        help='Compute asymmetries of the SXR profile '  )
+    parser.add_argument("--plot_svd",action='store_true' , default=inputs['plot_svd'] ,
+                        help='Substract first mode of SVD from plotted results')
+    parser.add_argument('--plot_poloidal_spectrum', action='store_true' , default=inputs['plot_poloidal_spectrum'],
+                        help='Plot a poloidal mode spectrum as function of the radius')
+    parser.add_argument('-u', '--undersampling',  dest="data_undersampling",
+                        default=inputs['data_undersampling'], help=" Use every `n`-th snapshot" , type=int)
+    parser.add_argument( '--sx',  default=0, 
+                        help="Shift of magnetic field in X", type=float )
+    parser.add_argument( '--sy',  default=0, 
+                        help="Shift of magnetic field in Y" , type=float)
+    parser.add_argument("--rem_back",  default=inputs['rem_back'], dest='rem_back',
+                        action='store_true', help="Remove background from the reconstruction")
+    parser.add_argument("--ifishmax", dest='ifishmax', default=inputs['ifishmax'],
+                        type=int , help="Maximal number of MFI iterations")
+    parser.add_argument( '--transform_order_a', default=inputs['transform_order_a'],type=int,
+                        dest='transform_order_a', help="Angular order of transform basic vectors")
+    parser.add_argument( '--transform_order_r', default=inputs['transform_order_r'],dest='transform_order_r',
+                        help="Radial order of transform basic vectors" , type=int)
+    parser.add_argument('-T', '--transform', default=inputs['transform_index'],dest='transform_index',
+                        help="""Select orhogonal transformation - 0 - None, 1 - Abel, 2 - Cormack, 
+                        3 - Fourier-Bessel""", type=int)
+                        #, 4 - zoom, 5- artificial, 6 - in-out asymmetry, 7 - even polynom""" , type=int)
+    parser.add_argument('--prune_dets', default=inputs['prune_dets'],dest='prune_dets',
+                        help="Use only each n-th detector (for cameras)" , type=int)
+    parser.add_argument('--plot_loglin', default=inputs['plot_loglin'],dest='plot_loglin',
+                        action='store_true', help="Plot resultes in lin/log scale" )
+    parser.add_argument('--sawtooths', default=inputs['sawtooths'],dest='sawtooths',
+                        help="Use sawtooth detection algorithm" , action='store_true')
+    parser.add_argument('--output_type', default=inputs['output_type'],dest='output_type',
+                        help="file type of the plots when output is enable" , type=str)
+    parser.add_argument('--positive_constrain', default=inputs['positive_constrain'],action='store_true',
+                        dest='positive_constrain', help="force solution to be positive '+\
+                        '(not compatible with solver 0 and 1)" )
+    parser.add_argument('--impurities', default=inputs['impurities'],action='store_true',
+                    dest='impurities', help="Impurity analysis from SXR" )
+    
+    parser.add_argument( "--dpi" , default=inputs['dpi'] , type=int, help="Resolution of the figures")
+    parser.add_argument( "--img_size",  default=inputs['img_size'],  type=int, help="Size of the figures")
+    parser.add_argument( "--tmp_folder",  default=inputs['tmp_folder'],  type=str, help="Temporal folder")
+
+    
+    
+    
+    # precedence: configuration file < diagnostic defaults < command line
+    args = parser.parse_args(argv)
+    try:
+        diagnostic = config.option_name(args.diagnostic, config.DIAGNOSTICS, option='diagnostic')
+    except ValueError as e:
+        parser.error(str(e))
+    parser.set_defaults(**config.DIAGNOSTIC_DEFAULTS.get(diagnostic, {}))
+    args = parser.parse_args(argv)
+    inputs['tok_index'] = None
+
+    for a in vars(args):
+        inputs[a] = getattr(args,a)
+    try:
+        config.normalize_options(inputs)
+    except ValueError as e:
+        parser.error(str(e))
+
+    return args
+
+
 def main():
     """
     Main function, process options from command-line and calls other submodules.
@@ -284,7 +406,6 @@ def main():
     :raises: None
 
     """
-    import argparse
     #on JET must  be used Qt4Agg backend
     #matplotlib.rcParams['backend'] = 'Agg'  #choose one of GTK GTKAgg GTKCairo CocoaAgg FltkAgg MacOSX QtAgg Qt4Agg TkAgg WX WXAgg Agg Cairo GDK PS PDF SVG
         # !! with no X use Agg !! 
@@ -372,146 +493,7 @@ def main():
     if 'img_size' not in inputs: inputs['img_size'] = 6
 
 
-    parser = argparse.ArgumentParser(description='Perform tomographic recontruction', 
-                                     formatter_class=argparse.RawDescriptionHelpFormatter,  epilog='''
-        Example:
-        pytomo  -d 5 -w 1,2,3  --reconstruct=1 30579
-        pytomo -v  -d 5 -w 1:5  -S 4 -R 1 -G  30579
-        pytomo --verbose  --data_smooth=5 --wrong_dets=1,2,3,4 --regularization=0 -G 30579
-        pytomo  or pytomo [ options ] -G [shot] => start GUI
-
-    If an option is not defined, program will use inputs from previous run or default options.
-    For more information read the source code or contact me at odstrcilt@fusion.gat.com''')
-
-
-    parser.add_argument('shot', metavar='PULSE', help='Number of pulse', type=int, default=inputs['shot'])
-    parser.add_argument("-v", "--verbose", "--debug", help=" Set up verbose output on command-line",
-                        action='store_true', dest='DEBUG')
-    parser.add_argument("-o", "--output", dest='output_path', default=inputs['output_path'],
-                        type=str,  help="Path were are printable plots saved")
-    parser.add_argument('--enable_output',action='store_true', dest='enable_output',
-                        default=inputs['enable_output'], help="Create plots in printable quality (pdf)")
-    parser.add_argument("-n", "--noboundary", action='store_const',const=-1,   default=inputs['boundary'],
-                        dest='boundary' , help="Do not zero emissivity out of boundary" )
-    parser.add_argument("-b", "--boundary",  type=float, default=inputs['boundary'], dest='boundary',
-                        help="Boundary regularization (0 = off)" )
-    parser.add_argument("-s", "--separated-plots", action='store_true', default=inputs['plot_all'],
-                        dest='plot_all', help="Plot each timeslice separately. It can be slow"  )
-    parser.add_argument("--solver", default=inputs['solver'],
-                        help='linear solver: %s (default %%(default)s)' % ', '.join(config.SOLVERS))
-    parser.add_argument("--solver_precision", default=inputs.get('solver_precision', 'float64'),
-                        choices=('float64', 'float32'),
-                        help='precision of the decomposition and regularization search (default %(default)s)')
-    parser.add_argument("--ratiosolver", default=inputs['ratiosolver'],
-                        help='solver for the self-calibration of camera ratios: %s' % ', '.join(config.PRESOLVERS))
-    parser.add_argument("--presolver", default=inputs['presolver'],
-                        help='solver of the initial guess (background removal, rotation tomography): %s'
-                        % ', '.join(config.PRESOLVERS))
-    parser.add_argument("--lambda_solver", dest='lambda_solver', default=inputs['lambda_solver'] ,
-                        type=str, help='Method to find optimal regularization parameter,'+\
-                            ' gcv, press, chi2, or any number between 0 and 1 for manual regularization')
-    parser.add_argument("--phantom", dest='use_phantom_data', default=inputs['use_phantom_data'] ,
-                        type=str, help='Use artificial phantom instead of a real data:'+\
-                        ' Asymmetric, Hollow,Gaussian, Hamming,Flat,Peaked ,shepp_logan,Asymmetric_full,snake,mode')
-    parser.add_argument("-S", "--regularization", default=inputs['regularization'],
-                        help="regularization: %s (default %%(default)s)" % ', '.join(config.REGULARIZATIONS))
-    parser.add_argument("-t", "--tokamak", dest='tok_index',default=inputs['tok_index'],  type=int, 
-                help="Index of choosen tokamak, possible indexes are following:0:"+\
-                    "Golem - BOLO    1:Golem - Camera    2:COMPASS - BOLO    "+\
-                        "3:COMPASS - SXR    4:COMPASS Camera    5:JET - slow SXR "+\
-                    "   6:JET - fast SXR  7:JET - neutrons    8:JET - BOLO  "+\
-                    "  9:ASDEX SXR    10:ASDEX SXR_fast    11:ASDEX BOLO  "+\
-                    "  12:ASDEX AXUV     13:Tore Supra - SXR    14:ToreSupra Camera "\
-                    "15 TCV:XTOMO     16 TCV:AXUV     17  TCV:BOLO   18 TCV:DMPX    "\
-                    "19 TCV:FIR    20 TCV:XTEPRO    21 DIII-D:SXR   "\
-                    "22 DIII-D:SXR fast  23:DIII-D:BOLO  24:DIII-D:DISRAD ")
-    parser.add_argument("-B", "--rapid_blocks", type=int, dest='rapid_blocks',
-                        default=inputs['rapid_blocks'] , help="number of blocks for rapid methods")
-    parser.add_argument("-x", "--nx" , default=inputs['nx'] , type=int, help="Horizontal resolution")
-    parser.add_argument( "-y", "--ny",  default=inputs['ny'],  type=int, help="Vertical resolution")
-    parser.add_argument("--tmin", default=inputs['tmin'],  type=float, help=" Beginning of reconstruction")
-    parser.add_argument("--tmax", default=inputs['tmax'], type=float, help="End of reconstruction" )
-    parser.add_argument("-w", "--wrong_dets" ,  nargs='*', default=inputs['wrong_dets'],metavar='WRONG DET',
-                        dest='wrong_dets', help="List of wrong detectors that are ignored, starts from 0 !")
-    parser.add_argument("-d",  "--data_smooth", default=inputs['data_smooth'],type=float, dest='data_smooth'
-                        ,help="Use moving average for input data over `n` bins" )
-    parser.add_argument("-R", "--reconstruct" , default=inputs['reconstruct'],  dest='reconstruct',
-                        type=int, help='Perform tomographic reconstruction (0/1)' )
-    parser.add_argument("-P", "--preview",  default=inputs['show_preview'], dest='show_preview',
-                        action='store_true', help="Show preview and quit")
-    parser.add_argument("-G", "--gui", default=inputs['gui'], action='store_true' , 
-                        help='Start graphical interface')
-    parser.add_argument("-D", "--deriv", default=inputs['deriv'], action='store_true' , 
-                        help='Plot graph of derivation')
-    parser.add_argument("-r","--proj", default=inputs['plot_projection'], action='store_true' , 
-                        help='Plot the projection space')
-    
-    parser.add_argument("-a", "--danis",default=inputs['danis'], type=float, 
-                        help="Ratio of anisotropic matrices, B = sigmoid(-n)*Bperp+sigmoid(n)*Bpar "+\
-                            " => The bigger number the more will reconstruction follow "+\
-                                "the field For MFI is recommended ~ 4"  )
-    parser.add_argument("-e", "--errorscale",default=inputs['error_scale'], dest='error_scale',
-                        type=float , help=" Scale the expected errors, The higher number"+\
-                            " the smoother reconstruction. Original value is 1")
-    parser.add_argument("-p", "--sparallel", default=inputs['solid_parallel'], dest='solid_parallel'
-                        ,action='store_true', help="Use faster parallel solve, but "+\
-                            "unbreakable and without progressbar in GUI" )
-    parser.add_argument("--postprocessing", default=inputs['postprocessing'], dest='postprocessing'
-                        ,action='store_true', help='Perform postprocessing -- '+\
-                            'total emissivity, position of center of emissivity, entropy, smoothness'  )
-    parser.add_argument("--asymmetry", default=inputs['asymmetry'], dest='asymmetry',action='store_true',
-                        help='Compute asymmetries of the SXR profile '  )
-    parser.add_argument("--plot_svd",action='store_true' , default=inputs['plot_svd'] ,
-                        help='Substract first mode of SVD from plotted results')
-    parser.add_argument('--plot_poloidal_spectrum', action='store_true' , default=inputs['plot_poloidal_spectrum'],
-                        help='Plot a poloidal mode spectrum as function of the radius')
-    parser.add_argument('-u', '--undersampling',  dest="data_undersampling",
-                        default=inputs['data_undersampling'], help=" Use every `n`-th snapshot" , type=int)
-    parser.add_argument( '--sx',  default=0, 
-                        help="Shift of magnetic field in X", type=float )
-    parser.add_argument( '--sy',  default=0, 
-                        help="Shift of magnetic field in Y" , type=float)
-    parser.add_argument("--rem_back",  default=inputs['rem_back'], dest='rem_back',
-                        action='store_true', help="Remove background from the reconstruction")
-    parser.add_argument("--ifishmax", dest='ifishmax', default=inputs['ifishmax'],
-                        type=int , help="Maximal number of MFI iterations")
-    parser.add_argument( '--transform_order_a', default=inputs['transform_order_a'],type=int,
-                        dest='transform_order_a', help="Angular order of transform basic vectors")
-    parser.add_argument( '--transform_order_r', default=inputs['transform_order_r'],dest='transform_order_r',
-                        help="Radial order of transform basic vectors" , type=int)
-    parser.add_argument('-T', '--transform', default=inputs['transform_index'],dest='transform_index',
-                        help="""Select orhogonal transformation - 0 - None, 1 - Abel, 2 - Cormack, 
-                        3 - Fourier-Bessel""", type=int)
-                        #, 4 - zoom, 5- artificial, 6 - in-out asymmetry, 7 - even polynom""" , type=int)
-    parser.add_argument('--prune_dets', default=inputs['prune_dets'],dest='prune_dets',
-                        help="Use only each n-th detector (for cameras)" , type=int)
-    parser.add_argument('--plot_loglin', default=inputs['plot_loglin'],dest='plot_loglin',
-                        action='store_true', help="Plot resultes in lin/log scale" )
-    parser.add_argument('--sawtooths', default=inputs['sawtooths'],dest='sawtooths',
-                        help="Use sawtooth detection algorithm" , action='store_true')
-    parser.add_argument('--output_type', default=inputs['output_type'],dest='output_type',
-                        help="file type of the plots when output is enable" , type=str)
-    parser.add_argument('--positive_constrain', default=inputs['positive_constrain'],action='store_true',
-                        dest='positive_constrain', help="force solution to be positive '+\
-                        '(not compatible with solver 0 and 1)" )
-    parser.add_argument('--impurities', default=inputs['impurities'],action='store_true',
-                    dest='impurities', help="Impurity analysis from SXR" )
-    
-    parser.add_argument( "--dpi" , default=inputs['dpi'] , type=int, help="Resolution of the figures")
-    parser.add_argument( "--img_size",  default=inputs['img_size'],  type=int, help="Size of the figures")
-    parser.add_argument( "--tmp_folder",  default=inputs['tmp_folder'],  type=str, help="Temporal folder")
-
-    
-    
-    
-    args = parser.parse_args()
-
-    for a in vars(args):
-        inputs[a] = getattr(args,a)
-    try:
-        config.normalize_options(inputs)
-    except ValueError as e:
-        parser.error(str(e))
+    args = parse_command_line(inputs)
 
     if inputs['error_scale'] <= 0: inputs['error_scale'] = 1e-2
  

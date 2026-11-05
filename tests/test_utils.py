@@ -33,9 +33,10 @@ def test_phantom_profiles_by_name():
 
 def test_option_names():
     from pytomo import config
-    inp = dict(solver=3, presolver=0, ratiosolver='qr', regularization='7')
+    inp = dict(solver=3, presolver=0, ratiosolver='qr', regularization='7', tok_index=23)
     config.normalize_options(inp)
-    assert inp == dict(solver='svd2', presolver='none', ratiosolver='qr', regularization='imgesson')
+    assert inp == dict(solver='svd2', presolver='none', ratiosolver='qr', regularization='imgesson',
+                       diagnostic='D3D_BOLO', tok_index=23)
     for bad in (dict(solver=2), dict(solver='gev')):
         with pytest.raises(ValueError):
             config.option_name(bad['solver'], config.SOLVERS, config.LEGACY_SOLVERS, 'solver')

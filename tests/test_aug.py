@@ -5,8 +5,8 @@ import pytest
 from conftest import AUG_INPUTS, get_tokamak, reconstruct, phantom_grid
 
 T0 = 2.0  # flat top of the synthetic shot
-SXR = dict(AUG_INPUTS, tok_index=9, tmin=T0, tmax=T0 + 0.004)   # 5 kHz -> 21 time slices
-BOLO = dict(AUG_INPUTS, tok_index=11, tmin=T0, tmax=T0 + 0.01)  # 1 kHz -> 11 time slices
+SXR = dict(AUG_INPUTS, diagnostic="AUG_SXR", tmin=T0, tmax=T0 + 0.004)   # 5 kHz -> 21 time slices
+BOLO = dict(AUG_INPUTS, diagnostic="AUG_BOLO", tmin=T0, tmax=T0 + 0.01)  # 1 kHz -> 11 time slices
 
 
 def rel(a, b):

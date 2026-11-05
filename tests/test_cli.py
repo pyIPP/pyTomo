@@ -16,7 +16,7 @@ def test_cli_reconstruction_writes_profiles(d3d_server, monkeypatch):
     inputs = default_inputs()
     for f in glob.glob(os.path.join(inputs['tmp_folder'], 'Emissivity_*.npz')):
         os.remove(f)
-    argv = ['pytomo', str(D3D_SHOT), '-t', '21', '--tmin', '2.0', '--tmax', '2.02',
+    argv = ['pytomo', str(D3D_SHOT), '-t', 'D3D_SXR', '--tmin', '2.0', '--tmax', '2.02',
             '-R', '1', '-S', '1', '--solver', '3', '-x', '80', '-y', '120']
     monkeypatch.setattr(sys, 'argv', argv)
     pytomo.main()
@@ -35,3 +35,34 @@ def test_cli_rejects_unknown_solver(d3d_server, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         pytomo.main()
     assert 'unknown solver' in capsys.readouterr().err
+
+
+def _parse(argv):
+    from pytomo import pytomo
+    inputs = default_inputs()
+    pytomo.parse_command_line(inputs, [str(D3D_SHOT)] + argv)
+    return inputs
+
+
+def test_diagnostic_by_name_or_legacy_index(d3d_server):
+    for arg in ('D3D_SXR_fast', '22'):
+        inputs = _parse(['-t', arg])
+        assert inputs['diagnostic'] == 'D3D_SXR_fast' and inputs['tok_index'] == 22
+
+
+def test_diagnostic_defaults_and_precedence(d3d_server):
+    """D3D_BOLO takes the options of the former pytomo_bolo.sh; the command line still wins."""
+    bolo = _parse(['-t', 'D3D_BOLO'])
+    assert (bolo['lambda_solver'], bolo['data_undersampling'], bolo['regularization'],
+            bolo['boundary'], bolo['rapid_blocks']) == ('0.2', 5, 'imgesson', 0, 16)
+    override = _parse(['-t', 'D3D_BOLO', '-S', 'mfi_iso', '-u', '2'])
+    assert override['regularization'] == 'mfi_iso' and override['data_undersampling'] == 2
+    sxr = _parse(['-t', 'D3D_SXR'])        # no defaults: configuration file values
+    assert sxr['regularization'] == default_inputs()['regularization']
+
+
+def test_cli_rejects_unknown_diagnostic(d3d_server, capsys):
+    import pytest
+    with pytest.raises(SystemExit):
+        _parse(['-t', 'D3D_HXR'])
+    assert 'unknown diagnostic' in capsys.readouterr().err
