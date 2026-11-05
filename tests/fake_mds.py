@@ -17,11 +17,21 @@ import numpy as np
 
 
 class _Result:
+    """Minimal MDSplus.Data: `.data()`, and numpy/int/float conversion as used by the TCV code."""
     def __init__(self, value):
         self._value = value
 
     def data(self):
         return self._value
+
+    def __array__(self, dtype=None, copy=None):
+        return np.asarray(self._value, dtype=dtype)
+
+    def __int__(self):
+        return int(np.asarray(self._value).item())
+
+    def __float__(self):
+        return float(np.asarray(self._value).item())
 
 
 class FakeServer:
@@ -71,55 +81,9 @@ def install(server):
 
 # ---------------------------------------------------------------- synthetic DIII-D
 
-class Equilibrium:
-    """Shifted elliptic flux surfaces: R = R0 + d*(1-rho^2) + a*rho*cos(t), Z = Z0 + k*a*rho*sin(t)."""
-    R0, Z0, a, kappa, shift = 1.70, 0.02, 0.60, 1.6, 0.05
-    psi_axis, psi_sep = -0.30, 0.10  # Wb/rad
-
-    def psin(self, R, Z):
-        R, Z = np.broadcast_arrays(np.asarray(R, float), np.asarray(Z, float))
-        rho2 = np.zeros_like(R)
-        for _ in range(60):  # fixed point iteration, converges for small shift
-            x = (R - self.R0 - self.shift * (1 - np.minimum(rho2, 1))) / self.a
-            y = (Z - self.Z0) / (self.kappa * self.a)
-            rho2 = x**2 + y**2
-        return rho2
-
-    def boundary(self, n=101):
-        t = np.linspace(0, 2 * np.pi, n)
-        return np.c_[self.R0 + self.a * np.cos(t), self.Z0 + self.kappa * self.a * np.sin(t)]
-
-
-def emissivity(psin, amp=1e5):
-    """Peaked emissivity profile in W/m^3, zero outside separatrix."""
-    return amp * np.maximum(0, 1 - psin) ** 1.5
-
-
-def emissivity_pedestal(psin, amp=1e5):
-    """Broad H-mode like profile with a steep edge gradient at psin ~ 0.95."""
-    return amp * (1 - 0.5 * np.minimum(psin, 1)) * 0.5 * (1 - np.tanh((psin - 0.95) / 0.015))
-
-
-PROFILES = {'peaked': emissivity, 'pedestal': emissivity_pedestal}
-
-
-def line_integrals(eq, R1, Z1, R2, Z2, func, n=2000):
-    """Brightness [W/m^2] = integral of func(psin) along straight chords."""
-    s = np.linspace(0, 1, n)[:, None]
-    R = R1 + s * (R2 - R1)
-    Z = Z1 + s * (Z2 - Z1)
-    L = np.hypot(R2 - R1, Z2 - Z1)
-    return func(eq.psin(R, Z)).mean(0) * L
-
-
-def r_V(eq, psin, n=600):
-    """Volume radial coordinate sqrt(V(psin)/V(1)) computed numerically on a fine grid."""
-    R, Z = np.meshgrid(np.linspace(0.9, 2.5, n), np.linspace(-1.2, 1.2, n))
-    p = eq.psin(R, Z).ravel()
-    w = R.ravel()[np.argsort(p)]
-    V = np.cumsum(w)
-    ps = np.sort(p)
-    return np.sqrt(np.interp(psin, ps, V) / np.interp(1, ps, V))
+sys.path.insert(0, __file__.rsplit('/', 1)[0]) if __file__.rsplit('/', 1)[0] not in sys.path else None  # also as tests.fake_mds
+from synthetic import (Equilibrium, emissivity, emissivity_pedestal, PROFILES,  # noqa: E402,F401
+                       time_trace, line_integrals, r_V)
 
 
 def efit_signals(eq, shot, tree='EFIT01', t_eq=None, nR=65, nZ=129):
@@ -159,11 +123,6 @@ def efit_signals(eq, shot, tree='EFIT01', t_eq=None, nR=65, nZ=129):
         A + ':TERROR': ones * 1e-4,
     }
     return sig
-
-
-def time_trace(t):
-    """Plasma 'on' between 0.2 and 5 s, smooth ramps, used for all channels."""
-    return np.clip((t - 0.2) / 0.3, 0, 1) * np.clip((5.0 - t) / 0.3, 0, 1)
 
 
 def sxr_slow_signals(eq, shot, geometry_path, profile='peaked', dt=1e-4, noise=0.002, seed=0):

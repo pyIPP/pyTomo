@@ -179,12 +179,13 @@ def mds_load(connect, nodes,chns, chnfmt=None, tmin=-np.inf,tmax=np.inf,step=1,r
         datacmd += '('+fmtstr%chn+')'+irange
         
    
-        data[:,ich] = np.asarray(connect.get(datacmd))
+        sig = np.asarray(connect.get(datacmd))
+        data[:,ich] = sig
         #print sig.shape
 
         if remove_offset:
             data[:,ich] -= connect.get('word(mean(float(_x%s)))'%(ioffset))
-        if data.dtype in (np.int16, np.int32):
+        if sig.dtype in (np.int16, np.int32):  #raw ADC counts -> V (data is float, its dtype was tested before)
             data[:,ich] = data[:,ich]*np.float32(convfact)
         #data[:,ich] = sig
         

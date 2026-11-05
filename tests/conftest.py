@@ -97,11 +97,13 @@ def d3d_sxr_pedestal(d3d_server):
     return _get_d3d_sxr(D3D_SHOT_PEDESTAL)
 
 
-def reconstruct(tok, **kw):
-    """Run the main reconstruction workflow (as in the CLI) and return its output dict."""
+def reconstruct(tok, inputs=None, **kw):
+    """Run the main reconstruction workflow (as in the CLI) and return its output dict.
+
+    `inputs`: settings used to load `tok` (default: the DIII-D defaults)."""
     from pytomo.main import tomography
     from pytomo import config
-    inputs = default_inputs(shot=tok.shot, **kw)
+    inputs = default_inputs(**dict(dict(shot=tok.shot) if inputs is None else inputs, **kw))
     inputs['tokamak_tmp'] = tok
     config.wrong_dets_pref = np.array([], dtype=int)
     np.random.seed(0)
@@ -116,3 +118,59 @@ def phantom_on_grid(tok, eq, tvec, profile='peaked'):
     X, Y = np.meshgrid(xc, yc)
     E = fake_mds.PROFILES[profile](eq.psin(X, Y)).ravel(order='F')
     return E[:, None] * fake_mds.time_trace(np.asarray(tvec))[None, :]
+
+
+# ---------------------------------------------------------------- AUG and TCV
+
+import fake_aug  # noqa: E402
+import fake_tcv  # noqa: E402
+
+AUG_SHOT = 36000   # > 34200: current SXR geometry corrections
+TCV_SHOT = 45000   # > 34800: XTOMO 2008 diodes, no stored calibration/geometry corrections
+AUG_INPUTS = dict(shot=AUG_SHOT, mag_diag='EQI', mag_exp='AUGD', mag_ed=0, nx=50, ny=84)
+TCV_INPUTS = dict(shot=TCV_SHOT, nx=40, ny=80)
+
+
+@pytest.fixture(scope='session')
+def aug_db():
+    """(equilibrium, SXR info, BOLO info) of the synthetic AUG shot in the fake shotfile system."""
+    return fake_aug.synthetic_aug(AUG_SHOT)
+
+
+@pytest.fixture(scope='session')
+def tcv_db(d3d_server):
+    """(equilibrium, XTOMO info, BOLO info); the TCV nodes are added to the fake MDSplus server."""
+    server = d3d_server[0]
+    tcv_server, eq, xtomo, bolo = fake_tcv.synthetic_tcv(TCV_SHOT)
+    server.signals.update(tcv_server.signals)
+    server.rules += tcv_server.rules
+    fake_mds.install(server)
+    TCV_INPUTS['program_path'] = fake_tcv.program_copy()
+    return eq, xtomo, bolo
+
+
+def load_tokamak(**kw):
+    """Load data and geometry matrix like the CLI; returns (inputs, tok)."""
+    from pytomo.prepare_data import loaddata
+    np.random.seed(0)
+    inputs = default_inputs(**kw)
+    tok = loaddata(inputs)
+    tok.prepare_tokamak()
+    return inputs, tok
+
+
+def get_tokamak(**kw):
+    # ASDEX (like DIIID) keeps its loader in a module global: keep one object per machine
+    key = tuple(sorted(kw.items()))
+    name = {9: 'ASDEX', 11: 'ASDEX', 15: 'TCV', 17: 'TCV'}.get(kw['tok_index'], 'other')
+    if _loaded.get(name, (None,))[0] != key:
+        _loaded[name] = key, load_tokamak(**kw)
+    return _loaded[name][1]
+
+
+def phantom_grid(tok, eq, profile, tvec, **trace):
+    """True emissivity (npix, nt) on the pixel centres (Fortran order)."""
+    import synthetic
+    X, Y = np.meshgrid(tok.xgrid + tok.dx / 2, tok.ygrid + tok.dy / 2)
+    E = synthetic.PROFILES[profile](eq.psin(X, Y)).ravel(order='F')
+    return E[:, None] * synthetic.time_trace(np.asarray(tvec), **trace)[None, :]

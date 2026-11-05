@@ -7,7 +7,7 @@ import os,sys
 from collections import OrderedDict
 import time
 import numpy as np
-from annulus import get_bd_mat
+from pytomo.core.annulus import get_bd_mat
 
 
 
@@ -221,8 +221,7 @@ class loader_BOLO():
         from os import listdir
         path = '/afs/ipp-garching.mpg.de/home/m/mbern/entfaltungen/data/'
 
-        folders = listdir(path)
-        folders.sort()
+        folders = sorted(listdir(path)) if os.path.isdir(path) else []  # AFS not available outside IPP
         shot_folders = {}
         ed  = 0
         times= []

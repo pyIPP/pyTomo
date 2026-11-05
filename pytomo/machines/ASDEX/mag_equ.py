@@ -140,12 +140,22 @@ def Descur_fit_core(params):
     
 
 
-    moments_all= np.empty((n_rho, n_fourier,4))
-    for nr, (cr,cz) in enumerate(zip(R_contour.T, Z_contour.T)):
-        #don't use to high orrder in the core - regularization
-        n_fourier_ = 2+int(np.ceil((nr+1)/float(n_rho)*(n_fourier-2)))
-        moments_all[nr,:n_fourier_,:] =  D.descur_fit(cr-R0,cz-Z0,n_fourier_)
-        moments_all[nr,n_fourier_:,:] = 0
+    try:
+        moments_all= np.empty((n_rho, n_fourier,4))
+        for nr, (cr,cz) in enumerate(zip(R_contour.T, Z_contour.T)):
+            #don't use to high orrder in the core - regularization
+            n_fourier_ = 2+int(np.ceil((nr+1)/float(n_rho)*(n_fourier-2)))
+            moments_all[nr,:n_fourier_,:] =  D.descur_fit(cr-R0,cz-Z0,n_fourier_)
+            moments_all[nr,n_fourier_:,:] = 0
+    except OSError:
+        #descur_idl.so needs the Intel Fortran runtime; use the python backup as in machines/DIIID/mag_equ.py
+        #(faster, but less efficient, it needs more coefficients)
+        n_fourier *= 2
+        moments_all= np.empty((n_rho, n_fourier,4))
+        for nr, (cr,cz) in enumerate(zip(R_contour.T, Z_contour.T)):
+            n_fourier_ = 2+int(np.ceil((nr+1)/float(n_rho)*(n_fourier-2)))
+            moments_all[nr,:n_fourier_,:] =  D.descur_fit_fast(cr-R0,cz-Z0,n_fourier_)
+            moments_all[nr,n_fourier_:,:] = 0
 
         
 

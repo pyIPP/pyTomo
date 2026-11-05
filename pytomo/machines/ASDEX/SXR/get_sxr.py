@@ -8,7 +8,7 @@ import numpy as np
 import time 
 #import numpy as np
 
-from shared_modules import fast_svd
+from pytomo.shared_modules import fast_svd
 #from scipy.stats import nanmedian
 
 
@@ -110,7 +110,7 @@ class loader_SXR():
             signals = [b[1:] for b in names if b[0]== 'C']
     
             
-            shotfiles      = [  self.dd.GetParameter('C'+s, 'SX_DIAG'  ).tostring().decode('utf-8') for s in signals]
+            shotfiles      = [  self.dd.GetParameter('C'+s, 'SX_DIAG'  ).tobytes().decode('utf-8') for s in signals]
             geometry_names = ('Tor_Pos','RPINHOLE','ZPINHOLE','REND','ZEND','D_Width',
                         'D_Length','THETA','CAMANGLE','D_Gap','P_Width','P_Length','Foc_Len')
                         
