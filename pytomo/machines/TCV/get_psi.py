@@ -86,7 +86,7 @@ def get_psi(connect, shotnumber,liuqenumber=None,return_contours=False):
 
 
 def GetRhoContours(Rmesh,Zmesh, Psi,psi_axis,lcfs, N):
-    import matplotlib._cntr as cntr
+    import contourpy  #matplotlib._cntr was removed from matplotlib
     from scipy.ndimage import map_coordinates
     from scipy.ndimage import zoom
 
@@ -99,7 +99,7 @@ def GetRhoContours(Rmesh,Zmesh, Psi,psi_axis,lcfs, N):
     zoom_fac = 4
     R_= np.linspace(Rmesh[0], Rmesh[-1], nr*zoom_fac)
     Z_= np.linspace(Zmesh[0], Zmesh[-1], nz*zoom_fac)
-    R_,Z_ = plt.np.meshgrid(R_,Z_)
+    R_,Z_ = np.meshgrid(R_,Z_)
     rho = np.linspace(0,1,N+1)
     psi_edge = Psi.max(1).max(1)
 
@@ -119,7 +119,7 @@ def GetRhoContours(Rmesh,Zmesh, Psi,psi_axis,lcfs, N):
         #contour searching routine from matplotlib
         #reduce discretization of the contours 
         Psi_zoom = zoom(Psi[it],zoom_fac,order=3)
-        c = cntr.Cntr(R_,Z_, Psi_zoom)
+        c = contourpy.contour_generator(R_,Z_, Psi_zoom)
 
         it_contours = []
 
@@ -129,10 +129,9 @@ def GetRhoContours(Rmesh,Zmesh, Psi,psi_axis,lcfs, N):
         #inside_convex_hull(boundary[::-1] , lines[1])
 
         for f in psi_c:
-            nlist = c.trace(level0=f,level1=f,nchunk=0)
-            lines = nlist[:len(nlist)//2]
+            lines = c.lines(f)
             if len(lines) == 0:
-                lines = [plt.np.empty((0,2)),]
+                lines = [np.empty((0,2)),]
             line = []
             #choose the longest line
             for l in lines:

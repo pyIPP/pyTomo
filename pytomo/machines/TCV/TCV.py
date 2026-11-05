@@ -69,6 +69,7 @@ class TCV(Tokamak):
         print(input_diagn)
         tcv_diags = ['XTOMO','AXUV','BOLO','DMPX','FIR','XTEPRO']
         self.shot = input_parameters['shot']
+        self.program_path = input_parameters['program_path']
         self.load_mag_equilibrium(input_diagn)
 
         if input_diagn in tcv_diags:
@@ -76,8 +77,8 @@ class TCV(Tokamak):
             
             if input_diagn in ['DMPX','XTOMO','FIR','XTEPRO']:
                 #smallest boundary contaning the whole plasma
-                mag_boundary = [0.624, 1.136,round(self.magy.min()-.05,2),
-                                round(self.magy.max()+.05,2)]
+                mag_boundary = [0.624, 1.136,round(float(self.magy.min())-.05,2),
+                                round(float(self.magy.max())+.05,2)]
                 coord = mag_boundary
 
         else:
@@ -86,7 +87,6 @@ class TCV(Tokamak):
         
         self.index = [i+15 for i,d in enumerate(tcv_diags) if  input_diagn==d][0]
 
-        self.program_path = input_parameters['program_path']
         path = os.path.join(self.program_path, 'machines', name, input_diagn)
 
         self.allow_negative = False
@@ -123,6 +123,7 @@ class TCV(Tokamak):
             self.XTEPRO()
             
         self.VesselStructures()
+        self.sample_freq = (len(self.tvec)-1)/(self.tvec[-1]-self.tvec[0])  #used by prepare_data
 
 
         Tokamak._post_init(self)
@@ -842,6 +843,7 @@ class TCV(Tokamak):
                         self.magy[:,-ir-1,it] = (self.magy[:,-ir,it]-mag_axis[1][it])/(n_rho-ir)*(n_rho-ir-1.)+mag_axis[1][it]
 
                 plt.show()
+            os.makedirs(self.program_path+'/machines/TCV/equilibrium', exist_ok=True)
             np.savez_compressed(self.program_path+'/machines/TCV/equilibrium/MagField_%d.npz'%self.shot, 
                     tsurf=self.tsurf, magx = self.magx, magy = self.magy)
             
@@ -849,7 +851,7 @@ class TCV(Tokamak):
         if input_diagn in ['XTOMO','DMPX','FIR']: 
        
             
-            from shared_modules import inside_convex_hull
+            from pytomo.shared_modules import inside_convex_hull
             from scipy.spatial import ConvexHull
             points = np.c_[self.magx[:,-1,:].flatten(),self.magy[:,-1,:].flatten()]
             hull = ConvexHull(points)
@@ -883,7 +885,7 @@ class TCV(Tokamak):
             path = self.geometry_path +'/geom_corrections.txt'
         #path = None
         if not path is None:
-            ang_corr = np.loadtxt(path,dtype={'names': ('det', 'angle'),'formats': ('S3',  'f4')})
+            ang_corr = np.loadtxt(path,dtype={'names': ('det', 'angle'),'formats': ('U3',  'f4')})
             ang_corr =  {k:item for k,item in ang_corr}
         
         #print ang_corr
@@ -966,10 +968,10 @@ class TCV(Tokamak):
     def load_geom(self):
         #refresh the geometry (include new position correction)
         if os.path.isfile(self.geometry_path+'/geom.npy'):
-            geom_dict = np.load(self.geometry_path+'/geom.npy').item()
+            geom_dict = np.load(self.geometry_path+'/geom.npy',allow_pickle=True,encoding='latin1').item()
 
         elif os.path.isfile(self.geometry_path+'/geom_%d.npy'%self.shot):
-            geom_dict = np.load(self.geometry_path+'/geom_%d.npy'%self.shot).item()
+            geom_dict = np.load(self.geometry_path+'/geom_%d.npy'%self.shot,allow_pickle=True,encoding='latin1').item()
         else:
             return 
             

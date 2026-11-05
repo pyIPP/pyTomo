@@ -298,6 +298,18 @@ class Tokamak(object):
                 print('failsave '+str(failsave))
                 raise
  
+    def save_data(self, data, tvec=None, dets=None, err=None, saturated=None):
+        """
+        Store data (ndets, nt) in the cache read by `get_data` (used by TCV loaders).
+        err: offset error (ndets,) or (ndets, nt); saturated: bool (ndets, nt)
+        """
+        out = dict(shot=self.shot, tvec=tvec, data=np.asarray(data, dtype=np.single).T,
+                   dets_pruned=self.dets if dets is None else dets,
+                   err=np.zeros(np.shape(data)[0]) if err is None else np.asarray(err).T)
+        if saturated is not None and np.ndim(saturated) == 2:
+            out['saturated'] = np.asarray(saturated).T
+        np.savez(self.geometry_path+'data_cache.npz', **out)
+
     def generate_errors(self, data,t_ind,all_types=True):
         """
         Try to generate expected errors according to values of min_error and sigma in
@@ -306,7 +318,8 @@ class Tokamak(object):
         N,ndet = data.shape
         error  = np.fabs(data)+1e-10
         std_offset,saturated = self.get_data(return_err=True)
-        std_offset = std_offset[t_ind]
+        if np.ndim(std_offset) == 2:  # (nt, ndets); a constant offset error is (ndets,)
+            std_offset = std_offset[t_ind]
         
         if std_offset is None or np.size(std_offset) == 1: #not defined
             std_offset = np.zeros_like(data[0])
@@ -330,7 +343,7 @@ class Tokamak(object):
         Nsmooth = max(1,N//20)
 
 
-        error = (1/error[:(N/Nsmooth)*Nsmooth].reshape(N//Nsmooth, Nsmooth,ndet)).mean(1)
+        error = (1/error[:(N//Nsmooth)*Nsmooth].reshape(N//Nsmooth, Nsmooth,ndet)).mean(1)
         error[error!= 0] = error[error!= 0]
         error[error== 0] = np.inf
         error = 1/np.repeat(np.c_[error.T, error.T[:,-1]], Nsmooth, 1)[:,:N].T        
@@ -450,11 +463,11 @@ class Tokamak(object):
                 magx = np.mean(magx[:,:,ind],2)   #take mean field during tvec and omitted the center of field [:,0]
                 magy = np.mean(magy[:,:,ind],2)
         
-            from shared_modules import read_config
+            from pytomo.shared_modules import read_config
 
-            input_parameters = read_config('tomography'+".cfg")
+            input_parameters = read_config(os.path.expanduser(os.path.join('~','tomography','tomography.cfg')))
         
-            if config.magfield_shift != (0,0):
+            if getattr(config, 'magfield_shift', (0,0)) != (0,0):  #set by the command line
                 self.magfield_shift = config.magfield_shift
             else:
                 self.magfield_shift = input_parameters['magfield_shift_core']
@@ -472,11 +485,12 @@ class Tokamak(object):
                     magx += x_shift*self.norm
                     magy += y_shift*self.norm
                     
+        #in place conversion (as in ASDEX.mag_equilibrium)
         if self.radial_coordinate == 'r_a'  and np.size(rho)>1:
-            rho,magx, magy = self.convert_rho_2_r_a(rho, magx,magy)
+            self.convert_rho_2_r_a(rho, magx,magy)
         
         if self.radial_coordinate == 'r_V'  and np.size(rho)>1:
-            rho,magx, magy = self.convert_rho_2_r_V(rho, magx,magy)
+            self.convert_rho_2_r_V(rho, magx,magy)
  
                     
         return rho,magx, magy

@@ -876,7 +876,7 @@ class ASDEX(Tokamak):
         ind  = slice(max(0,np.searchsorted( self.tsurf, tvec.min()-self.mag_dt*2)-1), 
                      min(len(self.tsurf),np.searchsorted( self.tsurf, tvec.max()+self.mag_dt*2)+1))
 
-        from shared_modules import MovingAveradge
+        from pytomo.shared_modules import MovingAveradge
 
         theta = np.linspace(-np.pi,np.pi,n_theta)
         fast_tvec = self.mag_axis['tvec']
