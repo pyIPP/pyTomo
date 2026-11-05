@@ -72,8 +72,10 @@ def mat_deriv_B(Tok, tvec, regularization,reg_params, nx=None, ny=None):
             rho = get_rho_field_mat(Tok, np.mean(tvec),extrapolate = 1.2)
 
             
-            Bper1, Bpar1 = generate_aniso_matrix(coord, atan2,rho,  1,  1)
-            Bper2, Bpar2 = generate_aniso_matrix(coord, atan2,rho, 1,  2)
+            # pedestal-aware: weaker radial (perpendicular) smoothing across the pedestal
+            w_per = pedestal_weight(rho, reg_params.get('pedestal', 0), reg_params.get('pedestal_factor', 0.03))
+            Bper1, Bpar1 = generate_aniso_matrix(coord, atan2,rho, w_per, 1, weight_par=1)
+            Bper2, Bpar2 = generate_aniso_matrix(coord, atan2,rho, w_per, 2, weight_par=1)
             Bmat = [Bper1,Bpar1,Bper2,Bpar2]
           
             # correction of boundary conditions => zero derivation on borders !! + ensure positive definitness
@@ -220,7 +222,17 @@ def calculate_theta_angle(Tok,time, magx, magy, coord, extrapolate = 10):
 
 
 
-def generate_aniso_matrix(coord, atan2,rho,weight, derivation):
+def pedestal_weight(rho, pedestal, factor=0.03, width=0.02, separatrix=1.02):
+    """Factor for the radial smoothing: 1 in the core, `factor` between the pedestal
+    top `pedestal` and the separatrix (smooth tanh steps), 1 again in the SOL.
+    Lets the reconstruction follow a steep edge gradient. `pedestal` <= 0: no change."""
+    if not pedestal or pedestal <= 0:
+        return np.ones_like(rho)
+    inside = 0.5 * (1 + np.tanh((rho - pedestal) / width)) * 0.5 * (1 - np.tanh((rho - separatrix) / 0.01))
+    return 1 - (1 - factor) * inside
+
+
+def generate_aniso_matrix(coord, atan2,rho,weight, derivation, weight_par=None):
     """
     Write prepared directions atan2 into the derivation matrix. Main magic 
     of this algorithm. Rewrite arctan into the directions 
@@ -229,6 +241,8 @@ def generate_aniso_matrix(coord, atan2,rho,weight, derivation):
     :var array atan2: Arctan of magnetic lines, "main result", slowest step
     :param int derivation: Type of derivation that will be returned
         1. 2 are forward and backward derivatives
+    :param weight: weight of the smoothing (scalar or per pixel, Fortran order);
+        `weight_par` overrides it for the parallel direction
     
     """
 
@@ -298,8 +312,10 @@ def generate_aniso_matrix(coord, atan2,rho,weight, derivation):
     Bper_tmp/= np.sum((Bper_tmp), 0)+1e-6
 
     min_smooth = .2
+    weight = np.ravel(weight, order='F') if np.ndim(weight) else weight
+    weight_par = weight if weight_par is None else (np.ravel(weight_par, order='F') if np.ndim(weight_par) else weight_par)
     Bper_tmp*= ((rho+min_smooth)*weight)
-    Bpar_tmp*= ((rho+min_smooth)*weight)
+    Bpar_tmp*= ((rho+min_smooth)*weight_par)
     
     
     Bper_tmp[n_diag//2] = -Bper_tmp.sum(0) 
@@ -316,7 +332,8 @@ def generate_aniso_matrix(coord, atan2,rho,weight, derivation):
 
 
 
-def generate_aniso_imgesson(coord, rho, BdMat,  danis, in_out_frac = 1, pfx_weight = 4, sol_weight = 2, far_sol_psin = 1.05):
+def generate_aniso_imgesson(coord, rho, BdMat,  danis, in_out_frac = 1, pfx_weight = 4, sol_weight = 2, far_sol_psin = 1.05,
+                            pedestal=0, pedestal_factor=0.03):
     
     #use matrix from Imgesson's mathematic paper
 
@@ -426,6 +443,7 @@ def generate_aniso_imgesson(coord, rho, BdMat,  danis, in_out_frac = 1, pfx_weig
     # the original method caused to strong smoothing in the core 
     Dpar  = (Psi.flatten('F')**2+1e-1)*Dparin*(1-BdMat)  +Dparout *(BdMat)
     Dperp = (Psi.flatten('F')**2+1e-1)*Dperpin*(1-BdMat) +Dperpout*(BdMat)
+    Dperp *= pedestal_weight(rho.flatten('F'), pedestal, pedestal_factor)   # pedestal-aware
 
     #---producing the diffusion matrix---
 

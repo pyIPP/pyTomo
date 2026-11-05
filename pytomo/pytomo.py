@@ -326,6 +326,10 @@ def parse_command_line(inputs, argv=None):
                         help="Ratio of anisotropic matrices, B = sigmoid(-n)*Bperp+sigmoid(n)*Bpar "+\
                             " => The bigger number the more will reconstruction follow "+\
                                 "the field For MFI is recommended ~ 4"  )
+    parser.add_argument("--pedestal", type=float, default=inputs.get('pedestal', 0),
+                        help="pedestal-aware regularization: radial position of the pedestal top (0 = off)")
+    parser.add_argument("--pedestal_factor", type=float, default=inputs.get('pedestal_factor', 0.03),
+                        help="reduction of the radial smoothing in the pedestal (default %(default)s)")
     parser.add_argument("-e", "--errorscale",default=inputs['error_scale'], dest='error_scale',
                         type=float , help=" Scale the expected errors, The higher number"+\
                             " the smoother reconstruction. Original value is 1")

@@ -214,11 +214,34 @@ def test_pedestal_profile_current_accuracy(d3d_server, d3d_sxr_pedestal):
     assert err < 0.30  # baseline 0.28: the edge gradient is smeared by MFI smoothing
 
 
-@pytest.mark.xfail(strict=True, reason='target of the pedestal-aware regularization (spec section 10)')
+# Pedestal-aware regularization (pedestal=0.93: weaker radial smoothing up to the separatrix).
+# Measured errors (without -> with):  pedestal phantom  MFI 0.27 -> 0.16, imgesson 0.48 -> 0.32;
+#                                     peaked phantom    MFI 0.072 -> 0.049, imgesson 0.30 -> 0.17
+PEDESTAL = dict(pedestal=0.93)
+
+
+@pytest.mark.parametrize('regularization, limit', [('mfi_aniso', 0.18), ('imgesson', 0.35)])
+def test_pedestal_aware_regularization(d3d_server, d3d_sxr_pedestal, regularization, limit):
+    _, eq = d3d_server
+    _, tok = d3d_sxr_pedestal
+    _, out = reconstruct(tok, solver='svd2', regularization=regularization, **PEDESTAL)
+    assert rel(out['g'].T, phantom_on_grid(tok, eq, out['tvec'], 'pedestal')) < limit
+
+
+@pytest.mark.parametrize('regularization, limit', [('mfi_aniso', 0.06), ('imgesson', 0.20)])
+def test_pedestal_option_does_not_harm_peaked_profile(d3d_server, d3d_sxr, regularization, limit):
+    _, eq = d3d_server
+    _, tok = d3d_sxr
+    _, out = reconstruct(tok, solver='svd2', regularization=regularization, **PEDESTAL)
+    assert rel(out['g'].T, phantom_on_grid(tok, eq, out['tvec'], 'peaked')) < limit
+
+
+@pytest.mark.xfail(strict=True, reason='spec target 0.15; the pedestal option reaches 0.16 '
+                   '(edge width ~1 cm is below the chord/pixel resolution)')
 def test_pedestal_profile_target_accuracy(d3d_server, d3d_sxr_pedestal):
     _, eq = d3d_server
     _, tok = d3d_sxr_pedestal
-    _, out = reconstruct(tok, solver='svd2', regularization='mfi_aniso')
+    _, out = reconstruct(tok, solver='svd2', regularization='mfi_aniso', **PEDESTAL)
     assert rel(out['g'].T, phantom_on_grid(tok, eq, out['tvec'], 'pedestal')) < 0.15
 
 

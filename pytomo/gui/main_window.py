@@ -810,6 +810,17 @@ class MainWindow(QMainWindow):
         self.horizontalLayout_4.addItem(self.spacerItem5)
         self.horizontalLayout_4.addWidget(self.Anis_label)
         self.horizontalLayout_4.addWidget(self.Anis_spin)
+        self.Pedestal_label = QLabel("Pedestal top", self.groupBox_4)
+        self.Pedestal_spin = QDoubleSpinBox(self.groupBox_4)
+        self.Pedestal_spin.setRange(0, 1)
+        self.Pedestal_spin.setSingleStep(0.01)
+        self.Pedestal_spin.setDecimals(2)
+        self.Pedestal_spin.setSpecialValueText('off')
+        self.Pedestal_spin.setToolTip('Pedestal-aware regularization: radial position of the pedestal top '
+                                      '(radial coordinate of the equilibrium, e.g. 0.93).\n'
+                                      'The radial smoothing is weakened between it and the separatrix. 0 = off')
+        self.horizontalLayout_4.addWidget(self.Pedestal_label)
+        self.horizontalLayout_4.addWidget(self.Pedestal_spin)
         self.gridLayout_4.addLayout(self.horizontalLayout_4, 2, 1)
 
         self.Resolution_label = QLabel("Resolution",self.groupBox_4)
@@ -1071,8 +1082,8 @@ class MainWindow(QMainWindow):
 
     def regularizationChanged(self, value):
         state = is_anisotropic(self.chooseRegularization.currentData())
-        self.Anis_spin.setEnabled(state)
-        self.Anis_label.setEnabled(state)
+        for w in (self.Anis_spin, self.Anis_label, self.Pedestal_spin, self.Pedestal_label):
+            w.setEnabled(state)
         
  
         
@@ -1157,6 +1168,7 @@ class MainWindow(QMainWindow):
             self.output_path = str(self.lineEdit_output.text())
 
         self.danis= self.Anis_spin.value()
+        self.pedestal = self.Pedestal_spin.value()
         self.boundary = self.Precision_spin.value() if self.Allowboundary.isChecked() else -1
         self.error_scale = self.Scale_spin.value()
 
@@ -1238,8 +1250,8 @@ class MainWindow(QMainWindow):
 
 
         if not is_anisotropic(self.regularization):
-            self.Anis_spin.setEnabled(False)
-            self.Anis_label.setEnabled(False)
+            for w in (self.Anis_spin, self.Anis_label, self.Pedestal_spin, self.Pedestal_label):
+                w.setEnabled(False)
         self.enableOutput.setChecked(self.enable_output)
 
         if self.enableOutput == False:
@@ -1268,6 +1280,7 @@ class MainWindow(QMainWindow):
         self.Precision_spin.setEnabled(self.boundary>=0)
         self.Precision_label.setEnabled(self.boundary>=0)
         self.Anis_spin.setValue(self.danis)
+        self.Pedestal_spin.setValue(self.setting.get('pedestal', 0))
         self.Precision_spin.setValue(np.double(self.boundary))
         self.Scale_spin.setValue(self.error_scale)
 

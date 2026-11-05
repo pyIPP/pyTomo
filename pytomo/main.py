@@ -645,6 +645,8 @@ def main_cycle(input):
     reg_params['danis'] =  inputs['danis']
     reg_params['pfx_weight'] = inputs.get('pfx_weight', 4)
     reg_params['sol_weight'] = inputs.get('sol_weight', 2)
+    reg_params['pedestal'] = inputs.get('pedestal', 0)
+    reg_params['pedestal_factor'] = inputs.get('pedestal_factor', 0.03)
     data = data.T
     error = error.T
 

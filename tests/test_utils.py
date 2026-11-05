@@ -40,3 +40,12 @@ def test_option_names():
     for bad in (dict(solver=2), dict(solver='gev')):
         with pytest.raises(ValueError):
             config.option_name(bad['solver'], config.SOLVERS, config.LEGACY_SOLVERS, 'solver')
+
+
+def test_pedestal_weight():
+    from pytomo.core.mat_deriv_B import pedestal_weight
+    rho = np.array([0., 0.5, 0.85, 0.97, 1.0, 1.1])
+    w = pedestal_weight(rho, 0.93, factor=0.03)
+    assert np.allclose(w[[0, 1, 2, -1]], 1, atol=0.01)
+    assert np.all(w[3:5] < 0.2)
+    assert np.all(pedestal_weight(rho, 0) == 1)
