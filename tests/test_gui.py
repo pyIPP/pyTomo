@@ -232,3 +232,25 @@ def test_postprocessing_figures_are_interactive(window, qtbot):
     window.resize(1800, 1000)
     qtbot.wait(100)
     assert panel.figure.get_figwidth() > w1 * 1.2        # the figure follows the panel
+
+
+def test_asymmetry_tab_is_live(window, qtbot):
+    """The asymmetry tab draws from the analysis state: time overview at slider 0, the
+    profiles of a slice otherwise (was one PNG per slice, only with 'Separated plots')."""
+    window.asym_box.setChecked(True)
+    try:
+        window.actionStart()
+        qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
+        qtbot.wait(200)
+    finally:
+        window.asym_box.setChecked(False)
+    state = window.asym_state
+    assert state is not None and window.slider_Asymmetry.isVisible() is not None
+    n = len(state['tvec'])
+    assert window.slider_Asymmetry.maximum() == n
+    panel = window.Picture_asymmetry
+    assert len(panel.figure.axes) >= 4          # overview: panels + colorbars
+    window.slider_Asymmetry.setValue(3)
+    qtbot.wait(50)
+    assert panel.figure.axes[0].get_title().endswith('%.4f s' % state['tvec'][2])
+    panel.canvas.draw()

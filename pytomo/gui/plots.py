@@ -57,15 +57,16 @@ class FigurePanel(QWidget):
         self.canvas = self.toolbar = None
         self.set_figure(None, message)
 
-    def set_figure(self, fig, message='not computed'):
+    def set_figure(self, fig, message='not computed', layout=True):
         for w in (self.toolbar, self.canvas):
             if w is not None:
                 self.layout_.removeWidget(w)
                 w.deleteLater()
-        if fig is None:                      # placeholder
+        self.placeholder = fig is None
+        if fig is None:
             fig = Figure()
             fig.text(0.5, 0.5, message, ha='center', va='center', color='gray')
-        elif not any(hasattr(ax, '_colorbar') for ax in fig.axes):
+        elif layout and not any(hasattr(ax, '_colorbar') for ax in fig.axes):
             # constrained layout cannot be switched on after a colorbar was attached
             fig.set_layout_engine('constrained')
         self.figure = fig
@@ -75,6 +76,15 @@ class FigurePanel(QWidget):
         self.toolbar = NavigationToolbar2QT(self.canvas, self)
         self.layout_.addWidget(self.toolbar)
         self.layout_.addWidget(self.canvas)
+        self.canvas.draw_idle()
+
+
+    def draw_with(self, plot):
+        """Clear the panel's own figure and redraw it with plot(fig) (e.g. a slider moved)."""
+        if self.placeholder:
+            self.set_figure(Figure(), layout=False)    # the plot functions place their axes
+        self.figure.clear()
+        plot(self.figure)
         self.canvas.draw_idle()
 
 

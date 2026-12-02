@@ -666,7 +666,7 @@ def legendTextColor(leg,colors):
         text.set_color(color)
         
 def legendThickLines(leg,width=10):
-    for l in leg.legendHandles:  
+    for l in leg.legend_handles:  
         l.set_linewidth(width)
    
       

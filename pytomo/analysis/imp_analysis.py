@@ -235,7 +235,7 @@ def imp_analysis( input_data):
     leg=ax[0].legend(loc='upper right', fancybox=True)
     leg.get_frame().set_alpha(0.7)
     
-    for l in leg.legendHandles:  l.set_linewidth(10)
+    for l in leg.legend_handles:  l.set_linewidth(10)
     ax[0].yaxis.set_major_locator(MaxNLocator(5))
         
     ax[1].set_ylabel('$10^4 c_W$',fontsize=13)

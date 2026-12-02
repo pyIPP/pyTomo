@@ -256,7 +256,7 @@ class MainWindow(QMainWindow):
         i_tab+=1
         
     
-        self.Picture_asymmetry = ScaledImage()
+        self.Picture_asymmetry = FigurePanel()
         self.horizontalLayout_Asymmetry.addWidget(self.Picture_asymmetry)
         self.verticalLayout_Asymmetry.addLayout(self.horizontalLayout_Asymmetry)
 
@@ -912,7 +912,6 @@ class MainWindow(QMainWindow):
         self.slider_SVD_spin.valueChanged.connect( self.slider_SVD.setValue)
         self.slider_Asymmetry.valueChanged.connect( self.changeImage_Asym)
         self.slider_Asymmetry.valueChanged.connect(  self.slider_Asymmetry_spin.setValue)
-        self.slider_Asymmetry_spin.valueChanged.connect(  self.changeImage_Asym)
         self.slider_Asymmetry_spin.valueChanged.connect(   self.slider_Asymmetry.setValue)
 
 
@@ -1424,18 +1423,13 @@ class MainWindow(QMainWindow):
             self.slider_SVD.setVisible(False)
             self.slider_SVD_spin.setVisible(False)
             
-        if self.plot_all and self.reconstruct and tsteps > 1:
-            self.slider_Asymmetry.setVisible(True)
-            self.slider_Asymmetry.setValue(self.actual_frame)
-            self.slider_Asymmetry_spin.setVisible(True)
-            self.slider_Asymmetry_spin.setMaximum(tsteps)
-            self.slider_Asymmetry.setMaximum(tsteps)
-            self.changeImage_Asym(self.actual_frame)
-
-        else:
-            self.slider_Asymmetry.setVisible(False)
-            self.slider_Asymmetry_spin.setVisible(False)
-            self.changeImage_Asym(self.actual_frame)
+        # asymmetry: drawn from the analysis state for any slice (frame 0 = time overview)
+        self.asym_state = getattr(self.thread, 'asym_state', None)
+        n_asym = 0 if self.asym_state is None else len(self.asym_state['tvec'])
+        for w in (self.slider_Asymmetry, self.slider_Asymmetry_spin):
+            w.setMaximum(max(n_asym, 1))
+            w.setVisible(n_asym > 1)
+        self.changeImage_Asym(0 if n_asym > 1 else 1)
                 
             
         
@@ -1540,21 +1534,17 @@ class MainWindow(QMainWindow):
 
         
     def changeImage_Asym(self, number):
-        self.actual_frame = number
-
-        if number == 0 and 'tsteps' in self.setting and self.setting['tsteps'] > 1:
-            prew =  self.tmp_folder+'/asymmetry_2D_%d.png'%self.shot
-        elif 'tsteps' in self.setting and self.setting['tsteps'] > 1:
-            prew =  self.tmp_folder+'/asymmetry_plot_%.4d.png'%(number-1)
+        from pytomo.analysis.asymmetries import asymmetry_overview, asymmetry_slice
+        state = getattr(self, 'asym_state', None)
+        if state is None:
+            return
+        n = len(state['tvec'])
+        if number == 0 and n > 1:
+            self.Picture_asymmetry.draw_with(lambda fig: asymmetry_overview(state, fig))
         else:
-            prew =  self.tmp_folder+'/asymmetry_plot_%.4d.png'%0
-            
-            
-        image = QPixmap(prew)
-        image.setDevicePixelRatio(qtscale)
-        self.Picture_asymmetry.setPixmap(image)
-        
-        
+            jt = min(max(number, 1), n) - 1
+            self.Picture_asymmetry.draw_with(lambda fig: asymmetry_slice(state, fig, jt))
+
     def changeImage_Impur(self, number):
         self.actual_frame = number
 
@@ -1697,6 +1687,7 @@ class MainThread(QThread):
         self.progress = IterateProgress(self,parent.progressBar)
         self.parent = parent
         self.saw_state = None
+        self.asym_state = None
 
     def prepare(self,setting, tokamak):
         self.setting = setting
@@ -1777,7 +1768,7 @@ class MainThread(QThread):
             
             if self.setting['asymmetry'] and self.setting['reconstruct']:
                 from pytomo.analysis.asymmetries import EvalAsymmetry
-                EvalAsymmetry(  output_list)
+                self.asym_state = EvalAsymmetry(output_list)
                 self.progress.iterateStep()
 
         except KeyboardInterrupt:

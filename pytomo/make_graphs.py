@@ -1836,7 +1836,7 @@ def plot_adv(tvec, data, name, save_data = True,**kwarg):
     for ax in axes:
         try:
             leg = ax.legend(loc='best', fancybox=True)
-            for l in leg.legendHandles:  l.set_linewidth(5)
+            for l in leg.legend_handles:  l.set_linewidth(5)
             leg.get_frame().set_alpha(0.8)
         except:
             pass

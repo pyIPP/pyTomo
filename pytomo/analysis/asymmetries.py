@@ -1,36 +1,17 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 import numpy as np
-import matplotlib.pyplot as plt
 import matplotlib
-from shutil import copyfile
-from scipy.interpolate import LSQUnivariateSpline, UnivariateSpline
-
-from scipy.interpolate import RectBivariateSpline, interp1d
+import matplotlib.pyplot as plt
+from scipy.interpolate import LSQUnivariateSpline, interp1d
 from scipy.stats.mstats import mquantiles
-from matplotlib.colors import LogNorm,NoNorm
-from matplotlib import colors
-import os, sys
-from pytomo.shared_modules import MovingAveradge
+from matplotlib.colors import LogNorm
 from time import time
-from pytomo import config
-from pytomo.utils import fconf as fconf
-from matplotlib.ticker import MaxNLocator,LogFormatter,ScalarFormatter,NullFormatter
-from matplotlib.transforms import Bbox
+from matplotlib.ticker import MaxNLocator, LogFormatter, ScalarFormatter, NullFormatter
 from pytomo.shared_modules import debug
-import matplotlib.cm as cm
 from matplotlib.figure import Figure
-from matplotlib import rcParams,colorbar
+from matplotlib import colorbar
 from matplotlib.backends.backend_agg import FigureCanvas as FigureCanvas
-
-
-try: 
-    from multiprocessing import Process, Pool, cpu_count
-    import threading
-    threading._DummyThread._Thread__stop = lambda x:40
-except:
-    pass
-
 
 from pytomo.make_graphs import my_cmap_
 my_cmap1 = my_cmap_
@@ -82,690 +63,245 @@ class MyFormatter(ScalarFormatter):
 
 
 
-def Asymmetry2dplot(tokamak,tvec,rho,G0,GS,GC,plot_up_down_asym,rho_icrh=None,rem_back=False):
-
-
-    if len(tvec) < 2: return 
-    nrows = 3 if plot_up_down_asym else 2
-    
-    
-    fig = Figure((13,6.5))
-    FigureCanvas(fig)
+def asymmetry_overview(state, fig):
+    """In/out (and up/down) asymmetry and the zero order profile versus time and rho."""
+    tvec, rho = state['tvec'], state['rho_pol']
+    G0, GC, GS = state['G0'].T.copy(), state['Gc'].T.copy(), state['Gs'].T.copy()
+    rho_icrh, rem_back = state['rho_icrh'], state['rem_back']
+    nrows = 3 if state['plot_up_down'] else 2
     axes = []
     ax = None
     for i in range(nrows):
-        ax = fig.add_subplot(nrows,1,i+1, sharex=ax)
-        if i < nrows-1:
+        ax = fig.add_subplot(nrows, 1, i + 1, sharex=ax)
+        if i < nrows - 1:
             for label in ax.get_xticklabels():
                 label.set_visible(False)
             ax.xaxis.offsetText.set_visible(False)
-
         axes.append(ax)
-    
-    fig.subplots_adjust(hspace=0.00, wspace = 0.05)
-    nonlinG0 = np.arcsinh(G0/np.std(G0)*10)
-    nonlinG0 /= np.amax(abs(nonlinG0))
- 
-    GS,GC = np.copy(GS), np.copy(GC)
-    G0[~np.isfinite(G0)| (G0==0)] = np.nan
-    GS/=G0
-    GC/=G0
- 
+    fig.subplots_adjust(hspace=0.00, wspace=0.05)
 
-    extent=(tvec.min(),tvec.max(),rho.max(),rho.min())
-    limG = np.amax(abs(mquantiles(G0[np.isfinite(G0)], (0.001,0.999))))
-
+    G0[~np.isfinite(G0) | (G0 == 0)] = np.nan
+    GS /= G0
+    GC /= G0
+    extent = (tvec.min(), tvec.max(), rho.max(), rho.min())
+    limG = np.amax(abs(mquantiles(G0[np.isfinite(G0)], (0.001, 0.999))))
     if not rem_back:
-        limC = np.amax(abs(mquantiles(GC[np.isfinite(GC)&(G0 > .1*limG)], (.01,.995))))
-        limS = np.amax(abs(mquantiles(GS[np.isfinite(GS)&(G0 > .1*limG)], (.01,.995))))
+        limC = np.amax(abs(mquantiles(GC[np.isfinite(GC) & (G0 > .1 * limG)], (.01, .995))))
+        limS = np.amax(abs(mquantiles(GS[np.isfinite(GS) & (G0 > .1 * limG)], (.01, .995))))
     else:
         limC, limS = 0.3, 0.3
-    
-    im1 = axes[0].imshow(GC,vmax=limC,vmin=-limC, aspect='auto', cmap=my_cmap2, extent=extent)
-    if plot_up_down_asym: im2 = axes[1].imshow(GS,vmax=limS,vmin=-limS, aspect='auto', cmap=my_cmap2, extent=extent)
-    im3 = axes[-1].imshow(G0, aspect='auto', cmap=my_cmap2 if rem_back else my_cmap1
-                         , extent=extent, norm=LogNorm(vmin=.002*limG,vmax=limG))
 
+    im1 = axes[0].imshow(GC, vmax=limC, vmin=-limC, aspect='auto', cmap=my_cmap2, extent=extent)
+    if state['plot_up_down']:
+        im2 = axes[1].imshow(GS, vmax=limS, vmin=-limS, aspect='auto', cmap=my_cmap2, extent=extent)
+    im3 = axes[-1].imshow(G0, aspect='auto', cmap=my_cmap2 if rem_back else my_cmap1,
+                          extent=extent, norm=LogNorm(vmin=.002 * limG, vmax=limG))
     try:
-        CS = axes[-1].contour(tvec,rho, G0, 20, colors='k',linewidths=.05,alpha=.2 )
-    except:
+        axes[-1].contour(tvec, rho, G0, 20, colors='k', linewidths=.05, alpha=.2)
+    except Exception:
         pass
 
-     
     for ax in axes:
-        ax.set_ylabel(tokamak.rho_label)
-
-        if not np.all([r is None for r in np.array(rho_icrh,ndmin=1)]) and np.any(np.isfinite(rho_icrh)):
-            ax.plot(tvec, rho_icrh,'k-', lw=1.5 ) #LFS
-            ax.plot(tvec,-rho_icrh,'b--',lw=1.5 ) #HFS
-    
-        ax.set_ylim(1,0)
-        ax.yaxis.set_major_formatter( MyFormatter() )
-
-                
-        if  hasattr(tokamak, 'impur_inject_t') and not tokamak.impur_inject_t is None:
-            for lbo in tokamak.impur_inject_t:
-                if lbo>=np.amin(tvec) and lbo<=np.amax(tvec):
-                    ax.axvline(x=lbo,color='w',lw=1,ls='-')
-                    ax.axvline(x=lbo,color='k',lw=1,ls='--')
-            
-    
+        ax.set_ylabel(state['rho_label'])
+        if rho_icrh is not None and np.any(np.isfinite(rho_icrh)):
+            ax.plot(tvec, rho_icrh, 'k-', lw=1.5)    # LFS
+            ax.plot(tvec, -rho_icrh, 'b--', lw=1.5)  # HFS
+        ax.set_ylim(1, 0)
+        ax.yaxis.set_major_formatter(MyFormatter())
+        for lbo in state['impur_inject_t']:
+            if np.amin(tvec) <= lbo <= np.amax(tvec):
+                ax.axvline(x=lbo, color='w', lw=1, ls='-')
+                ax.axvline(x=lbo, color='k', lw=1, ls='--')
     axes[-1].set_xlabel('time [s]')
-    axes[0].yaxis.set_major_formatter( ScalarFormatter() )
- 
-    tick_locator = MaxNLocator(nbins=5)
+    axes[0].yaxis.set_major_formatter(ScalarFormatter())
 
-   
-    cax,kw = colorbar.make_axes(axes[0])
-    cb = fig.colorbar(im1, cax=cax, **kw)
-    cb.set_label(r'in/out asymmetry')
-    cb.locator = tick_locator
-    cb.update_ticks()
-
-    if plot_up_down_asym:
-        cax,kw = colorbar.make_axes(axes[1])
-        cb = fig.colorbar(im2, cax=cax, **kw)
-        cb.set_label(r'up/down asymmetry')
-        cb.locator = tick_locator
-        cb.update_ticks()
-    cax,kw = colorbar.make_axes(axes[-1])
-    cb = fig.colorbar(im3, cax=cax, **kw)
-    cb.set_label(r'zero order')
+    for ax, im, label in zip(axes, [im1] + ([im2] if state['plot_up_down'] else []) + [im3],
+                             ['in/out asymmetry'] + (['up/down asymmetry'] if state['plot_up_down'] else [])
+                             + ['zero order']):
+        cax, kw = colorbar.make_axes(ax)
+        cb = fig.colorbar(im, cax=cax, **kw)
+        cb.set_label(label)
+        if label != 'zero order':
+            cb.locator = MaxNLocator(nbins=5)
+            cb.update_ticks()
 
 
-    np.savez_compressed(tokamak.tmp_folder+'/asym_data_%d_%.3f'%(tokamak.shot,np.mean(tvec) ),
-                     tvec=tvec,GC = np.single(GC),GS = np.single(GS), G0=np.single(G0),rho=rho,rho_icrh=rho_icrh)
-    
-    fig.savefig(tokamak.tmp_folder+'asymmetry_2D_%d.png'%tokamak.shot ,bbox_inches='tight',transparent=True, dpi=80 )
+def _fit_signed(x, g, g_norm, n_nods):
+    """Smoothing spline of g(x), x the radial coordinate signed by the side (-1..1),
+    fitted in arcsinh(g / g_norm) (robust for profiles over orders of magnitude)."""
+    x, ind = np.unique(x, return_index=True)
+    x = np.r_[-1.005, x, 1.005]
+    g = np.r_[0, g[ind], 0]
+    s = LSQUnivariateSpline(x, np.arcsinh(g / g_norm), np.linspace(-.95, .95, n_nods),
+                            bbox=[-1.01, 1.01], k=4)
+    return x, g, lambda r: np.sinh(s(r)) * g_norm
 
 
+def asymmetry_analysis(results, tokamak, inputs):
+    """Poloidal asymmetry of the reconstructed emissivity for every time slice.
 
-    
-def CalcAsymmetry(tmp):
-    if os.name != 'nt':
-        os.nice(20)
+    The radial coordinate of the pixels comes from the flux matrix. Pixels inside the
+    boundary are split into 45-degree sectors around the magnetic axis: HFS / LFS, and
+    Up / Down separately left and right of the axis. In each pair the emissivity versus the
+    signed radial coordinate (negative on the HFS / Down side) is fitted by a spline and
+    evaluated on `rho_pol`; G0 = (HFS + LFS) / 2, Gc = (LFS - HFS) / 2 and
+    Gs = (Up - Down) / 2 (mean of left and right) on that grid.
+    Returns a dict for `asymmetry_overview` and `asymmetry_slice`.
+    """
+    from pytomo.core.annulus import get_bd_mat, get_rho_field_mat
 
+    tvec = results['tvec']
+    G = results['g'].T
+    rem_back = inputs['rem_back']
+    if rem_back:   # subtract the mean of the first time slices
+        subst_ind = slice(0, int(np.ceil(len(tvec) * inputs['bcg_subst_fract'])))
+        G = G - G[:, subst_ind].mean(1)[:, None]
+    G = G.reshape((tokamak.ny, tokamak.nx, -1), order='F')
 
+    rhop, magx, magy = tokamak.mag_equilibrium(tvec, n_rho=20, n_theta=50, return_mean=False)
+    rc, zc = magx[:, 0, :].mean(0), magy[:, 0, :].mean(0)          # magnetic axis
+    rho = np.minimum(get_rho_field_mat(tokamak, tvec), 1)           # (nt, ny, nx)
+    R, Z = np.meshgrid(tokamak.xgrid + tokamak.dx / 2, tokamak.ygrid + tokamak.dy / 2)
+    inside = ~get_bd_mat(tokamak, time=tvec.mean()).reshape(R.shape, order='F')
 
-    (tvec,jtvec, shot, magx,magy,R,Z,G,rc,zc,rho_icrh,rho_pol,ymin,
-                   ymax,lin_treshold,n_nods,log_lin,auto_scale, make_plot,
-                   enable_output,tsteps,plot_up_down,BdMat,rho_label,tmp_folder,geom_path,output_path) = tmp
-    rho_mag = np.outer(np.ones(magx.shape[0]), np.linspace(0,1,magx.shape[1]))
-    from scipy.interpolate import  NearestNDInterpolator
+    rho_pol = np.linspace(0, .95, 200)
+    n_nods = int(min(np.sqrt(tokamak.nx * tokamak.ny) / 7 + 10, tokamak.nx * tokamak.ny / 8))
+    rho_icrh = Icrh_rho(tokamak, tvec, magx, magy)[0]
 
-    
-    rho = np.zeros(np.shape(R)+np.shape(tvec),dtype=np.single)
-    BdMat = BdMat.reshape(np.shape(R), order='F')
-    #map main grid on the rho_pol
-    for jt,t in enumerate(tvec):
-        NNDI = NearestNDInterpolator(np.vstack((magx[...,jt].ravel(),magy[...,jt].ravel())).T, rho_mag.ravel())            
-        rho[...,jt] = NNDI(np.vstack((R.ravel(),Z.ravel())).T).reshape(R.shape)
-        rho[...,jt]+= (np.random.randn(*rho[...,jt].shape)-.5)/magx.shape[1]/2.
-        
-    HFS = (R[...,None]-rc < -abs(Z[...,None]-zc))&~BdMat[:,:,None]   #isfinite(rho)
-    LFS = (R[...,None]-rc >  abs(Z[...,None]-zc))&~BdMat[:,:,None]   #isfinite(rho)
+    names = ('LFS', 'HFS', 'Up', 'Down', 'Up2', 'Down2')
+    fits = {k: np.zeros((len(tvec), len(rho_pol)), np.float32) for k in names}
+    points = []
+    for jt in range(len(tvec)):
+        dR, dZ = R - rc[jt], Z - zc[jt]
+        hfs, lfs = (dR < -abs(dZ)) & inside, (dR > abs(dZ)) & inside
+        up, down = (dZ > abs(dR)) & inside, (dZ < -abs(dR)) & inside
+        r, g = rho[jt], G[:, :, jt]
+        g_norm = abs(np.median(g[hfs | lfs])) / 2 + abs(np.mean(g[hfs | lfs])) / 10.
+        sel = hfs | lfs
+        mid = _fit_signed(np.where(hfs, -r, r)[sel], g[sel], g_norm, n_nods)
+        fits['LFS'][jt], fits['HFS'][jt] = mid[2](rho_pol), mid[2](-rho_pol)
+        pts = [mid[:2]]
+        for side, keys in ((dR < 0, ('Up', 'Down')), (dR > 0, ('Up2', 'Down2'))):
+            sel = (up | down) & side
+            fit = _fit_signed(np.where(down, -r, r)[sel], g[sel], g_norm, n_nods)
+            fits[keys[0]][jt], fits[keys[1]][jt] = fit[2](rho_pol), fit[2](-rho_pol)
+            pts.append(fit[:2])
+        points.append([(x.astype(np.float32), y.astype(np.float32)) for x, y in pts])
 
-    Up =  (Z[...,None]-zc >  abs(R[...,None]-rc))&~BdMat[:,:,None]   #isfinite(rho)
-    Down= (Z[...,None]-zc < -abs(R[...,None]-rc))&~BdMat[:,:,None]   #isfinite(rho)
-
-    Left  = R[...,None]<rc
-    Right = R[...,None]>rc
-    
-    rho[abs(rho)>1] = 1
-
-
-    
-    up_down_rho = np.copy(rho)
-    left_right_rho = np.copy(rho)
-    left_right_rho[HFS]*=-1
-    up_down_rho[Down]*=-1
-    
-
-    G0,Gc,Gs = [], [],[]
-    
-    #NOTE correction of the method in order to make it consistent
-    #with sin/cos decomposition
-    #corr = 1.1
-    corr = 1
-
-    
-    if make_plot:
-
-        fig = Figure()
-        FigureCanvas(fig)
-
-        nplots = 3 if plot_up_down else 2
-        fig = Figure((5*nplots+1,6))
-        FigureCanvas(fig)
-
-        fig.subplots_adjust(hspace=0, wspace = 0)
-        ax1 = fig.add_subplot(1,nplots,1)
-        if plot_up_down: 
-            ax2 = fig.add_subplot(1,nplots,2)
-            ax3 = fig.add_subplot(1,nplots,3)
-        else:
-            ax3 = fig.add_subplot(1,nplots,2)
-
-        ax3.yaxis.tick_right()
-        ax3.yaxis.set_label_position("right")
-
-        if log_lin:
-            if plot_up_down: ax2.set_yscale('symlog', linthreshy=lin_treshold)
-            ax1.set_yscale('symlog', linthreshy=lin_treshold)
-            ax1.axhline(y=0,color='k')
-            if plot_up_down: ax2.axhline(y=0,color='k')
-
-        points1_lfs, = ax1.plot([],[],'b,')
-        points1_hfs, = ax1.plot([],[],'r,')
-
-        line_lfs, = ax1.plot(rho_pol,rho_pol,'b',label='LFS')
-        line_hfs, = ax1.plot(-rho_pol,rho_pol,'b',label='HFS')
-        line_hfs2, = ax1.plot(rho_pol,rho_pol,'r',label='mirror HFS')
-        ax1.set_ylim(ymin,ymax)
-        
-        if plot_up_down:  ax2.set_ylim(ymin,ymax)
-        ax1.set_xlim(-1,1)
-        
-        
-        if plot_up_down:
-            ax2.set_xlim(-1,1)
-            points2_left, = ax2.plot([],[], 'r,')
-            line_up_left, = ax2.plot(rho_pol,rho_pol,'r',label='HFS UP')
-            line_down_left, = ax2.plot(-rho_pol,rho_pol,'r',label='HFS DOWN')
-            line_down2_left, = ax2.plot(rho_pol,rho_pol,'m',lw=.5,label='mirror HFS DOWN')
-
-            points2_right, = ax2.plot([],[], 'b,')
-            line_Up_right, = ax2.plot(rho_pol,rho_pol,'b--',label='LFS UP')
-            line_down_right,  = ax2.plot(-rho_pol,rho_pol,'b--',label='LFS DOWN')
-            line_down2_right, = ax2.plot(rho_pol,rho_pol,'y--',lw=.5,label='LFS DOWN')
-            ax2.yaxis.set_major_locator(MaxNLocator(5))
-
-        r_plot  = ax1.axvline(x=-1,c='0.5')
-        r_plot_ = ax1.axvline(x=-1,ls='--',c='0.5')
-        tlt = ax1.set_title('Midplane profile cut  shot:%d'% shot)
-
-        ax1.text(0.25,0.8, 'HFS' ,backgroundcolor='w',transform=ax1.transAxes)
-        ax1.text(0.75,0.8, 'LFS' ,backgroundcolor='w',transform=ax1.transAxes)
-        ax1.set_xlabel(r'%s (negative for HFS)'%rho_label)
-
-        ax1.set_ylabel(r' $\epsilon$ [kW/m$^3$] ')
-        ax1.axvline(x=0,ls="-.")
-        ax1.yaxis.set_major_locator(MaxNLocator(5))
-        ax3.yaxis.set_major_locator(MaxNLocator(5))
-
-        
-        try:
-            Emiss0 = np.load(tmp_folder+'Emiss0.npz')#BUG
-            G_ = Emiss0['G']
-            R,Z = Emiss0['Rc'], Emiss0['Zc']
-            ir = np.argmin(abs(R-np.mean(rc)))
-            iz = np.argmin(abs(Z-np.mean(zc)))
-            r = np.linspace(-1,1,100)
-            srho = rho.mean(2)[iz,:]*np.sign(R-np.mean(rc))
-            ax1.plot(np.sort(srho)   ,  G_.mean(2)[iz,np.argsort(srho)]/1e3,'k' )
-
-            crho = rho.mean(2)[:,ir]*np.sign(Z-np.mean(zc))
-            ax2.plot(np.sort(crho),G_.mean(2)[np.argsort(crho),ir]/1e3,'k'  )
+    G0 = (fits['HFS'] + fits['LFS']) / 2
+    Gc = (fits['LFS'] - fits['HFS']) / 2
+    Gs = (fits['Up'] + fits['Up2'] - fits['Down'] - fits['Down2']) / 4
+    return dict(tvec=tvec, rho_pol=rho_pol, fits=fits, points=points, G0=G0, Gc=Gc, Gs=Gs,
+                rho_icrh=rho_icrh, rem_back=rem_back, shot=tokamak.shot,
+                rho_label=tokamak.rho_label, plot_up_down=inputs['plot_up_down_asym'],
+                log_lin=inputs['plot_loglin'], auto_scale=inputs['plot_autoscale'],
+                ylim=((G.min() if rem_back else 0) / 1e3, G.max() / 1e3 * 1.05),
+                impur_inject_t=np.atleast_1d(np.array(getattr(tokamak, 'impur_inject_t', None) or [], dtype=float)
+                                             if np.ndim(getattr(tokamak, 'impur_inject_t', None)) == 0
+                                             else tokamak.impur_inject_t))
 
 
-        except Exception as e:
-            pass
+def asymmetry_slice(state, fig, jt):
+    """Profiles of time slice jt: midplane cut (HFS negative), vertical cut (Down negative,
+    if plot_up_down) and the relative asymmetries versus rho."""
+    rho, f = state['rho_pol'], state['fits']
+    (x1, g1), (x2, g2), (x3, g3) = state['points'][jt]
+    nplots = 3 if state['plot_up_down'] else 2
+    axes = fig.subplots(1, nplots, sharey=False)
+    ax1, ax3 = axes[0], axes[-1]
+    fig.subplots_adjust(hspace=0, wspace=0)
+    ylim = (g1.min() / 1e3, g1.max() / 1e3 * 1.1) if state['auto_scale'] else state['ylim']
 
-        
-        if plot_up_down:
-            tlt = ax2.set_title('')
-            ax2.text(0.25,0.8, 'Down',backgroundcolor='w',transform=ax2.transAxes)
-            ax2.text(0.75,0.8, 'Up'  ,backgroundcolor='w',transform=ax2.transAxes)
-            ax2.yaxis.set_major_formatter( NullFormatter() )
-            ax2.xaxis.set_major_formatter( MyFormatter() )
-            ax2.set_xlabel(r'%s (negative for Down)'%rho_label)
-            
-            ax2.axvline(x=0,ls="-.")
-            asym_sin, = ax3.plot(rho_pol,rho_pol,'r--',label='up/down')
+    lfs = x1 > 0
+    ax1.plot(x1[lfs], g1[lfs] / 1e3, 'b,')
+    ax1.plot(x1[~lfs], g1[~lfs] / 1e3, 'r,')
+    ax1.plot(rho, f['LFS'][jt] / 1e3, 'b', label='LFS')
+    ax1.plot(-rho, f['HFS'][jt] / 1e3, 'b', label='HFS')
+    ax1.plot(rho, f['HFS'][jt] / 1e3, 'r', label='mirror HFS')
+    ax1.set_title('Midplane cut, shot %d, %.4f s' % (state['shot'], state['tvec'][jt]))
+    ax1.set_xlabel('%s (negative for HFS)' % state['rho_label'])
+    ax1.set_ylabel(r'$\varepsilon$ [kW/m$^3$]')
+    ax1.text(0.25, 0.8, 'HFS', backgroundcolor='w', transform=ax1.transAxes)
+    ax1.text(0.75, 0.8, 'LFS', backgroundcolor='w', transform=ax1.transAxes)
+    cuts = [ax1]
 
+    if state['plot_up_down']:
+        ax2 = axes[1]
+        ax2.plot(x2, g2 / 1e3, 'r,')
+        ax2.plot(x3, g3 / 1e3, 'b,')
+        ax2.plot(rho, f['Up'][jt] / 1e3, 'r', label='HFS up')
+        ax2.plot(-rho, f['Down'][jt] / 1e3, 'r', label='HFS down')
+        ax2.plot(rho, f['Down'][jt] / 1e3, 'm', lw=.5, label='mirror HFS down')
+        ax2.plot(rho, f['Up2'][jt] / 1e3, 'b--', label='LFS up')
+        ax2.plot(-rho, f['Down2'][jt] / 1e3, 'b--', label='LFS down')
+        ax2.plot(rho, f['Down2'][jt] / 1e3, 'y--', lw=.5, label='mirror LFS down')
+        ax2.set_xlabel('%s (negative for Down)' % state['rho_label'])
+        ax2.yaxis.set_major_formatter(NullFormatter())
+        ax2.text(0.25, 0.8, 'Down', backgroundcolor='w', transform=ax2.transAxes)
+        ax2.text(0.75, 0.8, 'Up', backgroundcolor='w', transform=ax2.transAxes)
+        cuts.append(ax2)
 
-        
-        
-        ax3.axhline(y=0,ls="--",c='k',lw=.5)
-        asym_cos, = ax3.plot(rho_pol,rho_pol,'b',label='in/out')
+    for ax in cuts:
+        ax.set_xlim(-1, 1)
+        if state['log_lin']:
+            ax.set_yscale('symlog', linthresh=np.mean(abs(g1)) / 10 / 1e3)
+        ax.set_ylim(*ylim)
+        ax.axvline(x=0, ls='-.')
+        ax.yaxis.set_major_locator(MaxNLocator(5))
 
-        model = False
-        plt_br = None
+    G0 = state['G0'][jt] + 1e-6
+    ax3.plot(rho, state['Gc'][jt] / G0, 'b', label='in/out')
+    if state['plot_up_down']:
+        ax3.plot(rho, state['Gs'][jt] / G0, 'r--', label='up/down')
+    ri = state['rho_icrh']
+    if ri is not None and np.any(np.isfinite(ri[jt])):
+        for ax in (ax1, ax3):
+            ax.axvline(np.nanmean(ri[jt]), c='0.5')
+    ax3.axhline(y=0, ls='--', c='k', lw=.5)
+    ax3.yaxis.tick_right()
+    ax3.yaxis.set_label_position('right')
+    ax3.set_ylabel(r'$(\varepsilon-\langle \varepsilon \rangle )/ \langle \varepsilon \rangle$')
+    ax3.set_xlabel(state['rho_label'])
+    ax3.set_xlim(0, 1)
+    ax3.set_ylim(-.6, .9)
+    ax3.grid(True)
+    ax3.legend(loc='upper left')
 
-        try:
-            s,c = np.loadtxt(tmp_folder+'sin'), np.loadtxt(tmp_folder+'cos')
-            ax3.plot(np.linspace(0,1,len(c)),c,'b:',label='in/out  model')
-            if plot_up_down: ax3.plot(np.linspace(0,1,len(s)),s,'r:',label='up/down model')
-            text3 = ax3.text(0.75,0.8,'',backgroundcolor='w',transform=ax3.transAxes)
-            text4 = ax3.text(0.75,0.7,'',backgroundcolor='w',transform=ax3.transAxes)
-            model = True
-        except:
-            pass
-        
-        try:
-            assert not model ,' Used phantom data'
-            low_asym  = np.load('./asymmetry/asymmetry_emiss_%d_low.npz'%shot)#BUG #uncertainty in Mach +/- 5%
-            high_asym = np.load('./asymmetry/asymmetry_emiss_%d_up.npz'%shot)#BUG
-            asym = np.load('./asymmetry/asymmetry_emiss_%d_.npz'%shot)#BUG
-
-            if 'rho_pol' in low_asym:
-                rho_pol_ = low_asym['rho_pol']
-                rho_pol_ = interp1d(high_asym['tvec'],rho_pol_,axis=0,bounds_error=False,assume_sorted=True)(tvec)
-            else:
-                print('BUG rhotor')
-                rho_pol_ = np.tile(low_asym['rhotor'], (len(tvec), 1))
-
-            Ac_high = interp1d(high_asym['tvec'],high_asym['Ac'],axis=0,bounds_error=False,assume_sorted=True)(tvec)*.9  #correction of the step method!
-            Ac_low  = interp1d( low_asym['tvec'], low_asym['Ac'],axis=0,bounds_error=False,assume_sorted=True)(tvec)*1
-            Ac  = interp1d( asym['tvec'], asym['Ac'],axis=0,bounds_error=False,assume_sorted=True)(tvec)
-
-
-            
-            model_up,   = ax3.plot(rho_pol_[0,:],rho_pol_[0,:],'g:')
-            model_down, = ax3.plot(rho_pol_[0,:],rho_pol_[0,:],'g:')
-            model, = ax3.plot(rho_pol_[0,:],rho_pol_[0,:],'g-.',label='in/out model')
-
-            try:
-                data = np.load('./asymmetry/asymmetry_emiss_%d_.npz'%shot)#BUG
-   
-                
-                Bremsstrahlung = interp1d(data['tvec'],data['Bremsstrahlung'],axis=0,bounds_error=False,assume_sorted=True)(tvec)
-                W_Radiation = interp1d(data['tvec'],data['W_Radiation'],axis=0,bounds_error=False,assume_sorted=True)(tvec)
-                plt_br,   = ax1.plot(rho_pol_[0,:],rho_pol_[0,:],'k')
-                plt_w, = ax1.plot(rho_pol_[0,:],rho_pol_[0,:],'k--')
-                plt_br2, = ax2.plot(rho_pol_[0,:],rho_pol_[0,:],'k')
-                plt_w2,  = ax2.plot(rho_pol_[0,:],rho_pol_[0,:],'k--')
-            except:
-                pass
-
-            
-        except Exception as e:
-            pass
-                
-        try:
-            assert  plt_br is None
-            BRdata = np.load(geom_path+'/Bremsstrahlung_%d.npz'%shot)
-            plt_br,   = ax1.plot([],[],'k')
-            plt_br2,  = ax2.plot([],[],'k')
-            plt_w,   = ax1.plot([],[],'y')
-            plt_w2,  = ax2.plot([],[],'y')
-            
-            if 'asym' in BRdata and not 'model_up' in vars():
-                Ac = interp1d(BRdata['tvec'],BRdata['asym'],axis=0,bounds_error=False,assume_sorted=True)(tvec)
-                Ac_low =   Ac/1.1
-                Ac_high = Ac*1.1
-
-                rho_pol_ = np.tile(BRdata['rho'], (len(tvec), 1))
-                        
-                model_up,   = ax3.plot(rho_pol_[0,:],rho_pol_[0,:],'g:')
-                model_down, = ax3.plot(rho_pol_[0,:],rho_pol_[0,:],'g:')
-                model, = ax3.plot(rho_pol_[0,:],rho_pol_[0,:],'g-.',label='in/out model')
-
-
-        except:
-            pass
- 
-        ax3.xaxis.set_major_formatter( MyFormatter() )
-
-        r_plot2 = ax3.axvline(x=-1,c='0.5')
-        r_plot2_ = ax3.axvline(x=-1,ls='--',c='0.5')
-        ax3.set_ylabel(r' $(\varepsilon-\langle \varepsilon \rangle )/ \langle \varepsilon \rangle  $ ')
-        ax3.set_xlabel(rho_label)
-        ax3.set_xlim(0,1)
-        ax3.set_ylim(-.6, .9)
-        ax3.grid(True)
-
-        
-        
-        if enable_output:
-            ax3.legend(loc='upper left')
-        
-        
-
-       
-    T = time()
-
-    for jt,t in enumerate(tvec):
-        try:
-            sys.stdout.write("\r %2.1f %%" %(jtvec[jt]*100./tsteps))
-            sys.stdout.flush()
-        except:
-            pass
- 
-        r = left_right_rho[:,:,jt][HFS[:,:,jt]|LFS[:,:,jt]]
-        sorted_rho,ind  = np.unique(r,return_index=True)
-        sorted_rho = np.r_[-1.005,sorted_rho,1.005]
-        
-        g = G[:,:,jt][HFS[:,:,jt]|LFS[:,:,jt]]
-        g = np.r_[0,g[ind],0]
-        g_norm = np.median(g)/2
-        g_norm = abs(g_norm)+ abs(np.mean(g))/10.
-        sorted_emiss = np.arcsinh(g/g_norm)
-
-
-        try:
-            s = LSQUnivariateSpline(sorted_rho, sorted_emiss, np.linspace(-.95,.95,n_nods),bbox=[-1.01,1.01],k=4)
-        except:
-            print('LSQUnivariateSpline')
-            raise
-            
-            
-        G_HFS = np.sinh(s(-rho_pol))*g_norm
-        G_LFS = np.sinh(s( rho_pol))*g_norm
-        
-        if make_plot:
-            ind_r = sorted_rho > 0
-            points1_lfs.set_data(sorted_rho[ind_r],g[ind_r]/1e3)
-            points1_hfs.set_data(sorted_rho[~ind_r],g[~ind_r]/1e3)
-
-            line_lfs.set_ydata( G_LFS/1e3) 
-            line_hfs.set_ydata( G_HFS/1e3)
-            line_hfs2.set_ydata( G_HFS/1e3)
-            if not rho_icrh[jt,:] is None and not np.all(np.isnan((rho_icrh[jt,:]))):
-                r_plot.set_xdata([np.nanmean(rho_icrh[jt,:]),]*2)
-                r_plot_.set_xdata([-np.nanmean(rho_icrh[jt,:]),]*2)
-                
-                r_plot2.set_xdata([np.nanmean(rho_icrh[jt,:]),]*2)
-                r_plot2_.set_xdata([-np.nanmean(rho_icrh[jt,:]),]*2)
-                
-            
-      
-        r = up_down_rho[:,:,jt][(Up[:,:,jt]|Down[:,:,jt]) & Left[:,:,jt]]
-        sorted_rho2,ind  = np.unique(r,return_index=True)
-
-        sorted_rho2 = np.r_[-1.005,sorted_rho2,1.005]
-        
-        g = G[:,:,jt][(Up[:,:,jt]|Down[:,:,jt]) & Left[:,:,jt]]
-        g = np.r_[0,g[ind],0]
-        sorted_emiss = np.arcsinh(g/g_norm)
-        
-        s = LSQUnivariateSpline(sorted_rho2, sorted_emiss, np.linspace(-0.95,0.95, n_nods),bbox=[-1.01,1.01],k=4)
-   
-        
-        G_Up   = np.sinh(s( rho_pol))*g_norm
-        G_Down = np.sinh(s(-rho_pol))*g_norm
-        
-
-        
-        if make_plot and plot_up_down:
-            points2_left.set_data(sorted_rho2,g/1e3)
-            line_up_left.set_ydata(G_Up/1e3)
-            line_down_left.set_ydata(G_Down/1e3)
-            line_down2_left.set_ydata(G_Down/1e3)
-        
-        
-        r = up_down_rho[:,:,jt][(Up[:,:,jt]|Down[:,:,jt]) & Right[:,:,jt]]
-        sorted_rho3,ind  = np.unique(r,return_index=True)
-        sorted_rho3 = np.r_[-1.005,sorted_rho3,1.005]
-        
-        g = G[:,:,jt][(Up[:,:,jt]|Down[:,:,jt]) & Right[:,:,jt]]
-        g = np.r_[0,g[ind],0]
-        sorted_emiss = np.arcsinh(g/g_norm)
-
-        s = LSQUnivariateSpline(sorted_rho3, sorted_emiss, np.linspace(-0.95,0.95,n_nods),bbox=[-1.01,1.01],k=4)
-
-        
-        G_Up2   = np.sinh(s( rho_pol))*g_norm
-        G_Down2 = np.sinh(s(-rho_pol))*g_norm
-        
-        
-        if make_plot and plot_up_down:
-            points2_right.set_data(sorted_rho3,g/1e3)
-            line_Up_right.set_ydata(G_Up2/1e3)
-            line_down_right.set_ydata(G_Down2/1e3)
-            line_down2_right.set_ydata(G_Down2/1e3)
-            asym_sin.set_ydata((G_Up+G_Up2-G_Down-G_Down2)/(G_Up+G_Down+G_Down2+G_Up2+1e-6)*corr)
-
-        
-        if make_plot:
-            
-            asym_cos.set_ydata((G_LFS-G_HFS)/(G_LFS+G_HFS+1e-6)*corr)
-
-            try:
-                model_up.set_data(rho_pol_[jt,:],Ac_high[jt,:])
-                model_down.set_data(rho_pol_[jt,:],Ac_low[jt,:])
-            except:
-                pass
-            try:
-                model.set_data(rho_pol_[jt,:],Ac[jt,:])
-            except:
-                pass
-            try:
-     
-                plt_br.set_data( np.r_[-rho_pol_[jt,::-1],rho_pol_[jt]],np.r_[Bremsstrahlung[jt,::-1],Bremsstrahlung[jt,:]]/1e3)  
-                plt_w.set_data(  np.r_[-rho_pol_[jt,::-1],rho_pol_[jt]],np.r_[   W_Radiation[jt,::-1],   W_Radiation[jt,:]]/1e3)  
-                plt_br2.set_data(np.r_[-rho_pol_[jt,::-1],rho_pol_[jt]],np.r_[Bremsstrahlung[jt,::-1],Bremsstrahlung[jt,:]]/1e3)  
-                plt_w2.set_data( np.r_[-rho_pol_[jt,::-1],rho_pol_[jt]],np.r_[   W_Radiation[jt,::-1],   W_Radiation[jt,:]]/1e3)  
-            
-            except:
-                pass
-            
-                       
-            if auto_scale:
-                ax1.set_ylim(G[:,:,jt].min()/1e3,G[:,:,jt].max()/1e3*1.1)
-                if plot_up_down: ax2.set_ylim(ax1.get_ylim())
-
-        
-   
-            try:
-                it = np.argmin(abs(BRdata['tvec']-t))
-                it1 = BRdata['tvec'].searchsorted((tvec[max(0,jt-1)]+t)/2)
-                it2 = BRdata['tvec'].searchsorted((tvec[min(len(tvec)-1,jt+1)]+t)/2)+1
-
-                #x = r_[-BRdata['rho'][::-1], BRdata['rho']]
-                #y = r_[nanmean(BRdata['BR'][it1:it2,::-1],0),  nanmean(BRdata['BR'][it1:it2],0)]
-                #y_up = r_[nanmean(BRdata['BR_low'][it1:it2,::-1],0),  nanmean(BRdata['BR_low'][it1:it2],0)]
-                #y_down = r_[nanmean(BRdata['BR_high'][it1:it2,::-1],0),  nanmean(BRdata['BR_high'][it1:it2],0)]
-                
-                x = np.r_[-BRdata['rho'][::-1], BRdata['rho']]
-                y = np.r_[BRdata['BR'][it,::-1],  BRdata['BR'][it]]
-                y_up = np.r_[BRdata['BR_low'][it,::-1],  BRdata['BR_low'][it]]
-                y_down = np.r_[BRdata['BR_high'][it,::-1],  BRdata['BR_high'][it]]
-                ymin,ymax = ax1.get_ylim()
-                
-                
-                plt_br.set_data(x,y/1e3)
-                plt_br2.set_data(x,y/1e3)  
-                
-                y = np.r_[BRdata['W'][it,::-1],  BRdata['W'][it]]
-                plt_w.set_data(x,y/1e3)
-                plt_w2.set_data(x,y/1e3)  
-            except:
-                pass
-                
-                
- 
-            tlt.set_text("Time : %.4fs"%t)
-            fig.savefig(tmp_folder+'asymmetry_plot_%.4d.png'%jtvec[jt],
-                        bbox_inches=Bbox([[1.3,0.05],[15.3,5.7]]), dpi=80)
-     
-            if enable_output:
-                fig.savefig(output_path+'asymmetry_plot_%.4d.pdf'%jtvec[jt],
-                                bbox_inches='tight', dpi=80 )
-
-            try:
-                text3.set_text(r'$\Delta_c$ = %.2f'%np.std(asym_cos.get_ydata\
-                    -np.interp(rho_pol,np.linspace(0,1,len(c)),c)))
-                text4.set_text(r'$\Delta_s$ = %.2f'%np.std(asym_sin.get_ydata\
-                    -np.interp(rho_pol,np.linspace(0,1,len(s)),s)))
-            except:
-                pass
-            
-      
-            
-        Gs.append((G_Up+G_Up2-G_Down-G_Down2)/4)
-        Gc.append((G_LFS-G_HFS)/2*corr)
-        G0.append((G_HFS+G_LFS)/2)
-    
-    return  G0, Gc, Gs 
-    
-    
-    
-    
-#TODO use plot_symlog, auto_scale, 
-# plot in parallel
 
 def EvalAsymmetry(input_data):
+    """Asymmetry analysis after a reconstruction: saves the profiles (tmp folder) and, with
+    plot_all, the plots; returns the state for the GUI (asymmetry_slice / asymmetry_overview)."""
     print('EvalAsymmetry')
+    inputs, tokamak, progress, results = input_data
+    state = asymmetry_analysis(results, tokamak, inputs)
+    tvec, tmp = state['tvec'], tokamak.tmp_folder
+    np.savez_compressed(tmp + '/asym_data_%d_%.3f' % (tokamak.shot, np.mean(tvec)), tvec=tvec,
+                        GC=np.single(state['Gc'].T), GS=np.single(state['Gs'].T),
+                        G0=np.single(state['G0'].T), rho=state['rho_pol'], rho_icrh=state['rho_icrh'])
 
-    input_parameters, tokamak, progress,results = input_data
-
-
-    G = results['g'].T
-    tvec=results['tvec']
-    
-
-    #estimate an averadge asymmetry by Dider'ss approach 
-    #r,z coordinates of the middles in the pixel grid
-    #dR,dZ - shift EQH equilibrium by dR,dZ
-    #emiss - array(nr,nz,nt) or array(nr,nz) 
-    tsteps = len(tvec)
-    
-    rem_back = input_parameters['rem_back']
-
-    if rem_back:
-            #substract averadge of the first 10% of points! 
-        subst_ind = slice(0,int(np.ceil(len(tvec)*input_parameters['bcg_subst_fract'])))
-        G = np.copy(G)-G[:,subst_ind].mean(1)[:,None]
-    
-        #position during this time interval was already corrected
-        rhop,magx, magy = tokamak.mag_equilibrium(tvec, n_rho=100, return_mean = True)
-        magx = np.rollaxis(np.tile(magx, (tsteps,1,1)).T,1)
-        magy = np.rollaxis(np.tile(magy, (tsteps,1,1)).T,1)
-
-    else:
-        rhop,magx, magy = tokamak.mag_equilibrium(tvec, n_rho=100,n_theta=50, return_mean = False)
-
-
-    R,Z = np.meshgrid(tokamak.xgrid+tokamak.dx/2,tokamak.ygrid+tokamak.dy/2) #position of pixel centers
-
-
-    rc = magx[:,0,:].mean(0)
-    zc = magy[:,0,:].mean(0)
-        
- 
-
-    mag_tvec = tvec
-    try:
-        G = G.reshape((tokamak.ny, tokamak.nx,-1), order='F')
-    except:
-        print((tokamak.ny, tokamak.nx, G.shape))
-        raise 
-    rho_icrh, r_icrh = Icrh_rho(tokamak,tvec,magx,magy)
-
-    rho_pol = np.linspace(0,.95,200)
-    if rho_icrh is None:
-        rho_icrh = np.array((None,)*len(tvec),ndmin=2,dtype=np.double).T
-    
-
-    try:
-        n_cpu = cpu_count()
-        n_split = 1 if tsteps < 2*n_cpu else 2*n_cpu
-        p = Pool(min(n_cpu,n_split ))
-    except:
-        n_split = 1
-
-    ind = [slice(i*tsteps//n_split,(i+1)*tsteps//n_split) for i in range(n_split)]
-
-    n_nods = min(int(np.sqrt(tokamak.nx*tokamak.ny)/7)+10, tokamak.nx*tokamak.ny/8)
-
-        
-    if rcParams['backend'].lower() != 'agg':  #multithreading is  working only with AGG
-        ind = [slice(0,tsteps),]
-    ymax = np.amax(G)/1e3
-    ymin = np.amin(G)/1e3 if rem_back else 0
-
-    plot_loglin = input_parameters['plot_loglin']
-    plot_all = input_parameters['plot_all'] or tsteps == 1
-    auto_scale = input_parameters['plot_autoscale']
-    enable_output = input_parameters['enable_output']
-    plot_up_down_asym = input_parameters['plot_up_down_asym']
-    radial_coordinate = input_parameters['radial_coordinate']
-    output_path = input_parameters['output_path']
-
-
-    lin_treshold = np.mean(abs(G))/10
-    from pytomo.core.annulus import get_bd_mat
-    BdMat = get_bd_mat(tokamak,time=tvec.mean())
-    
-
-    args = [(tvec[ii],np.r_[ii],tokamak.shot,magx[:,:,ii],magy[:,:,ii],R,Z,
-             G[:,:,ii],rc[ii],zc[ii],rho_icrh[ii],rho_pol,ymin,ymax,lin_treshold,n_nods,
-             plot_loglin,auto_scale,plot_all,enable_output,tsteps,plot_up_down_asym,
-             BdMat,tokamak.rho_label,tokamak.tmp_folder,tokamak.geometry_path,output_path) for ii in ind]
-
-    try:
-        #pp
-        if plot_all and rcParams['backend'].lower() != 'agg' or config.DEBUG:
-            raise Exception()
-        out = list(p.imap(CalcAsymmetry,args,1 ))
-    except Exception as e:
-        print(e)
-        out = list(map(CalcAsymmetry,args ))
-    finally:
-        try:
-            p.close()
-            p.join() 
-        except:pass
-
-
-    G0 = np.vstack([A[0] for A in out])
-    Gc = np.vstack([A[1] for A in out])
-    Gs = np.vstack([A[2] for A in out])
-    plot_up_down_asym = input_parameters['plot_up_down_asym']
-
-
-        
-    nr = len(rho_pol)
-    
- 
+    if inputs['plot_all'] or len(tvec) == 1:
+        for jt in range(len(tvec)):
+            fig = Figure((16, 6))
+            FigureCanvas(fig)
+            asymmetry_slice(state, fig, jt)
+            fig.savefig(tmp + 'asymmetry_plot_%.4d.png' % jt, bbox_inches='tight', dpi=80)
+            if inputs['enable_output']:
+                fig.savefig(inputs['output_path'] + 'asymmetry_plot_%.4d.pdf' % jt, bbox_inches='tight')
     if len(tvec) > 1:
-        try:
-            Asymmetry2dplot(tokamak,tvec,rho_pol,G0.T,Gs.T,Gc.T,plot_up_down_asym,rho_icrh,rem_back)
-        except:
-            pass
+        fig = Figure((13, 6.5))
+        FigureCanvas(fig)
+        asymmetry_overview(state, fig)
+        fig.savefig(tmp + 'asymmetry_2D_%d.png' % tokamak.shot, bbox_inches='tight', dpi=80)
 
-    if True:
-        Gc_ = (Gc/(abs(G0)+1e-3))[:,int(nr*input_parameters['rho_asym'])]
-        Gs_ = (Gs/(abs(G0)+1e-3))[:,int(nr*input_parameters['rho_asym'])]
-
-        asym_ICRH = np.vstack(( Gs_,Gc_ )).T
-        rho_icrh_mean = input_parameters['rho_asym']
-    else:
-        rho_icrh2 = np.nanmean(rho_icrh,1)
-        rho_icrh_mean = np.nanmean(rho_icrh2)
-        if np.isnan(rho_icrh_mean): rho_icrh_mean = input_parameters['rho_asym']
-
-
-        rho_icrh2[np.isnan(rho_icrh2)] = rho_icrh_mean
-        rho_icrh2[(rho_icrh2>.99)|(rho_icrh2<-.99)] = 0
-        Gc_ = (Gc/(abs(G0)+1e-3))[np.arange(len(tvec)),np.int_(rho_icrh2*nr)]
-        Gs_ = (Gs/(abs(G0)+1e-3))[np.arange(len(tvec)),np.int_(rho_icrh2*nr)]
-
-        asym_ICRH = np.vstack(( Gs_,Gc_ )).T
-
-
-
-    #Asymmetry1dplot(tvec,asym_ICRH[:,None,:],rho_icrh_mean,rho_icrh,   tokamak , enable_output,plot_up_down_asym )
-    
-    
-    
-
-    rho_p = np.linspace(0,1,results['asym_error_sin'].shape[1])
-    
-
-    profiles = {'tvec':tvec,'rho_p':rho_p,'FSA':np.single(results['asym_0']) ,
-                'Fc': np.single(results['asym_cos']),'Fs':np.single(results['asym_sin']) }
-    
-    profiles['FSA_err'] = np.single(results['asym_error_0'])
-    profiles['Fc_err'] = np.single(results['asym_error_cos'])
-    profiles['Fs_err'] = np.single(results['asym_error_sin'])
-
-    np.savez_compressed(tokamak.tmp_folder+'asymmetry_results%d_%.1f.npz'%(tokamak.shot, tvec[0]),**profiles)
-
-    return
-
- 
+    if 'asym_error_sin' in results:      # profiles from the reconstruction (CalcAsymNew)
+        rho_p = np.linspace(0, 1, results['asym_error_sin'].shape[1])
+        profiles = {'tvec': tvec, 'rho_p': rho_p, 'FSA': np.single(results['asym_0']),
+                    'Fc': np.single(results['asym_cos']), 'Fs': np.single(results['asym_sin']),
+                    'FSA_err': np.single(results['asym_error_0']),
+                    'Fc_err': np.single(results['asym_error_cos']),
+                    'Fs_err': np.single(results['asym_error_sin'])}
+        np.savez_compressed(tmp + 'asymmetry_results%d_%.1f.npz' % (tokamak.shot, tvec[0]), **profiles)
+    return state
 
 
 def CalcAsymNew(output,Tok, G,data, error,retro, tvec, dets,SigmaGsample,input_parameters):
