@@ -20,7 +20,7 @@ data, Python 3.14, PySide6, the unmaintained machines (JET, COMPASS, Golem, Tore
 
 ## Test suite
 
-The repository had no tests. `tests/` now has 119 tests (~1.5 min, offline, see `tests/README.md`):
+The repository had no tests. `tests/` now has 124 tests (~3 min, offline, see `tests/README.md`):
 synthetic DIII-D, AUG and TCV shots whose raw signals are line integrals of a known
 phantom through the real diagnostic geometry and inverse calibration, so the whole chain
 (loading, calibration, equilibrium, geometry, inversion, export) is checked against the truth.
@@ -50,6 +50,7 @@ suite on every pull request in both environments and the pyspecview/roto_tomo te
 | 5404d4b | GUI: postprocessing and mode-spectrum tabs show the live Matplotlib figures (zoom, pan, save; follow the panel size). |
 | f6e94d5 | Asymmetry analysis split into computation and plotting; live GUI tab with slider for every run; radial coordinate from the flux matrix. |
 | c92415c | GUI: configuration window generated from the configuration file (Apply / Save). |
+| 1bc5c32 | GUI: live Impurities and SVD analysis tabs; impurity analysis split into computation and plotting. Fixes: GUI SVD option always failed (QObject not initialised); `make_graphs` modified the shared results in place; impurity HFS/LFS emissivity sampled half a pixel off; flux-surface averages weighted with the last slice's volume elements. |
 
 ## Results
 
@@ -128,6 +129,13 @@ equilibrium time slice instead of once per block.
   comes from the flux matrix instead of nearest-neighbour contours with random jitter.
   An imposed in/out asymmetry of 0.2 is recovered as 0.178 = 0.2 x 0.90, the average of
   cos(theta) over the 90-degree sectors of the method.
+- Impurity analysis: the HFS/LFS emissivity is sampled at pixel centres (was half a pixel
+  off: Zeff 2.63 instead of 2.5 on the synthetic case); c_W is masked where Bremsstrahlung
+  explains most of the emissivity in every run (before only when the per-slice plots were
+  made, so the saved c_W depended on "Separated plots").
+- Flux-surface averaged emissivity (`fsa_emiss`): each slice now uses its own volume
+  elements (all slices used those of the last one) and pixel centres; on the synthetic shot
+  the change is below 0.1 %.
 
 ## Open items
 
@@ -138,10 +146,10 @@ Not done, in suggested order:
 2. **SVD filter for fast SXR** in the data window: the existing `SVDFilter` is disabled code
    that reads AUG raw files with hard-coded channel errors; integrating it for DIII-D/AUG fast
    SXR needs real fast data to validate.
-3. **GUI**: the Impurities tab and the per-slice pictures of the SVD analysis tab are still
-   (resizable) PNG files. The impurity analysis runs only with external radiation-model
-   files (`Bremsstrahlung_<shot>.npz`, `./asymmetry/*.npz`) that nothing in pyTomo writes,
-   so it cannot be tested here; restructuring it should wait for such a file.
+3. **Flux-surface average weights**: `make_postprocessing` weights the emissivity on a flux
+   surface with `2 pi dS R dS` (area element squared); for poloidally symmetric profiles the
+   weights do not matter, for asymmetric ones this looks wrong (should be `R dS`?). Needs a
+   decision by the author before changing results.
 4. **Loaders**: `DIIID` and `ASDEX` keep their data loader in a module global (only the most
    recently created object returns correct data); TCV writes caches into its program
    directory; DIII-D SXR calibration files are read from the local `~/tomography` copy.

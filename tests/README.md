@@ -45,7 +45,7 @@ XTOMO 0.017, BOLO (64 LOS, positivity) 0.26.
 
 ```bash
 export PYSPECVIEW_PATH=/path/to/pyspecview   # optional, enables the roto_tomo tests
-python -m pytest                              # ~2 min
+python -m pytest                              # ~3 min
 ```
 
 GUI tests use `QT_QPA_PLATFORM=offscreen` (set automatically).
@@ -59,9 +59,10 @@ strict baseline tolerances) and `requirements-current.txt`.
 | `test_geometry_matrix.py` | line-of-sight geometry matrix generator (Numba) against analytic chord lengths and line integrals |
 | `test_d3d_sxr.py` | DIII-D SXR loading, calibration, equilibrium, geometry matrix, reconstruction vs. baseline and phantom, saved profile format, known limitations (xfail) |
 | `test_downstream_api.py` | functions used by `pyspecview/roto_tomo`, including the real `roto_tomo` module |
-| `test_gui.py` | main window, resizing, reconstruction in the worker thread, GUI stall time, embedded plot and slider, exports (npz/PDF/movie), sawtooth threshold slider, live postprocessing figures, asymmetry tab, configuration window Apply/Save |
+| `test_gui.py` | main window, resizing, reconstruction in the worker thread, GUI stall time, embedded plot and slider, exports (npz/PDF/movie), sawtooth threshold slider, live postprocessing figures, asymmetry, SVD and impurity tabs, configuration window Apply/Save |
 | `test_positivity.py` | exact positivity constraint against bounded least squares (BVLS) and the KKT conditions, singular regularization, hollow-profile shot |
 | `test_asymmetry.py` | asymmetry analysis on an emissivity with an imposed in/out and up/down asymmetry |
+| `test_impurities.py` | impurity analysis with model radiation profiles of known c_W and Zeff |
 | `test_config_window.py` | configuration file parsing/writing (comments and order kept), widget types |
 | `test_cli.py` | `pytomo SHOT -t D3D_SXR -R 1 ...` writes and exports the `Emissivity_*.npz` file; diagnostic names, defaults and option precedence |
 | `test_sawtooths.py` | sawtooth crash detection and inversion radius on synthetic crashes |
