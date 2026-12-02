@@ -262,6 +262,8 @@ def test_config_window_apply_and_save(window, qtbot):
     from pytomo.shared_modules import read_config
     path = os.path.join(window.setting['local_path'], 'tomography.cfg')
     saved = open(path).read()
+    window.getValues()
+    before = dict(window.setting)
     try:
         window.showConfig()
         cw = window.config_window
@@ -283,4 +285,71 @@ def test_config_window_apply_and_save(window, qtbot):
     finally:
         with open(path, 'w') as f:
             f.write(saved)
-        window.applyConfig(read_config(path))
+        window.applyConfig({k: before[k] for k in cw.values() if k in before})
+        assert window.setting['tmax'] == before['tmax']
+
+
+def test_svd_tab_is_live(window, qtbot):
+    """SVD tab: slider 0 shows the SVD modes (live figure), other positions the slice without
+    the first mode in a reconstruction view (was one PNG pair per slice, only with
+    'Separated plots')."""
+    from pytomo.make_graphs import svd_residual
+    window.SVD_box.setChecked(True)
+    try:
+        window.actionStart()
+        qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
+        qtbot.wait(200)
+    finally:
+        window.SVD_box.setChecked(False)
+    n = len(window.results['tvec'])
+    assert window.slider_SVD.maximum() == n
+    assert window.Picture_SVD_1.figure.axes and not window.Picture_SVD_1.placeholder
+    window.slider_SVD.setValue(2)
+    view = window.svd_view
+    assert not view.isHidden() and window.Picture_SVD_1.isHidden()
+    res = svd_residual(window.results, window.tokamak)
+    np.testing.assert_allclose(view.im.get_array(), view.G[1])
+    np.testing.assert_allclose(view.G[1].ravel(order='F'), res['g'][1], rtol=1e-5,
+                               atol=1e-6 * abs(res['g']).max())
+    assert view.im.get_clim()[0] == -view.im.get_clim()[1]           # symmetric colour scale
+    # the removed mode is removed consistently from emissivity, data and retrofit
+    G0 = window.results['g'] - res['g']
+    retro0 = window.results['retro'] - res['retro']
+    np.testing.assert_allclose(retro0, (window.tokamak.Tmat[window.results['dets']] @ G0.T).T, rtol=1e-4,
+                               atol=1e-6 * abs(retro0).max())
+    np.testing.assert_allclose(window.results['data'] - res['data'], retro0, rtol=1e-6, atol=1e-9)
+    assert np.linalg.matrix_rank(G0, tol=1e-6 * abs(G0).max()) == 1
+    window.slider_SVD.setValue(0)
+    assert not window.Picture_SVD_1.isHidden() and view.isHidden()
+
+
+def test_impurity_tab_is_live(window, qtbot):
+    """Impurities tab with a radiation model file: time overview at slider 0, the profiles of
+    a slice otherwise; without the file a message instead of an empty picture."""
+    tok = window.tokamak
+    model = os.path.join(tok.geometry_path, 'Bremsstrahlung_%d.npz' % tok.shot)
+    rho = np.linspace(0, 1, 50)
+    t = np.linspace(1.9, 2.2, 20)
+    prof = 1e5 * np.maximum(0, 1 - rho**2)[None] * np.ones((len(t), 1))
+    np.savez(model, tvec=t, rho=rho, BR=.3 * prof, BR_low=.25 * prof, BR_high=.35 * prof, W=.3 * prof)
+    window.impur_box.setChecked(True)
+    try:
+        window.actionStart()
+        qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
+        qtbot.wait(200)
+        state = window.imp_state
+        assert state is not None and window.slider_Impur.maximum() == len(state['tvec'])
+        panel = window.Picture_Impur
+        assert len(panel.figure.axes) == 6                       # overview + colorbars
+        window.slider_Impur.setValue(4)
+        assert 'time %.3fs' % state['tvec'][3] in panel.figure.axes[1].texts[0].get_text()
+        panel.canvas.draw()
+        os.remove(model)
+        window.actionStart()
+        qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
+        qtbot.wait(200)
+        assert window.imp_state is None and window.Picture_Impur.placeholder
+    finally:
+        window.impur_box.setChecked(False)
+        if os.path.exists(model):
+            os.remove(model)

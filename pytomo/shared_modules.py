@@ -325,7 +325,7 @@ def make_postprocessing(output,Tok, G,data, error,retro, tvec, dets,SigmaGsample
     fsa_emiss = np.zeros((n_mag, tsteps),dtype=np.single)
     
     scaling = np.array([Tok.dx,Tok.dy])
-    offset = np.array([Tok.xmin,Tok.ymin])#+scaling/2
+    offset = np.array([Tok.xmin,Tok.ymin]) + scaling/2   # pixel centres
     
     from scipy.ndimage import map_coordinates    
     
@@ -334,7 +334,7 @@ def make_postprocessing(output,Tok, G,data, error,retro, tvec, dets,SigmaGsample
         idx = (coords-offset[:,None])/ scaling[:,None]
         map_prof = map_coordinates(G[...,i].T,idx,order=1)
         map_prof = map_prof.reshape(magy[...,i].shape)
-        fsa_emiss[:,i]   = np.average(map_prof,0,dV[...,it])
+        fsa_emiss[:,i]   = np.average(map_prof,0,dV[...,i])
 
     if SigmaGsample is not None:
         n_sample =  SigmaGsample.shape[-1]

@@ -21,7 +21,7 @@ from pytomo.gui.qt import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, Q
 
 
 sys.path.append('../')
-from pytomo.make_graphs import CalcPoloidalModeSpectrum, make_graphs, make_svd, my_cmap_, postprocessing_plot
+from pytomo.make_graphs import CalcPoloidalModeSpectrum, make_graphs, make_svd, my_cmap_, postprocessing_plot, svd_residual
 from pytomo.gui.plots import FigurePanel, ReconstructionView, ScaledImage, save_results
 from pytomo import make_graphs as make_graphs_module
 from pytomo.analysis.sawtooths import plot_sawtooths, sawtooths_detection
@@ -141,13 +141,13 @@ class MainWindow(QMainWindow):
         self.tables_dict['SVD'] = i_tab
         i_tab+=1
         
-        #SVD right
-        self.Picture_SVD_1 = ScaledImage()
+        # slider 0: SVD modes (topos, chronos); otherwise one slice without the first mode
+        self.Picture_SVD_1 = FigurePanel()
         self.horizontalLayout_SVD.addWidget(self.Picture_SVD_1)
-        #SVD left
-
-        self.Picture_SVD_2 = ScaledImage()
-        self.horizontalLayout_SVD.addWidget(self.Picture_SVD_2)
+        cmap_neg = setting.get('cmap_neg', 'seismic')
+        self.svd_view = ReconstructionView(self, cmap='seismic' if cmap_neg == 'none' else cmap_neg)
+        self.svd_view.setVisible(False)
+        self.horizontalLayout_SVD.addWidget(self.svd_view)
         self.verticalLayout_SVD.addLayout(self.horizontalLayout_SVD)
         
 
@@ -314,7 +314,7 @@ class MainWindow(QMainWindow):
         i_tab+=1
         
     
-        self.Picture_Impur = ScaledImage()
+        self.Picture_Impur = FigurePanel()
         self.horizontalLayout_Impur.addWidget(self.Picture_Impur)
         self.verticalLayout_Impur.addLayout(self.horizontalLayout_Impur)
 
@@ -911,7 +911,6 @@ class MainWindow(QMainWindow):
         self.slider_rec_spin.valueChanged.connect(self.slider_rec.setValue)
         self.slider_SVD.valueChanged.connect(self.changeImage_SVD)
         self.slider_SVD.valueChanged.connect(self.slider_SVD_spin.setValue)
-        self.slider_SVD_spin.valueChanged.connect(self.changeImage_SVD)
         self.slider_SVD_spin.valueChanged.connect( self.slider_SVD.setValue)
         self.slider_Asymmetry.valueChanged.connect( self.changeImage_Asym)
         self.slider_Asymmetry.valueChanged.connect(  self.slider_Asymmetry_spin.setValue)
@@ -920,7 +919,6 @@ class MainWindow(QMainWindow):
 
         self.slider_Impur.valueChanged.connect(self.changeImage_Impur)
         self.slider_Impur.valueChanged.connect(self.slider_Impur_spin.setValue)
-        self.slider_Impur_spin.valueChanged.connect(self.changeImage_Impur)
         self.slider_Impur_spin.valueChanged.connect(self.slider_Impur.setValue)
 
 
@@ -1428,26 +1426,22 @@ class MainWindow(QMainWindow):
             w.setVisible(show)
         self.changeImage_rec(0)
 
-        if self.plot_svd and self.reconstruct and len(output_list):
+        svd = self.plot_svd and self.reconstruct and len(output_list) > 0 and tsteps > 1
+        if svd:
             try:
                 make_svd(*output_list)
+                self.svd_view.set_results(svd_residual(self.results, self.tokamak), self.tokamak,
+                                          symmetric=True)
             except Exception as e:
                 QMessageBox.warning(self,"SVD problem", "SVD  failed\n "+str(e),QMessageBox.StandardButton.Ok)
                 return 1
-
-
-            self.changeImage_SVD(self.actual_frame)
-
-
-        if self.plot_all and self.reconstruct and tsteps > 1:
-            self.slider_SVD.setVisible(True)
-            self.slider_SVD.setValue(self.actual_frame)
-            self.slider_SVD_spin.setVisible(True)
-            self.slider_SVD_spin.setMaximum(tsteps)
-            self.slider_SVD.setMaximum(tsteps)
-        else:
-            self.slider_SVD.setVisible(False)
-            self.slider_SVD_spin.setVisible(False)
+            self.Picture_SVD_1.set_figure(make_graphs_module.FIGURES.get('SVD_%d' % self.shot),
+                                          'not enough time slices for %d modes' % self.setting['n_svd_show'])
+        for w in (self.slider_SVD, self.slider_SVD_spin):
+            w.setMaximum(max(tsteps, 1))
+            w.setValue(0)
+            w.setVisible(svd)
+        self.changeImage_SVD(0)
             
         # asymmetry: drawn from the analysis state for any slice (frame 0 = time overview)
         self.asym_state = getattr(self.thread, 'asym_state', None)
@@ -1480,18 +1474,15 @@ class MainWindow(QMainWindow):
                 self.changeSawThreshold(self.saw_state['threshold'])
             self.saw_threshold.setValue(self.saw_state['threshold'])
 
-        if self.plot_all and self.reconstruct and tsteps > 1:
-            self.slider_Impur.setVisible(True)
-            self.slider_Impur.setValue(self.actual_frame)
-            self.slider_Impur_spin.setVisible(True)
-            self.slider_Impur_spin.setMaximum(tsteps)
-            self.slider_Impur.setMaximum(tsteps)
-            self.changeImage_Impur(self.actual_frame)
-
-        else:
-            self.slider_Impur.setVisible(False)
-            self.slider_Impur_spin.setVisible(False)
-            self.changeImage_Impur(self.actual_frame)
+        # impurities: drawn from the analysis state (frame 0 = time overview)
+        self.imp_state = getattr(self.thread, 'imp_state', None)
+        n_imp = 0 if self.imp_state is None else len(self.imp_state['tvec'])
+        for w in (self.slider_Impur, self.slider_Impur_spin):
+            w.setMaximum(max(n_imp, 1))
+            w.setVisible(n_imp > 1)
+        if self.impurities and self.reconstruct and self.imp_state is None:
+            self.Picture_Impur.set_figure(None, 'no radiation models (Bremsstrahlung_%d.npz)' % self.shot)
+        self.changeImage_Impur(0 if n_imp > 1 else 1)
             
 
         if self.plot_poloidal_spectrum:
@@ -1523,24 +1514,14 @@ class MainWindow(QMainWindow):
             self.OverviewPlot.setPixmap(image)
 
     def changeImage_SVD(self, number):
+        """Slider 0: the SVD modes; otherwise the slice without the first mode (live view)."""
         self.actual_frame = number
+        overview = number == 0 or not self.svd_view._artists
+        self.Picture_SVD_1.setVisible(overview)
+        self.svd_view.setVisible(not overview)
+        if not overview:
+            self.svd_view.show_frame(number)
 
-        if number == 0:
-            prewA = self.tmp_folder+'/SVD_%d.png'%self.shot
-            prewB = '' 
-        else:
-            name = '%d_%.4d'%(self.shot,number-1)
-            prewA = self.tmp_folder+'/brightness_'+name+'_SVD_.png'
-            prewB = self.tmp_folder+'/emissivity_'+name+'_SVD_.png'
-        
-        image = QPixmap(prewA)
-        image.setDevicePixelRatio(qtscale)
-        self.Picture_SVD_1.setPixmap(image)
-        
-        image = QPixmap(prewB)
-        image.setDevicePixelRatio(qtscale)
-        self.Picture_SVD_2.setPixmap(image)        
-        
     def updatePanels(self,panel_ind):
         #update position in the actual panel
         name = [name for name,ind in list(self.tables_dict.items()) if ind == panel_ind]
@@ -1572,23 +1553,16 @@ class MainWindow(QMainWindow):
             self.Picture_asymmetry.draw_with(lambda fig: asymmetry_slice(state, fig, jt))
 
     def changeImage_Impur(self, number):
-        self.actual_frame = number
-
-        if number == 0 and 'tsteps' in self.setting and self.setting['tsteps'] > 1:
-            prew =  self.tmp_folder+'/impurities_2D_%d.png'%self.shot
-        elif 'tsteps' in self.setting and self.setting['tsteps'] > 1:
-            prew =  self.tmp_folder+'/imp_plot_%.4d.png'%(number-1)
+        from pytomo.analysis.imp_analysis import impurity_overview, impurity_slice
+        state = getattr(self, 'imp_state', None)
+        if state is None:
+            return
+        n = len(state['tvec'])
+        if number == 0 and n > 1:
+            self.Picture_Impur.draw_with(lambda fig: impurity_overview(state, fig))
         else:
-            prew =  self.tmp_folder+'/imp_plot_%.4d.png'%0
-        
-        image = QPixmap(prew)
-        image.setDevicePixelRatio(qtscale)
-        self.Picture_Impur.setPixmap(image)
-        
-
-      
-    
-
+            it = min(max(number, 1), n) - 1
+            self.Picture_Impur.draw_with(lambda fig: impurity_slice(state, fig, it))
 
     def failed(self, error):
         print("Reconstruction failed ")
@@ -1714,6 +1688,7 @@ class MainThread(QThread):
         self.parent = parent
         self.saw_state = None
         self.asym_state = None
+        self.imp_state = None
 
     def prepare(self,setting, tokamak):
         self.setting = setting
@@ -1753,7 +1728,7 @@ class MainThread(QThread):
             make_graphs(output_list, False)        # gnuplot can plot in separated thread
             self.progress.iterateStep()
             if self.parent.plot_svd:
-                make_graphs(np.copy(output_list), True)
+                make_graphs(list(output_list), True)
                 self.progress.iterateStep()
 
 
@@ -1785,7 +1760,7 @@ class MainThread(QThread):
                 self.progress.iterateStep()
 
             if self.setting['impurities'] and self.setting['reconstruct']:
-                imp_analysis(output_list)
+                self.imp_state = imp_analysis(output_list)
                 self.progress.iterateStep()
 
             if self.setting['plot_poloidal_spectrum'] and self.setting['reconstruct']:
@@ -1816,6 +1791,7 @@ class IterateProgress(QObject):
      
     
     def __init__(self,parent,progressBar):
+        super().__init__()
         self.progressBar = progressBar
         self.parent = parent
         self.value = 0

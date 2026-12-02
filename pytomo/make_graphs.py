@@ -160,6 +160,18 @@ class MyFormatter(ScalarFormatter):   # improved format of axis
 FIGURES = {}
 
 
+def svd_residual(results, tokamak, n_modes=1):
+    """Results with the first `n_modes` SVD modes of the emissivity removed (the
+    fluctuations shown in the SVD tab); data and retrofit minus the projection of those
+    modes, as make_graphs(plot_svd=True). Rank-n SVD from the time x time Gram matrix."""
+    G = np.asarray(results['g'], dtype=np.float64).T                 # (npix, nt)
+    V = np.linalg.eigh(G.T @ G)[1][:, -n_modes:]
+    G0 = (G @ V) @ V.T
+    retro0 = np.asarray(tokamak.Tmat[results['dets']] @ G0).T          # channels in use
+    return dict(results, g=(G - G0).T, data=results['data'] - retro0,
+                retro=results['retro'] - retro0)
+
+
 def glob_initializer( plot_details_):
     global  plot_details
     plot_details = plot_details_
@@ -262,16 +274,15 @@ def make_graphs(input_data, plot_svd = False):
     print('PLOTTING ..'+ str(shot))
 
     dets = tokamak.dets
-    data = results['data_all']
-    error = results['error_all']
+    data = np.array(results['data_all'])
+    error = np.array(results['error_all'])
     Tmat = results['Tmat_all']
     tvec = results['tvec']
-    G = results['g'].T
-    G*= tokamak.norm    #convert from W/m^2/cm to W/m^3
+    # copies: the results are shared with the GUI and a second call (plot_svd)
+    G = results['g'].T * tokamak.norm    #convert from W/m^2/cm to W/m^3
     G_samples = results.get('g_samples',None)
     if G_samples is not None:
-        G_samples = G_samples.T
-        G_samples*= tokamak.norm    #convert from W/m^2/cm to W/m^3
+        G_samples = G_samples.T * tokamak.norm    #convert from W/m^2/cm to W/m^3
    
     tsteps = len(tvec)
 
@@ -1774,6 +1785,7 @@ def make_svd(inputs, tokamak,progress,results ):
 
     name = inputs['tmp_folder']+'/SVD'+'_'+str(inputs['shot'])+'.png'
     fig.savefig(name, transparent=True, dpi=inputs['dpi'], bbox_inches='tight')
+    FIGURES['SVD_%s' % inputs['shot']] = fig
 
     if inputs['enable_output']:
         fig.savefig(inputs['output_path']+'/SVD'+'_'+str(inputs['shot'])+'.'+inputs['output_type'],

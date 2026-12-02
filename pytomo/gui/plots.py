@@ -101,14 +101,17 @@ class ReconstructionView(FigureCanvas):
         self.setParent(parent)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.cmap = cmap
+        self.symmetric = False
         self.frame = 0
         self._background = None
         self._artists = []
         self.mpl_connect('draw_event', self._on_draw)
 
     # ------------------------------------------------------------------ data
-    def set_results(self, results, tokamak):
-        """Take the arrays from `tomography()` and build the figure once."""
+    def set_results(self, results, tokamak, symmetric=False):
+        """Take the arrays from `tomography()` and build the figure once; `symmetric`:
+        colour scale symmetric around zero (fluctuations, SVD tab)."""
+        self.symmetric = symmetric
         nx, ny = tokamak.nx, tokamak.ny
         self.tvec = np.asarray(results['tvec'])
         g = np.asarray(results['g'], dtype=np.float32)          # (nt, nx*ny)
@@ -142,21 +145,23 @@ class ReconstructionView(FigureCanvas):
         ch = np.arange(self.data.shape[1])
         finite = self.data[np.isfinite(self.data)]
         top = 1.1 * max(np.nanmax(self.retro), finite.max() if finite.size else 0, 1e-12)
+        bottom = min(0, np.nanmin(self.retro), finite.min() if finite.size else 0)
 
         self.l_data, = ax_b.plot(ch, ch * np.nan, '+', label='data', animated=True)
         self.l_retro, = ax_b.plot(ch, ch * np.nan, '-', lw=1, label='retrofit', animated=True)
         ax_b.set_xlim(-1, len(ch))
-        ax_b.set_ylim(min(0, np.nanmin(self.retro)), top)
+        ax_b.set_ylim(1.1 * bottom, top)
         ax_b.set_xlabel('channel')
         ax_b.set_ylabel('brightness')
         ax_b.legend(loc='upper right')
 
-        vmax = max(float(np.nanmax(self.G)), 1e-12)
+        vmax = max(float(np.nanmax(np.abs(self.G) if self.symmetric else self.G)), 1e-12)
+        vmin = -vmax if self.symmetric else min(0, float(np.nanmin(self.G)))
         self.im = ax_g.imshow(self.G[0], origin='lower', extent=self.extent, cmap=self.cmap,
-                              vmin=min(0, float(np.nanmin(self.G))), vmax=vmax,
+                              vmin=vmin, vmax=vmax,
                               interpolation='bilinear', animated=True)
         # animated artists are blitted over the static ones, so the outline must be one of them
-        self.l_bnd, = ax_g.plot(*self.boundary.T, 'w-', lw=1, animated=True)
+        self.l_bnd, = ax_g.plot(*self.boundary.T, 'k-' if self.symmetric else 'w-', lw=1, animated=True)
         ax_g.set_xlabel('R [m]')
         ax_g.set_ylabel('Z [m]')
         ax_g.set_aspect('equal')

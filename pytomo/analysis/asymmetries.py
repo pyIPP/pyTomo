@@ -209,7 +209,7 @@ def asymmetry_slice(state, fig, jt):
     nplots = 3 if state['plot_up_down'] else 2
     axes = fig.subplots(1, nplots, sharey=False)
     ax1, ax3 = axes[0], axes[-1]
-    fig.subplots_adjust(hspace=0, wspace=0)
+    fig.subplots_adjust(hspace=0, wspace=0, bottom=0.15)
     ylim = (g1.min() / 1e3, g1.max() / 1e3 * 1.1) if state['auto_scale'] else state['ylim']
 
     lfs = x1 > 0
