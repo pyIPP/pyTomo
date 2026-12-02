@@ -134,8 +134,9 @@ equilibrium time slice instead of once per block.
   explains most of the emissivity in every run (before only when the per-slice plots were
   made, so the saved c_W depended on "Separated plots").
 - Flux-surface averaged emissivity (`fsa_emiss`): each slice now uses its own volume
-  elements (all slices used those of the last one) and pixel centres; on the synthetic shot
-  the change is below 0.1 %.
+  elements (all slices used those of the last one) and pixel centres. On the synthetic shot
+  the profiles change by up to 2 % (rms 0.7 %); the agreement with the true profile is the
+  same within the reconstruction error (rms 8.6 % before, 8.9 % after).
 
 ## Open items
 
