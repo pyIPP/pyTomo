@@ -125,7 +125,7 @@ equilibrium time slice instead of once per block.
   negative pixels, see above); it now also works for TCV.
 - Asymmetry analysis: the overlays read from working-directory-relative files
   (`./asymmetry/*.npz`, `sin`/`cos` model files, `Emiss0.npz`, all marked `#BUG`) and from
-  `Bremsstrahlung_<shot>.npz` (written nowhere in pyTomo) were removed; the pixel radius
+  `Bremsstrahlung_<shot>.npz` (used by the impurity analysis, not needed here) were removed; the pixel radius
   comes from the flux matrix instead of nearest-neighbour contours with random jitter.
   An imposed in/out asymmetry of 0.2 is recovered as 0.178 = 0.2 x 0.90, the average of
   cos(theta) over the 90-degree sectors of the method.
@@ -133,6 +133,10 @@ equilibrium time slice instead of once per block.
   off: Zeff 2.63 instead of 2.5 on the synthetic case); c_W is masked where Bremsstrahlung
   explains most of the emissivity in every run (before only when the per-slice plots were
   made, so the saved c_W depended on "Separated plots").
+  The model file is also found in the `radiation/` folder of the geometry and may be stored
+  as (rho, time): the shipped DIII-D example `Bremsstrahlung_174079.npz` could not be used
+  before. The model files come from an external workflow; the `radiation/Bremsstrahlung.py`
+  scripts compute the radiation but do not write them.
 - Flux-surface averaged emissivity (`fsa_emiss`): each slice now uses its own volume
   elements (all slices used those of the last one) and pixel centres. On the synthetic shot
   the profiles change by up to 2 % (rms 0.7 %); the agreement with the true profile is the

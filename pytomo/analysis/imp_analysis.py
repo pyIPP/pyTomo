@@ -1,9 +1,11 @@
 """Impurity analysis (SXR): tungsten concentration and Zeff from the reconstructed
 emissivity and modelled Bremsstrahlung and tungsten radiation.
 
-The models are read from `<geometry_path>/Bremsstrahlung_<shot>.npz` (arrays tvec, rho,
-BR, BR_low, BR_high, W and optionally W_low, W_high; W for c_W = 1e-4) or from
-`./asymmetry/asymmetry_emiss_<shot>_{,low,up}.npz`. Without them the analysis is skipped.
+The models are read from `Bremsstrahlung_<shot>.npz` in the geometry path or its
+`radiation/` folder (arrays tvec, rho, BR, BR_low, BR_high, W and optionally W_low,
+W_high, as (time, rho) or (rho, time); W for c_W = 1e-4; example: DIIID/SXR/radiation/
+Bremsstrahlung_174079.npz) or from `./asymmetry/asymmetry_emiss_<shot>_{,low,up}.npz`.
+Without them the analysis is skipped.
 
 impurity_analysis() computes everything; impurity_slice() and impurity_overview() draw
 one time slice and the time evolution into a figure (GUI); imp_analysis() also writes
@@ -24,18 +26,24 @@ MODEL_KEYS = ('BR', 'BR_low', 'BR_high', 'W', 'W_low', 'W_high')
 
 def load_radiation_models(tokamak):
     """Model profiles {tvec, rho (nt, nr), BR, BR_low, ..., W_high} or None."""
-    try:
-        d = np.load(tokamak.geometry_path + 'Bremsstrahlung_%d.npz' % tokamak.shot)
-        m = {k: np.double(d[k]) for k in ('tvec', 'BR', 'BR_low', 'BR_high', 'W')}
-        m['rho'] = np.tile(d['rho'], (len(m['tvec']), 1))
+    import os
+    name = 'Bremsstrahlung_%d.npz' % tokamak.shot
+    for path in (os.path.join(tokamak.geometry_path, name),
+                 os.path.join(tokamak.geometry_path, 'radiation', name)):
+        if not os.path.exists(path):
+            continue
+        d = np.load(path)
+        nt = len(d['tvec'])
+        m = {k: np.double(d[k]) for k in MODEL_KEYS if k in d}
+        for k in m:                                  # stored as (rho, time): transpose
+            if m[k].shape[0] != nt and m[k].shape[1] == nt:
+                m[k] = m[k].T
+        m['tvec'] = np.double(d['tvec'])
+        m['rho'] = np.tile(d['rho'], (nt, 1))
         m['BR_high'][np.isinf(m['BR_high'])] = np.amax(m['BR_high'][np.isfinite(m['BR_high'])])
-        if 'W_low' in d and 'W_high' in d:
-            m['W_low'], m['W_high'] = np.double(d['W_low']), np.double(d['W_high'])
-        else:
+        if 'W_low' not in m or 'W_high' not in m:
             m['W_low'], m['W_high'] = m['W'] * .8, m['W'] * 1.2
         return m
-    except OSError:
-        pass
     try:
         name = './asymmetry/asymmetry_emiss_%d_%s.npz'
         d, lo, hi = (np.load(name % (tokamak.shot, s)) for s in ('', 'low', 'up'))

@@ -57,3 +57,17 @@ def test_plots_and_outputs(case):
     assert len(fig.axes) == 6
     for f in ('imp_analysis_%d.npz' % tok.shot, 'imp_plot_0011.png', 'impurities_2D_%d.png' % tok.shot):
         assert os.path.exists(os.path.join(tok.tmp_folder, f)), f
+
+
+def test_shipped_example_model_loads():
+    """The DIII-D example (radiation folder of the geometry, stored as (rho, time))."""
+    from types import SimpleNamespace
+    from pytomo.analysis.imp_analysis import load_radiation_models
+    geometry = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            'pytomo', 'machines', 'DIIID', 'SXR', '')
+    m = load_radiation_models(SimpleNamespace(geometry_path=geometry, shot=174079))
+    nt = len(m['tvec'])
+    assert m['BR'].shape == (nt, 101) and m['W_high'].shape == (nt, 101)
+    assert m['rho'].shape == (nt, 101)
+    ok = np.isfinite(m['BR_low']) & np.isfinite(m['BR'])           # slices without profiles: NaN
+    assert ok.sum() > 1000 and np.all(m['BR_low'][ok] <= m['BR'][ok]) and m['BR'][ok].max() > 0
