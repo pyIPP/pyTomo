@@ -929,25 +929,25 @@ def read_config(path, file = ""):
         config_dict.update(dict(config.items(data_type)))
         
     for key,item in config_dict.items():
-        if 'True' in item: item = True
-        elif 'False' in item: item = False
-        elif '[]' in item: item = []
-        elif 'None' in item: item = None
-        elif np.isscalar(item): 
-            item = re.sub(r"[\[\]]", "", item) 
-            item = item.split(",")
-            typ = [int, float, str]
-            for t in typ:
-                try:
-                    item = [t(i) for i in item ]
-                except:
-                    continue
-                break
-     
-
-            if len(item) == 1: item = item[0]
-        config_dict[key] = item
+        config_dict[key] = parse_value(item)
     return config_dict
+
+
+def parse_value(item):
+    """Value of a configuration file entry: bool, [], None, a number, a string, or a list
+    of them for comma separated values."""
+    if 'True' in item: return True
+    if 'False' in item: return False
+    if '[]' in item: return []
+    if 'None' in item: return None
+    item = re.sub(r"[\[\]]", "", item).split(",")
+    for t in (int, float, str):
+        try:
+            item = [t(i) for i in item]
+        except ValueError:
+            continue
+        break
+    return item[0] if len(item) == 1 else item
 
 
 

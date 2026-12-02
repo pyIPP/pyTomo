@@ -254,3 +254,33 @@ def test_asymmetry_tab_is_live(window, qtbot):
     qtbot.wait(50)
     assert panel.figure.axes[0].get_title().endswith('%.4f s' % state['tvec'][2])
     panel.canvas.draw()
+
+
+def test_config_window_apply_and_save(window, qtbot):
+    """Settings window generated from the configuration file: Apply updates the GUI and the
+    tokamak object, Save writes the file (restored afterwards)."""
+    from pytomo.shared_modules import read_config
+    path = os.path.join(window.setting['local_path'], 'tomography.cfg')
+    saved = open(path).read()
+    try:
+        window.showConfig()
+        cw = window.config_window
+        cw.widgets['regularization'].setCurrentText('imgesson')
+        cw.widgets['nx'].setValue(60)
+        cw.widgets['pedestal'].setText('0.93')
+        cw.widgets['positive_constrain'].setChecked(True)
+        assert set(cw.changed()) == {'regularization', 'nx', 'pedestal', 'positive_constrain'}
+        cw.apply()
+        assert window.setting['regularization'] == 'imgesson'
+        assert window.chooseRegularization.currentData() == 'imgesson'
+        assert window.setting['nx'] == 60 and window.tokamak.nx == 60
+        assert window.Pedestal_spin.value() == pytest.approx(0.93)
+        assert window.Positivity.isChecked()
+        cw.save()
+        cfg = read_config(path)
+        assert cfg['regularization'] == 'imgesson' and cfg['nx'] == 60 and cfg['pedestal'] == 0.93
+        cw.close()
+    finally:
+        with open(path, 'w') as f:
+            f.write(saved)
+        window.applyConfig(read_config(path))

@@ -428,6 +428,9 @@ class MainWindow(QMainWindow):
 
         self.DataSettingButton = QPushButton("Data Settings", self.tab_widget_input)
         self.gridLayout_input.addWidget(self.DataSettingButton, 2, 1)
+        self.ConfigButton = QPushButton("Configuration...", self.tab_widget_input)
+        self.ConfigButton.setToolTip('All settings of the configuration file')
+        self.gridLayout_input.addWidget(self.ConfigButton, 3, 1)
 
 
 
@@ -923,6 +926,7 @@ class MainWindow(QMainWindow):
 
         self.AdressButton_output.clicked.connect( self.showDialogOutput)
         self.DataSettingButton.clicked.connect( self.showSetting)
+        self.ConfigButton.clicked.connect(self.showConfig)
         self.START_button.clicked.connect( self.actionStart)
         self.chooseRegularization.currentIndexChanged.connect(self.regularizationChanged)
         self.Allowboundary.stateChanged.connect(self.Precision_label.setEnabled)
@@ -1067,6 +1071,28 @@ class MainWindow(QMainWindow):
         from pytomo.gui.data_preprocessing import DataSettingWindow
         win=DataSettingWindow(self)
         win.show()
+        self.setValues()
+
+    def showConfig(self):
+        """Window with all entries of the configuration file (gui/config_window.py)."""
+        from pytomo.gui.config_window import ConfigWindow
+        self.getValues()
+        path = os.path.join(self.setting['local_path'], 'tomography.cfg')
+        self.config_window = ConfigWindow(path, self.setting, self.applyConfig, self)
+        self.config_window.show()
+
+    def applyConfig(self, values):
+        """Settings from the configuration window: into the settings, the GUI and the tokamak."""
+        self.getValues()
+        values = dict(values)
+        for key in ('output_path', 'tmp_folder'):
+            if key in values:
+                values[key] = os.path.expanduser(os.path.expandvars(os.path.normpath(values[key]))) + os.sep
+        self.setting.update(values)
+        config.normalize_options(self.setting)
+        for key in values:
+            if hasattr(self.tokamak, key) and key not in ('shot', 'tok_index'):
+                setattr(self.tokamak, key, self.setting[key])
         self.setValues()
 
     def showDialogOutput(self):
