@@ -9,7 +9,7 @@ branch (roto_tomo) is based on `ff0e684`. Every stage is a commit (or a merge) w
 | | Python | NumPy | SciPy | Matplotlib | scikit-sparse | Qt | Numba |
 |---|---|---|---|---|---|---|---|
 | oldest | 3.12.3 | 1.26.4 | 1.13.1 | 3.8.4 | 0.4.16 | PyQt6 6.12 / PyQt5 5.15 | 0.68 |
-| current | 3.13 | 2.5.4 | 1.18.1 | 3.11.2 | 0.5.0 | PyQt6 6.12 | 0.68 |
+| current | 3.13 | 2.5.5 | 1.18.1 | 3.11.2 | 0.5.1 | PyQt6 6.12 | 0.68 |
 
 scikit-sparse 0.5 requires SciPy >= 1.14, so the oldest environment uses 0.4 (both are
 supported through `core/sparse_cholesky.py`, identical results to 1e-14).
@@ -20,7 +20,7 @@ data, Python 3.14, PySide6, the unmaintained machines (JET, COMPASS, Golem, Tore
 
 ## Test suite
 
-The repository had no tests. `tests/` now has 97 tests (~2 min, offline, see `tests/README.md`):
+The repository had no tests. `tests/` now has 119 tests (~1.5 min, offline, see `tests/README.md`):
 synthetic DIII-D, AUG and TCV shots whose raw signals are line integrals of a known
 phantom through the real diagnostic geometry and inverse calibration, so the whole chain
 (loading, calibration, equilibrium, geometry, inversion, export) is checked against the truth.
@@ -46,6 +46,10 @@ suite on every pull request in both environments and the pyspecview/roto_tomo te
 | f52ff71, d90424b | Diagnostics by name (`-t D3D_SXR_fast`), per-diagnostic defaults (`D3D_BOLO` = former `pytomo_bolo.sh`), precedence config < defaults < CLI; CLI exports the result by default. |
 | 9a4aa94 | Pedestal-aware regularization (anisotropic MFI/MDIFF/MNGR and imgesson). |
 | e7faaa0 | Equilibrium speed-up (memoized ray profiles, quantized time interpolation). |
+| 8f7bf40 | Exact positivity constraint (constrained regularized least squares, see below). Fix: TCV reset `allow_negative` in `Tokamak.__init__`, so positivity was always off for TCV. |
+| 5404d4b | GUI: postprocessing and mode-spectrum tabs show the live Matplotlib figures (zoom, pan, save; follow the panel size). |
+| f6e94d5 | Asymmetry analysis split into computation and plotting; live GUI tab with slider for every run; radial coordinate from the flux matrix. |
+| c92415c | GUI: configuration window generated from the configuration file (Apply / Save). |
 
 ## Results
 
@@ -59,6 +63,28 @@ Relative L2 error of the reconstruction against the phantom (synthetic shots, SV
 | AUG SXR | 9-12.5 % (NumPy dependent) | 2.4 % |
 | AUG bolometers (positivity) | 31 % | 18 % |
 | edge rho error of the rho matrix (DIII-D) | 0.07 | 0.001 |
+
+Positivity constraint (`positive_constrain`), new synthetic DIII-D shot with a hollow
+profile (163305), where the unconstrained inversion goes negative. Minimum / maximum of the
+emissivity, error against the phantom, run time (51 slices, 2 CPUs):
+
+| regularization | unconstrained | former penalty | exact constraint |
+|---|---|---|---|
+| anisotropic MFI | -4.0 %, 0.326, 1.8 s | -0.8 %, 0.333, 3.0 s | 0, 0.319, 3.6 s |
+| isotropic MFI | -4.2 %, 0.655, 1.2 s | -1.6 %, 0.661, 2.4 s | 0, 0.654, 2.2 s |
+| imgesson | -23 %, 0.644, 2.1 s | -1.9 %, 0.658, 4.9 s | 0, 0.568, 9.9 s |
+| AUG bolometers (MFI) | -0.6 %, 0.176 | -0.5 %, 0.176 | 0, 0.176 |
+| TCV bolometers (MFI) | -2.0 %, 0.255 | (was disabled) | 0, 0.254 |
+
+It solves min |K g - f|^2 + lam g'Hg with g >= 0 inside the boundary, the problem whose
+unconstrained solution the SVD2 decomposition gives, through its optimality conditions:
+g = g0 + M mu with M = (K'K + lam H)^-1 and multipliers mu >= 0 on a working set of
+negative pixels (primal-dual active set, NNLS fallback). M comes from the Woodbury identity
+with H factorized once per block (sparse LU fallback for a singular H). Checked against
+bounded least squares (BVLS) and the KKT conditions in `tests/test_positivity.py`. A first
+version constrained the solution within the subspace of the SVD2 basis: exact as well, but
+on TCV (64 lines of sight) it changed the emissivity everywhere (chi2 0.1 -> 2.0, error
+0.255 -> 0.383); the full problem changes only the neighbourhood of the negative pixels.
 
 The old DIII-D/AUG flux surfaces were an order-20 polynomial fit in float32 that moved by up
 to 2 cm between NumPy versions and by up to 9 cm on a real equilibrium (shot 207490); the
@@ -94,26 +120,34 @@ equilibrium time slice instead of once per block.
 - The equilibrium is interpolated in time in steps of 1/20 of the EFIT time step.
 - `pytomo.sh`/`pytomo_bolo.sh` keep the site-specific environment setup; the bolometer
   options moved to `config.DIAGNOSTIC_DEFAULTS`.
+- `positive_constrain` gives the exact constrained solution (slower for profiles with many
+  negative pixels, see above); it now also works for TCV.
+- Asymmetry analysis: the overlays read from working-directory-relative files
+  (`./asymmetry/*.npz`, `sin`/`cos` model files, `Emiss0.npz`, all marked `#BUG`) and from
+  `Bremsstrahlung_<shot>.npz` (written nowhere in pyTomo) were removed; the pixel radius
+  comes from the flux matrix instead of nearest-neighbour contours with random jitter.
+  An imposed in/out asymmetry of 0.2 is recovered as 0.178 = 0.2 x 0.90, the average of
+  cos(theta) over the 90-degree sectors of the method.
 
 ## Open items
 
 Not done, in suggested order:
 
-1. **True positivity constraint.** `positive_constrain` is still a quadratic penalty
-   (L-BFGS-B); a constrained solver (e.g. active set / NNLS on the SVD2 basis) needs a
-   phantom that actually produces negative values to benchmark against (with the exact
-   equilibrium none of the current phantoms does).
-2. **Pedestal target.** The spec target (< 15 % on the pedestal phantom) is not reached
+1. **Pedestal target.** The spec target (< 15 % on the pedestal phantom) is not reached
    (16 %, `xfail` test); the ~1 cm edge is below the chord and pixel resolution.
-3. **SVD filter for fast SXR** in the data window: the existing `SVDFilter` is disabled code
+2. **SVD filter for fast SXR** in the data window: the existing `SVDFilter` is disabled code
    that reads AUG raw files with hard-coded channel errors; integrating it for DIII-D/AUG fast
    SXR needs real fast data to validate.
-4. **GUI**: configuration window generated from the config file; the remaining PNG panels
-   (position, emissivity, convergence, asymmetry, impurities, SVD analysis, mode spectrum)
-   are resizable but not yet embedded canvases; simplification of the asymmetry analysis.
-5. **Loaders**: `DIIID` and `ASDEX` keep their data loader in a module global (only the most
+3. **GUI**: the Impurities tab and the per-slice pictures of the SVD analysis tab are still
+   (resizable) PNG files. The impurity analysis runs only with external radiation-model
+   files (`Bremsstrahlung_<shot>.npz`, `./asymmetry/*.npz`) that nothing in pyTomo writes,
+   so it cannot be tested here; restructuring it should wait for such a file.
+4. **Loaders**: `DIIID` and `ASDEX` keep their data loader in a module global (only the most
    recently created object returns correct data); TCV writes caches into its program
    directory; DIII-D SXR calibration files are read from the local `~/tomography` copy.
+5. **Speed of the positivity constraint** for strongly negative solutions (imgesson, hollow
+   profile: 9.9 s vs 2.1 s): the H^-1 columns could reuse the Cholesky factor of the SVD2
+   decomposition instead of a second factorization.
 6. `detector_optimisation` (named in the spec) does not exist in this repository.
 
 Needs user input or data: real DIII-D data for regression tests (`tests/record_mds.py`

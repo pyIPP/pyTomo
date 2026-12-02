@@ -57,7 +57,9 @@ In the GUI the **Main** tab shows the measured and retrofitted brightness and th
 the slider scrolls through the time slices. The **Output** tab exports the data (.npz),
 a PDF of the current frame (all frames as pages with "Separated plots") and a movie.
 Postprocessing, asymmetry, sawtooth (with an interactive detection threshold) and impurity
-analyses have their own tabs.
+analyses have their own tabs; their plots are interactive Matplotlib figures (zoom, pan,
+save) except for the impurity analysis. **Configuration...** on the Input tab opens all
+entries of the configuration file (Apply for this session, Save to write the file).
 
 ## Configuration
 

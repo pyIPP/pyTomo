@@ -9,7 +9,9 @@ module that serves a synthetic DIII-D shot:
   calibration, so the full loader chain (filtering, offsets, calibration) is exercised.
 
 Shot 163303 has a peaked SXR profile, shot 163304 a pedestal-like profile with a
-steep edge gradient. The known phantom gives an absolute accuracy reference.
+steep edge gradient, shot 163305 a hollow profile (thin radiating shell, empty core) for
+which the unconstrained inversion goes negative. The known phantom gives an absolute
+accuracy reference.
 
 Shared analytic parts (equilibrium, phantoms, line integrals over pyTomo's fan/curved
 chord model) are in `tests/synthetic.py`. `Equilibrium(xpoint=(R, Z))` adds a current
@@ -57,7 +59,10 @@ strict baseline tolerances) and `requirements-current.txt`.
 | `test_geometry_matrix.py` | line-of-sight geometry matrix generator (Numba) against analytic chord lengths and line integrals |
 | `test_d3d_sxr.py` | DIII-D SXR loading, calibration, equilibrium, geometry matrix, reconstruction vs. baseline and phantom, saved profile format, known limitations (xfail) |
 | `test_downstream_api.py` | functions used by `pyspecview/roto_tomo`, including the real `roto_tomo` module |
-| `test_gui.py` | main window, resizing, reconstruction in the worker thread, GUI stall time, embedded plot and slider, exports (npz/PDF/movie), sawtooth threshold slider |
+| `test_gui.py` | main window, resizing, reconstruction in the worker thread, GUI stall time, embedded plot and slider, exports (npz/PDF/movie), sawtooth threshold slider, live postprocessing figures, asymmetry tab, configuration window Apply/Save |
+| `test_positivity.py` | exact positivity constraint against bounded least squares (BVLS) and the KKT conditions, singular regularization, hollow-profile shot |
+| `test_asymmetry.py` | asymmetry analysis on an emissivity with an imposed in/out and up/down asymmetry |
+| `test_config_window.py` | configuration file parsing/writing (comments and order kept), widget types |
 | `test_cli.py` | `pytomo SHOT -t D3D_SXR -R 1 ...` writes and exports the `Emissivity_*.npz` file; diagnostic names, defaults and option precedence |
 | `test_sawtooths.py` | sawtooth crash detection and inversion radius on synthetic crashes |
 | `test_synthetic.py` | the analytic equilibrium and phantoms themselves |
