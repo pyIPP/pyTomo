@@ -22,7 +22,8 @@ from pytomo.gui.qt import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, Q
 
 sys.path.append('../')
 from pytomo.make_graphs import CalcPoloidalModeSpectrum, make_graphs, make_svd, my_cmap_, postprocessing_plot
-from pytomo.gui.plots import ReconstructionView, ScaledImage, save_results
+from pytomo.gui.plots import FigurePanel, ReconstructionView, ScaledImage, save_results
+from pytomo import make_graphs as make_graphs_module
 from pytomo.analysis.sawtooths import plot_sawtooths, sawtooths_detection
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
@@ -171,11 +172,11 @@ class MainWindow(QMainWindow):
         i_tab+=1
 
         #postprocess right
-        self.Picture_position_1 = ScaledImage()
+        self.Picture_position_1 = FigurePanel()
         self.gridLayout_position.addWidget(self.Picture_position_1, 0, 0)
 
         #postprocess left
-        self.Picture_position_2 = ScaledImage()
+        self.Picture_position_2 = FigurePanel()
         self.gridLayout_position.addWidget(self.Picture_position_2, 0, 1)
 
 
@@ -191,13 +192,11 @@ class MainWindow(QMainWindow):
 
 
         # left
-        self.Picture_emis_1 = ScaledImage()
-        sizePolicy = QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.Picture_emis_1 = FigurePanel()
         self.gridLayout_emis.addWidget(self.Picture_emis_1, 0, 0)
 
         # right
-        self.Picture_emis_2 = ScaledImage()
-        sizePolicy = QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.Picture_emis_2 = FigurePanel()
         self.gridLayout_emis.addWidget(self.Picture_emis_2, 0, 1)
 
 
@@ -214,11 +213,11 @@ class MainWindow(QMainWindow):
 
 
             #advanced left
-            self.Picture_advanced_1 = ScaledImage()
+            self.Picture_advanced_1 = FigurePanel()
             self.gridLayout_advanced.addWidget(self.Picture_advanced_1, 0, 0)
 
             #advanced right
-            self.Picture_advanced_2 = ScaledImage()
+            self.Picture_advanced_2 = FigurePanel()
             self.gridLayout_advanced.addWidget(self.Picture_advanced_2, 0, 1)
 
 
@@ -236,11 +235,11 @@ class MainWindow(QMainWindow):
 
 
         #Convergence left
-        self.Picture_advanced2_1 = ScaledImage()
+        self.Picture_advanced2_1 = FigurePanel()
         self.gridLayout_advanced2.addWidget(self.Picture_advanced2_1, 0, 0)
 
         #Convergence right
-        self.Picture_advanced2_2 = ScaledImage()
+        self.Picture_advanced2_2 = FigurePanel()
         self.gridLayout_advanced2.addWidget(self.Picture_advanced2_2, 0, 1)
 
 
@@ -341,7 +340,7 @@ class MainWindow(QMainWindow):
         i_tab+=1
 
         #wave right
-        self.Picture_polnum_1 = ScaledImage()
+        self.Picture_polnum_1 = FigurePanel()
         #self.Picture_polnum_1.setText('wave profile left')
         self.horizontalLayout_polnum.addWidget(self.Picture_polnum_1)
         #wave left
@@ -1452,10 +1451,8 @@ class MainWindow(QMainWindow):
                 images.update({self.Picture_advanced_1:'shafr_shift',\
                         self.Picture_advanced_2:'elongation'})
             
-            for image, name in list(images.items()):
-                img = QPixmap(self.tmp_folder+'%s_%d.png'%(name,self.shot))
-                img.setDevicePixelRatio(qtscale)
-                image.setPixmap(img)
+            for panel, name in images.items():
+                panel.set_figure(make_graphs_module.FIGURES.get('%s_%d' % (name, self.shot)))
                 
         self.saw_state = getattr(self.thread, 'saw_state', None)
         if self.sawtooths and self.saw_state is not None:
@@ -1478,10 +1475,7 @@ class MainWindow(QMainWindow):
             
 
         if self.plot_poloidal_spectrum:
-            prewA = self.tmp_folder+'PoloidalModeNumber.png'
-            image = QPixmap(prewA)
-            image.setDevicePixelRatio(qtscale)
-            self.Picture_polnum_1.setPixmap(image)
+            self.Picture_polnum_1.set_figure(make_graphs_module.FIGURES.get('PoloidalModeNumber'))
             self.main_tab.setCurrentIndex(5)
      
         self.progressBar.setValue(100)
@@ -1596,6 +1590,7 @@ class MainWindow(QMainWindow):
         """
         print('START...')
 
+        make_graphs_module.FIGURES.clear()
         self.getValues()
 
         setting, tokamak =  TestData(self)

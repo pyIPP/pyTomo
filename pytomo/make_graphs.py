@@ -155,6 +155,11 @@ class MyFormatter(ScalarFormatter):   # improved format of axis
 
 
 #help share large global variables between processes on Windows
+# figures of the last run by name (e.g. 'power_<shot>'): the GUI shows these interactively,
+# the PNG files in tmp_folder are kept for the command line and the exports
+FIGURES = {}
+
+
 def glob_initializer( plot_details_):
     global  plot_details
     plot_details = plot_details_
@@ -1838,6 +1843,7 @@ def plot_adv(tvec, data, name, save_data = True,**kwarg):
 
     if enable_output:
         fig.savefig(output_path+'/'+name+'.'+output_type, bbox_inches='tight',transparent=False, dpi=120)
+    FIGURES[name] = fig
 
     name = inputs['tmp_folder']+'/'+name+'.png'
 
@@ -1940,6 +1946,7 @@ def plot_2D_adv(yvec,xvec,data,name,plot_type=0,cmap=my_cmap_,norm=Normalize(),s
         fig.savefig(output_path+name+'.'+output_type, bbox_inches='tight',transparent=False, dpi=120)
 
     fig.savefig(tmp_folder+'/'+name+'.png', bbox_inches='tight',transparent=True, dpi=dpi)
+    FIGURES[name] = fig
 
 
 
@@ -2305,6 +2312,7 @@ def postprocessing_plot(input_data):
     
     
     copyfile(tmp_folder+'/'+profile_name+'.png',tmp_folder+'/profile_%s.png'%shot)
+    FIGURES['profile_%s' % shot] = FIGURES[profile_name]
 
     
     emiss_x_dicts = [{'data':results['xmass'][:,2],'label':'Emissivity 2/3'},\
@@ -2518,6 +2526,7 @@ def CalcPoloidalModeSpectrum(input_data):
     cb = fig.colorbar(im)
     cb.set_label('Relative aplitude')
     fig.savefig(tmp_path+'/PoloidalModeNumber.png', transparent=True, dpi=dpi)
+    FIGURES['PoloidalModeNumber'] = fig
 
 
 

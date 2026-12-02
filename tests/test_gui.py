@@ -202,3 +202,33 @@ def test_sawtooth_threshold_slider(window, qtbot):
     window.saw_threshold.setValue(5)
     assert window.saw_slider.value() == 50
     assert len(window.saw_canvas.figure.axes[0].lines[-1].get_xdata()) == len(crashes)
+
+
+def test_postprocessing_figures_are_interactive(window, qtbot):
+    """Postprocessing tabs show the Matplotlib figures themselves (zoom/pan toolbar),
+    which follow the panel size; previously fixed PNG pictures."""
+    from pytomo.gui.plots import FigurePanel
+    window.post_box.setChecked(True)
+    try:
+        window.actionStart()
+        qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
+        qtbot.wait(200)
+    finally:
+        window.post_box.setChecked(False)
+    panels = {'xmass': window.Picture_position_1, 'power': window.Picture_emis_1,
+              'profile': window.Picture_emis_2, 'lam': window.Picture_advanced2_1}
+    for name, panel in panels.items():
+        assert isinstance(panel, FigurePanel)
+        axes = panel.figure.axes
+        assert axes and (axes[0].lines or axes[0].images or axes[0].collections), name
+        assert panel.toolbar is not None
+        panel.canvas.draw()                              # Qt swallows errors in draw_idle
+    tab = window.tables_dict['Emissivity']
+    window.main_tab.setCurrentIndex(tab)
+    panel = window.Picture_emis_1
+    window.resize(1000, 700)
+    qtbot.wait(100)
+    w1 = panel.figure.get_figwidth()
+    window.resize(1800, 1000)
+    qtbot.wait(100)
+    assert panel.figure.get_figwidth() > w1 * 1.2        # the figure follows the panel

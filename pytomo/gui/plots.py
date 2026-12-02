@@ -8,8 +8,9 @@ frames stays interactive. The same figure is used for the PDF and movie export.
 import numpy as np
 from matplotlib.figure import Figure
 
-from .qt import QLabel, QSizePolicy, Qt   # sets QT_API for matplotlib
+from .qt import QLabel, QSizePolicy, Qt, QVBoxLayout, QWidget   # sets QT_API for matplotlib
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 
 
 class ScaledImage(QLabel):
@@ -41,6 +42,40 @@ class ScaledImage(QLabel):
                                      Qt.TransformationMode.SmoothTransformation)
         scaled.setDevicePixelRatio(self._pixmap.devicePixelRatio())
         super().setPixmap(scaled)
+
+
+class FigurePanel(QWidget):
+    """An interactive Matplotlib figure (zoom, pan, save) that follows the widget size.
+
+    set_figure() takes a Figure made elsewhere, e.g. in the worker thread by make_graphs,
+    and gives it a Qt canvas; the figure is laid out again whenever the panel is resized."""
+
+    def __init__(self, parent=None, message='no results yet'):
+        super().__init__(parent)
+        self.layout_ = QVBoxLayout(self)
+        self.layout_.setContentsMargins(0, 0, 0, 0)
+        self.canvas = self.toolbar = None
+        self.set_figure(None, message)
+
+    def set_figure(self, fig, message='not computed'):
+        for w in (self.toolbar, self.canvas):
+            if w is not None:
+                self.layout_.removeWidget(w)
+                w.deleteLater()
+        if fig is None:                      # placeholder
+            fig = Figure()
+            fig.text(0.5, 0.5, message, ha='center', va='center', color='gray')
+        elif not any(hasattr(ax, '_colorbar') for ax in fig.axes):
+            # constrained layout cannot be switched on after a colorbar was attached
+            fig.set_layout_engine('constrained')
+        self.figure = fig
+        self.canvas = FigureCanvas(fig)
+        self.canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.canvas.setMinimumSize(150, 120)
+        self.toolbar = NavigationToolbar2QT(self.canvas, self)
+        self.layout_.addWidget(self.toolbar)
+        self.layout_.addWidget(self.canvas)
+        self.canvas.draw_idle()
 
 
 class ReconstructionView(FigureCanvas):
