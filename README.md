@@ -75,7 +75,7 @@ Main algorithm options (names; the old numeric codes are still accepted):
 | `lambda_solver` | `gcv` (default), `chi2`, `press`, or a fixed value 0-1 |
 | `pedestal` | pedestal-aware regularization: radial position of the pedestal top (e.g. `0.93`), `0` = off |
 | `solver_precision` | `float64` (default) or `float32` for the decomposition |
-| `positive_constrain` | penalize negative emissivity |
+| `positive_constrain` | exact non-negative solution (constrained regularized least squares) |
 
 The magnetic equilibrium is the poloidal flux matrix psi(R, Z, t) of the machine database
 (EFIT, EQI/EQH, LIUQE). Flux surfaces and radial coordinates (`rho_pol`, `r_V`, `r_a`) are

@@ -243,7 +243,7 @@ np.sqrt(max(data))
         if self.input_diagn in ['SXR', 'SXR fast'] :
             global loader2
             try:
-                loader2 = loader_SXR(self.shot,self.geometry_path,self.MDSconn, fast_data,~toroidal)
+                loader2 = loader_SXR(self.shot,self.geometry_path,self.MDSconn, fast_data, not toroidal)
                 for k, i in loader2.detectors_dict.items():
                     self.detectors_dict[k] = i
                 

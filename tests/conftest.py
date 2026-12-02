@@ -30,6 +30,7 @@ import fake_mds  # noqa: E402
 
 D3D_SHOT = 163303           # peaked SXR profile
 D3D_SHOT_PEDESTAL = 163304  # pedestal-like SXR profile
+D3D_SHOT_HOLLOW = 163305    # hollow SXR profile (negative values without positivity constraint)
 SXR_GEOM = os.path.join(ROOT, 'pytomo', 'machines', 'DIIID', 'SXR')
 BASELINE = os.path.join(TESTS, 'baseline')
 
@@ -46,7 +47,8 @@ def _prepare_local_files():
 @pytest.fixture(scope='session')
 def d3d_server():
     _prepare_local_files()
-    server, eq = fake_mds.synthetic_d3d({D3D_SHOT: 'peaked', D3D_SHOT_PEDESTAL: 'pedestal'},
+    server, eq = fake_mds.synthetic_d3d({D3D_SHOT: 'peaked', D3D_SHOT_PEDESTAL: 'pedestal',
+                                         D3D_SHOT_HOLLOW: 'hollow'},
                                         SXR_GEOM + os.sep)
     return server, eq
 
@@ -95,6 +97,11 @@ def d3d_sxr(d3d_server):
 @pytest.fixture
 def d3d_sxr_pedestal(d3d_server):
     return _get_d3d_sxr(D3D_SHOT_PEDESTAL)
+
+
+@pytest.fixture
+def d3d_sxr_hollow(d3d_server):
+    return _get_d3d_sxr(D3D_SHOT_HOLLOW)
 
 
 def reconstruct(tok, inputs=None, **kw):

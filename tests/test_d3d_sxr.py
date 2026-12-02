@@ -247,8 +247,8 @@ def test_pedestal_profile_target_accuracy(d3d_server, d3d_sxr_pedestal):
 
 def test_no_significant_negative_emissivity(d3d_sxr_pedestal):
     # With the direct-flux equilibrium imgesson gives no negative values on this phantom
-    # (it gave -13 % of the peak with the old fitted surfaces). This does not test the
-    # positivity constraint itself, which is a soft penalty (spec 9.2, see MODERNIZATION.md).
+    # (it gave -13 % of the peak with the old fitted surfaces); the constraint itself is
+    # tested in test_positivity.py.
     _, tok = d3d_sxr_pedestal
     _, out = reconstruct(tok, solver='svd2', regularization='imgesson', positive_constrain=True)
     g = out['g']

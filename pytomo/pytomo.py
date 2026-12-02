@@ -120,7 +120,7 @@ def loadSetting( Reload = False):
     :var int presolver: Used main presolver for separated MFI solver, 0 - None, 1 - Rapid MFI, 2 - Fast SVD, 3 - QR, 4 - GEV, 5 - small resolution
     :var int ratiosolver: Used abel like solver for determination of ratio of dets, 0 - None, 1 - Rapid MFI, 2 - Fast SVD, 3 - Faster SVD, 4 - Faster SVD, 5 - QR, 6 - GEV,  7 - small resolution
     :var bool rem_back: Remove "background" -- the first timeslices of the reconstruction
-    :var bool positive_constrain:  force solution to be positive (not compatible with solver 0 and 1)
+    :var bool positive_constrain:  exact non-negative solution inside the boundary
     """
 
 
@@ -372,8 +372,8 @@ def parse_command_line(inputs, argv=None):
     parser.add_argument('--output_type', default=inputs['output_type'],dest='output_type',
                         help="file type of the plots when output is enable" , type=str)
     parser.add_argument('--positive_constrain', default=inputs['positive_constrain'],action='store_true',
-                        dest='positive_constrain', help="force solution to be positive '+\
-                        '(not compatible with solver 0 and 1)" )
+                        dest='positive_constrain',
+                        help="exact non-negative solution of the regularized problem inside the boundary")
     parser.add_argument('--impurities', default=inputs['impurities'],action='store_true',
                     dest='impurities', help="Impurity analysis from SXR" )
     

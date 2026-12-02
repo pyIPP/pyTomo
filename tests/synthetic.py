@@ -131,7 +131,15 @@ def emissivity_radiation(psin, amp=1e5):
     return amp * (0.3 + psin) * np.maximum(0, 1 - psin**2) ** 1.5 * np.exp(-((psin - 0.75) / 0.35)**2)
 
 
-PROFILES = {'peaked': emissivity, 'pedestal': emissivity_pedestal, 'radiation': emissivity_radiation}
+def emissivity_hollow(psin, amp=1e5):
+    """Hollow profile: empty core, thin radiating shell at rho_pol ~ 0.7 (e.g. impurity
+    screening). The smoothing cannot follow it and the unconstrained inversion goes negative."""
+    rho = np.sqrt(np.clip(psin, 0, None))
+    return amp * np.exp(-((rho - 0.7) / 0.08) ** 2) * (psin < 1)
+
+
+PROFILES = {'peaked': emissivity, 'pedestal': emissivity_pedestal, 'radiation': emissivity_radiation,
+            'hollow': emissivity_hollow}
 
 
 def time_trace(t, t_on=0.2, t_off=5.0, ramp=0.3):

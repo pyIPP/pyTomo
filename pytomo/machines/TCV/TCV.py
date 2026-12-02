@@ -90,7 +90,6 @@ class TCV(Tokamak):
 
         path = os.path.join(self.program_path, 'machines', name, input_diagn)
 
-        self.allow_negative = False
         sigma = 0.1
         min_error = 0.01
         norm = 1.0
@@ -103,6 +102,8 @@ class TCV(Tokamak):
        
         Tokamak.__init__(self, input_parameters, input_diagn, coord,
                          name, norm, sigma, min_error, path,t_name)
+        # after Tokamak.__init__, which sets it to True (before, positivity was always disabled)
+        self.allow_negative = False
 
 
         #self.XTEPRO()

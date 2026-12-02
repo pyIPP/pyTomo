@@ -7,6 +7,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import time
 from scipy import sparse
+import scipy.linalg
 from pytomo.shared_modules import (prepare_inputs, create_derivation_matrix, make_postprocessing,
                                    debug)
 import scipy.ndimage as ndi
@@ -820,60 +821,172 @@ def FindNegLocMin(image,lim,neighborhood_size=5):
  
  
  
-def ForcePositivity(E,W,g,V,D,prod,resid,ndets,BdMat,chi2,tokamak):
-    
+def positive_solution(M, g0, inside, max_outer=50):
+    """Exact solution of the regularized problem with a positivity constraint
+
+        min  |K g - f|^2 + lam g' H g    subject to   g >= 0  on the `inside` pixels,
+
+    given the unconstrained solution `g0` and M = (K'K + lam H)^-1 (RegularizedInverse.at).
+    The optimality (KKT) conditions are g = g0 + M mu, mu >= 0, mu_i g_i = 0. Only pixels
+    that are negative enter the multiplier problem; pixels violated by its solution are
+    added until none is left (working set). Exact to rounding errors.
+    """
+    g0 = np.asarray(g0, dtype=np.float64)
+    tol = 1e-9 * max(np.abs(g0).max(), 1e-30)
+    work = inside & (g0 < -tol)
+    g = g0
+    for _ in range(max_outer):
+        if not work.any():
+            break
+        W = np.where(work)[0]
+        mu = _nonnegative_multipliers(M.block(W), g0[W], tol)
+        g = g0 + M.apply(W, mu)
+        viol = inside & (g < -tol) & ~work
+        if not viol.any():
+            break
+        work |= viol
+    return g
+
+
+def _nonnegative_multipliers(M, g0, tol, max_iter=50):
+    """mu >= 0 with g = g0 + M mu >= 0 and mu_i g_i = 0 (M symmetric positive definite).
+    Primal-dual active set iteration (a few Cholesky solves); NNLS if it does not converge."""
+    active = g0 < -tol
+    for _ in range(max_iter):
+        mu = np.zeros_like(g0)
+        if active.any():
+            A = np.where(active)[0]
+            mu[A] = -scipy.linalg.cho_solve(scipy.linalg.cho_factor(M[np.ix_(A, A)]), g0[A])
+        g = g0 + M @ mu
+        new = (mu > 0) | (~active & (g < -tol))
+        if np.array_equal(new, active) and mu.min() >= 0:
+            return mu
+        active = new
     from scipy.optimize import nnls
-    
-    #find positive solution in the subspace of solutions descrived by basis V
+    R = scipy.linalg.cholesky(M + 1e-14 * np.trace(M) / len(M) * np.eye(len(M)))
+    return nnls(R, -scipy.linalg.solve_triangular(R, g0, trans='T'), maxiter=50 * len(M))[0]
 
-    #minimise |T*g-f|^2+|Dx|^2+  where x > 0
-    #using nonlinear minimizer
-    # not other method was working or it was too slow. 
 
-    
-    for ts, iE in enumerate(E):
-    
-        if tokamak.transform_index not in [0,4]:
-            iE = tokamak.Transform*iE
-            BdMat = False
-            
-     
-        lim = iE[iE>0&~BdMat].mean()/3
-        
-        from scipy.optimize import minimize
-        
-        A = (W[ts]/D)*V.T/lim
-        A[BdMat] = 0
-        wdg = W[ts]/D*np.exp(g[ts]/2)
-        args = W[ts], wdg, prod[ts], A
-            
-   
-        def cost_fun( x, w, wdg, p, A):
-            
-            cost = np.sum((w*x-p)**2)+np.sum((x*wdg)**2)
-            img = A.dot(x)
-            neg = img < 0
-            cost += np.sum(img[neg]**2)
-   
-            jac = 2*(w**2*x-p*w+wdg**2*x)
-            jac += 2*np.dot(A[neg].T,img[neg])
-    
-            return cost, jac
-        
-        out = minimize(cost_fun, prod[ts],jac=True, method='L-BFGS-B', args=args )   
- 
-        iE = np.dot(W[ts]*out.x/D, V)
-     
-        #inverse transformation
-        E[ts] = tokamak.Transform.T*iE 
-        chi2[ts] =  (np.sum((prod[ts]-W[ts]*out.x)**2)+resid[ts])/ndets
-        
-        
+class RegularizedInverse:
+    """M = (K'K + lam H)^-1 for several lam (time slices) with the same K and H.
+
+    Woodbury: M = (H^-1 - Z (lam I + K Z)^-1 Z') / lam with Z = H^-1 K'. H is factorized
+    once and the needed columns of H^-1 are cached, so a new lam costs only a small
+    (nch x nch) factorization. If H is (nearly) singular, a sparse LU of
+    [[lam H, K'], [K, -I]] is used for each lam instead.
+    """
+
+    def __init__(self, K, H):
+        self.K = sparse.csr_matrix(K)
+        self.H = sparse.csc_matrix(H)
+        n = self.K.shape[1]
+        self.F = None
+        self.slot = np.full(n, -1)          # column of a pixel in self.Hi
+        self.Hi = np.empty((n, 0))           # cached columns of H^-1
+        try:
+            F = ldl(self.H)
+            d = F.D()
+            if d.min() > 1e-10 * d.max():
+                self.F = F
+                self.Z = self._Hsolve(self.K.T.toarray())
+                self.KZ = self.K @ self.Z
+        except (CholmodError, CholmodWarning):
+            pass
+
+    def _Hsolve(self, B):
+        F = self.F
+        return F.apply_Pt(F.solve_Lt(F.solve_L(F.apply_P(B)) / F.D()[:, None]))
+
+    def _cache(self, idx):
+        new = idx[self.slot[idx] < 0]
+        if len(new):
+            E = np.zeros((self.Hi.shape[0], len(new)))
+            E[new, np.arange(len(new))] = 1
+            self.slot[new] = self.Hi.shape[1] + np.arange(len(new))
+            self.Hi = np.hstack([self.Hi, self._Hsolve(E)])
+
+    def at(self, lam):
+        """Object with block(W) = M[W][:, W] and apply(W, mu) = M[:, W] @ mu."""
+        if self.F is None:
+            return _LUInverse(self.K, self.H, lam)
+        S = scipy.linalg.cho_factor(lam * np.eye(self.K.shape[0]) + self.KZ)
+        Z, slot = self.Z, self.slot
+        inv = self
+
+        class _At:
+            def block(self, W):
+                inv._cache(W)
+                ZW = Z[W]                    # = (K H^-1)[:, W].T since H is symmetric
+                return (inv.Hi[np.ix_(W, slot[W])] - ZW @ scipy.linalg.cho_solve(S, ZW.T)) / lam
+
+            def apply(self, W, mu):
+                w = np.zeros(inv.Hi.shape[1])
+                w[slot[W]] = mu
+                return (inv.Hi @ w - Z @ scipy.linalg.cho_solve(S, Z[W].T @ mu)) / lam
+        return _At()
+
+
+class _LUInverse:
+    """Fallback for a singular H: columns of M from a sparse LU of [[lam H, K'], [K, -I]]."""
+
+    def __init__(self, K, H, lam):
+        from scipy.sparse.linalg import splu
+        self.m, self.n = K.shape
+        aug = sparse.bmat([[lam * H, K.T], [K, -sparse.identity(self.m)]], format='csc')
+        self.lu = splu(aug, permc_spec='MMD_AT_PLUS_A')
+
+    def _columns(self, W):
+        rhs = np.zeros((self.n + self.m, len(W)))
+        rhs[W, np.arange(len(W))] = 1
+        return self.lu.solve(rhs)[:self.n]
+
+    def block(self, W):
+        return self._columns(W)[W]
+
+    def apply(self, W, mu):
+        rhs = np.zeros(self.n + self.m)
+        rhs[W] = mu
+        return self.lu.solve(rhs)[:self.n]
+
+
+def _positive_subspace(E, g, V, D, prod, resid, ndets, chi2, tokamak):
+    """Positivity for non-pixel bases (tokamak.Transform): constraint Transform V' y >= 0
+    within the subspace of the SVD2 basis, min sum (D y - p)^2 + lam y^2 (NNLS dual)."""
+    from scipy.optimize import nnls
+    V = np.asarray(V.toarray() if sparse.issparse(V) else V, dtype=np.float64)
+    A = np.asarray(tokamak.Transform @ V.T)
+    D = np.asarray(D, dtype=np.float64)
+    for ts in range(len(E)):
+        h = D**2 + np.exp(g[ts])
+        c = D * prod[ts]
+        if (A @ (c / h)).min() >= 0:
+            continue
+        sh = np.sqrt(h)
+        mu = nnls(A.T / sh[:, None], -c / sh, maxiter=50 * A.shape[0])[0]
+        y = (c + A.T @ mu) / h
+        E[ts] = V.T @ y
+        chi2[ts] = (np.sum((prod[ts] - D * y)**2) + resid[ts]) / ndets
     return E, chi2
-        
-        
-        
-        
+
+
+def ForcePositivity(E, g, K, S, H, BdMat, chi2, ndets, tokamak, V=None, D=None, prod=None, resid=None):
+    """Replace the solutions E (nt, npix) with negative values by the exact positive solutions
+    of the same regularized problem (K: normalized geometry, S: normalized data (nch, nt),
+    H: regularization matrix, exp(g): regularization parameters), see positive_solution."""
+    if tokamak.transform_index not in [0, 4]:
+        return _positive_subspace(E, g, V, D, prod, resid, ndets, chi2, tokamak)
+    inside = ~np.asarray(BdMat, dtype=bool).ravel()
+    inverse = None
+    for ts in range(len(E)):
+        if E[ts][inside].min() >= 0:
+            continue
+        inverse = inverse or RegularizedInverse(K, H)
+        x = positive_solution(inverse.at(np.exp(g[ts])), E[ts], inside)
+        E[ts] = x
+        chi2[ts] = np.sum((K @ x - S[:, ts])**2) / ndets
+    return E, chi2
+
+
 def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMat,
                       error_scale,LastCycle, lam_method,positive_constrain,
                       g_fract_0,rapid_solver,inputs=None,estimate_sigma=True,lam_up=1,lam_low=0):
@@ -1394,8 +1507,8 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
         w = w_i(np.median(g))
 
         if positive_constrain :
-            E,chi2 = ForcePositivity(E,W,g,V,D,prod,resid,ndets, BdMat,chi2,tokamak)
-            #E,chi2 = ForcePositivity_old(E,V,D,BdMat,w,chi2,nx,ny, tokamak)
+            E,chi2 = ForcePositivity(E, g, L[~wrong_dets], np.asarray(S)[~wrong_dets], H, BdMat,
+                                     chi2, ndets, tokamak, V, D, prod, resid)
             #print retro.shape, L.shape, E.shape
             retro = np.asarray(L*E.T).T  #retrofit was affected
             #print retro.shape, L.shape, E.shape
