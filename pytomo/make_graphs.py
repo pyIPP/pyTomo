@@ -2,12 +2,12 @@
 # -*- coding: utf-8 -*-
 import numpy as np
 import numpy.ma as ma
-from . import config
+from pytomo import config
 import time
 import sys,os
 import scipy as sp
 from scipy.stats.mstats import mquantiles
-from .tqdm import trange
+from pytomo.utils.tqdm import trange
 from shutil import copyfile
 from scipy.interpolate import interp1d
 from matplotlib.ticker import MaxNLocator,FormatStrFormatter,ScalarFormatter,NullFormatter
@@ -18,8 +18,8 @@ from matplotlib.backends.backend_agg import FigureCanvas as FigureCanvas
 from matplotlib import colors,cbook,cm
 from matplotlib.colors import Normalize
 
-from .shared_modules import fsvd,fast_svd,debug, get_rho_tan
-from .annulus import get_bd_mat, get_rho_field_mat
+from pytomo.shared_modules import fsvd, fast_svd, debug, get_rho_tan
+from pytomo.core.annulus import get_bd_mat, get_rho_field_mat
 try:
     from multiprocessing import Process, Pool
     import threading
@@ -155,6 +155,23 @@ class MyFormatter(ScalarFormatter):   # improved format of axis
 
 
 #help share large global variables between processes on Windows
+# figures of the last run by name (e.g. 'power_<shot>'): the GUI shows these interactively,
+# the PNG files in tmp_folder are kept for the command line and the exports
+FIGURES = {}
+
+
+def svd_residual(results, tokamak, n_modes=1):
+    """Results with the first `n_modes` SVD modes of the emissivity removed (the
+    fluctuations shown in the SVD tab); data and retrofit minus the projection of those
+    modes, as make_graphs(plot_svd=True). Rank-n SVD from the time x time Gram matrix."""
+    G = np.asarray(results['g'], dtype=np.float64).T                 # (npix, nt)
+    V = np.linalg.eigh(G.T @ G)[1][:, -n_modes:]
+    G0 = (G @ V) @ V.T
+    retro0 = np.asarray(tokamak.Tmat[results['dets']] @ G0).T          # channels in use
+    return dict(results, g=(G - G0).T, data=results['data'] - retro0,
+                retro=results['retro'] - retro0)
+
+
 def glob_initializer( plot_details_):
     global  plot_details
     plot_details = plot_details_
@@ -175,7 +192,7 @@ def save_slice_fast(data, path, tokamak):
     max_val = data.max()
     normalized = np.clip(data / max_val, 0, 1)
 
-    colormap = cm.get_cmap('inferno')
+    colormap = matplotlib.colormaps['inferno']
     colored = (colormap(normalized) * 255).astype(np.uint8)  # H x W x slices x 4
 
     # make zero values transparent
@@ -227,7 +244,7 @@ def make_graphs(input_data, plot_svd = False):
      
     shot = inputs['shot']
 
-    my_cmap = my_cmap_ if inputs['cmap'] == 'ingesson' else cm.get_cmap(inputs['cmap'])
+    my_cmap = my_cmap_ if inputs['cmap'] == 'ingesson' else matplotlib.colormaps[inputs['cmap']]
     my_cmap._init()
     
     
@@ -257,16 +274,15 @@ def make_graphs(input_data, plot_svd = False):
     print('PLOTTING ..'+ str(shot))
 
     dets = tokamak.dets
-    data = results['data_all']
-    error = results['error_all']
+    data = np.array(results['data_all'])
+    error = np.array(results['error_all'])
     Tmat = results['Tmat_all']
     tvec = results['tvec']
-    G = results['g'].T
-    G*= tokamak.norm    #convert from W/m^2/cm na W/m^3
+    # copies: the results are shared with the GUI and a second call (plot_svd)
+    G = results['g'].T * tokamak.norm    #convert from W/m^2/cm to W/m^3
     G_samples = results.get('g_samples',None)
     if G_samples is not None:
-        G_samples = G_samples.T
-        G_samples*= tokamak.norm    #convert from W/m^2/cm na W/m^3
+        G_samples = G_samples.T * tokamak.norm    #convert from W/m^2/cm to W/m^3
    
     tsteps = len(tvec)
 
@@ -292,8 +308,7 @@ def make_graphs(input_data, plot_svd = False):
         retro[:,rem_dets] = (Tmat[rem_dets]*G).T
     except:
         print('error retro[:,rem_dets] = (Tmat[rem_dets]*G).T', Tmat.shape, rem_dets,shape, G.shape) 
-        import IPython
-        IPython.embed()
+        raise
     
     
 
@@ -317,7 +332,7 @@ def make_graphs(input_data, plot_svd = False):
     rem_fsa &= tokamak.transform_index == 1
     symemtric_cmap = False
     if (inputs['rem_back'] or plot_svd or rem_fsa) and not inputs['cmap_neg'] == 'none':
-        my_cmap = cm.get_cmap(inputs['cmap_neg'])
+        my_cmap = matplotlib.colormaps[inputs['cmap_neg']]
         my_cmap._init()
         symemtric_cmap = True
  
@@ -361,8 +376,6 @@ def make_graphs(input_data, plot_svd = False):
         G  -= G0
         np.savez(tmp_folder+'/'+'data0_'+str(shot),data0=data_0)
         np.savez(tmp_folder+'/'+'G0_'+str(shot),  G0=G0)
-    #from IPython import embed
-    #embed()
     gres=G.reshape(tokamak.ny,tokamak.nx,tsteps, order='F')
     if G_samples is not None:
         gres_samples=G_samples.reshape(tokamak.ny,tokamak.nx,G_samples.shape[1],-1, order='F')
@@ -460,13 +473,14 @@ def make_graphs(input_data, plot_svd = False):
             np.savez_compressed(tmp_folder+'/'+name,gres=gres.astype(np.float16),tvec=tvec,\
                         rvec=xgrid,zvec=ygrid,inputs=inputs,gres_norm=gresnorm,BdMat=BdMat,
                         gres_samples=gres_samples, gres_samples_norm=gres_samples_norm)#,Rho=Rho)
-            if inputs['enable_output']:
+            inputs['tokamak_tmp'] = tokamak_tmp   # was restored only without enable_output
+            # the command line exports the result by default (export_results), the GUI on request
+            if inputs['enable_output'] or inputs.get('export_results', False):
                 copyfile(tmp_folder+'/'+name+'.npz',output_path+'/'+name+'.npz')
+                print('saved', output_path+'/'+name+'.npz')
                 if inputs['rem_back']:
                     copyfile(tmp_folder+'/'+'G0_'+str(shot)+'.npz',output_path+'/G0_'+str(shot)+'.npz')
                     copyfile(tmp_folder+'/'+'data0_'+str(shot)+'.npz',output_path+'/data0_'+str(shot)+'.npz')
-            else:
-                inputs['tokamak_tmp'] = tokamak_tmp
   
             print('done')
     except Exception as e:
@@ -561,7 +575,7 @@ def make_graphs(input_data, plot_svd = False):
         n_rho = np.sum(rho<=1.)
         theta_star_contours_R = np.zeros((tsteps,n_rho, 20))
         theta_star_contours_Z = np.zeros((tsteps,n_rho, 20))
-        from .tqdm import tqdm,trange
+        from pytomo.utils.tqdm import tqdm, trange
         for it in trange(tsteps,desc='Calculate theta star: '):
             rhop_,magx_, magy_ = tokamak.mag_equilibrium(tvec[it],return_mean=True,n_theta=200,rho=rho)
 
@@ -596,7 +610,7 @@ def make_graphs(input_data, plot_svd = False):
         plot_details['mag_field'] = True
         plot_details['mag_field_rhop'] = rhop
 
-        if 'plot_surfaces_outer' in inputs and inputs['plot_surfaces_outer'] and tokamak.use_pfm:
+        if inputs.get('plot_surfaces_outer') and hasattr(tokamak, 'load_equilibrium'):
 
             rho_out = np.linspace(1,1.1,5)
             magr_out, magz_out = tokamak.get_mag_contours(tvec,rho_out)
@@ -679,7 +693,7 @@ def make_graphs(input_data, plot_svd = False):
     
 
         else:
-            from .tqdm import tqdm
+            from pytomo.utils.tqdm import tqdm
             for a in tqdm(args,desc='single thread plotting: '):
                 plot_method(a)
                 matplotlib_image(a)
@@ -710,8 +724,6 @@ def make_graphs(input_data, plot_svd = False):
 
             #from subprocess import Popen, PIPE, STDOUT
 
-            #import IPython
-            #IPython.embed()
             #from subprocess import Popen, PIPE, STDOUT
             #mencoder "mf://'+tmp_folder+'/*1_rec_.png" -o movie_29624.avi -ovc lavc -lavcopts vcodec=mjpeg
             #os.system('mencoder "mf://'+tmp_folder+'/*1'+base+'.png" -o '+output_path\
@@ -859,8 +871,8 @@ def matplotlib_data_tg(params):
                     mag_field,chi2,lam,tsteps,rho_label,base,linthresh,limits,plot_details) = params
     T = time.time()
     from collections import OrderedDict
-    from scipy.ndimage.interpolation import map_coordinates
-    from .shared_modules import MovingAveradge,extrap1d
+    from scipy.ndimage import map_coordinates
+    from pytomo.shared_modules import MovingAveradge, extrap1d
 
     if os.name != 'nt':
         os.nice(3)
@@ -1351,7 +1363,7 @@ def matplotlib_image(params):
     FigureCanvas(fig)
 
     if plot_details['plot_chords']:  # !! allow plotting of chords !!! 
-        from .geom_mat_setting import loadgeometry
+        from pytomo.core.geom_mat_setting import loadgeometry
         Xchord, Ychord, distance, nl,virt_chord  = loadgeometry(plot_details['geometry_path'],
                                                 list(plot_details['detectors_dict'].keys()), 1)   
         Xchord = Xchord[:,dets]
@@ -1773,6 +1785,7 @@ def make_svd(inputs, tokamak,progress,results ):
 
     name = inputs['tmp_folder']+'/SVD'+'_'+str(inputs['shot'])+'.png'
     fig.savefig(name, transparent=True, dpi=inputs['dpi'], bbox_inches='tight')
+    FIGURES['SVD_%s' % inputs['shot']] = fig
 
     if inputs['enable_output']:
         fig.savefig(inputs['output_path']+'/SVD'+'_'+str(inputs['shot'])+'.'+inputs['output_type'],
@@ -1835,13 +1848,14 @@ def plot_adv(tvec, data, name, save_data = True,**kwarg):
     for ax in axes:
         try:
             leg = ax.legend(loc='best', fancybox=True)
-            for l in leg.legendHandles:  l.set_linewidth(5)
+            for l in leg.legend_handles:  l.set_linewidth(5)
             leg.get_frame().set_alpha(0.8)
         except:
             pass
 
     if enable_output:
         fig.savefig(output_path+'/'+name+'.'+output_type, bbox_inches='tight',transparent=False, dpi=120)
+    FIGURES[name] = fig
 
     name = inputs['tmp_folder']+'/'+name+'.png'
 
@@ -1944,6 +1958,7 @@ def plot_2D_adv(yvec,xvec,data,name,plot_type=0,cmap=my_cmap_,norm=Normalize(),s
         fig.savefig(output_path+name+'.'+output_type, bbox_inches='tight',transparent=False, dpi=120)
 
     fig.savefig(tmp_folder+'/'+name+'.png', bbox_inches='tight',transparent=True, dpi=dpi)
+    FIGURES[name] = fig
 
 
 
@@ -2094,7 +2109,7 @@ def postprocessing_plot(input_data):
                         line = l
                 rho_contours.append(line)    
                 
-            from .shared_modules import fitEllipse
+            from pytomo.shared_modules import fitEllipse
    
             elong = np.ones(len(rho_contours))*np.nan
             Rc = np.ones(len(rho_contours))*np.nan
@@ -2210,7 +2225,7 @@ def postprocessing_plot(input_data):
         ax.plot(magx[:,-1,it], magy[:,-1,it],'k-.',lw=.5)
         ax.yaxis.tick_right()
         ax.yaxis.set_label_position("right")
-        #BUG dělat contury z průměru?? 
+        #BUG contours from the mean?
         for A in rho_contours[4::5]: ax.plot(*A.T,color='b',lw=.5)
 
         fig.savefig(tmp_folder+'/emiss_contours.pdf')
@@ -2229,7 +2244,7 @@ def postprocessing_plot(input_data):
  
     cmap = my_cmap
     if inputs['rem_back'] and inputs['cmap_neg']!= 'none':  # remove background  
-        cmap = cm.get_cmap(inputs['cmap_neg'])
+        cmap = matplotlib.colormaps[inputs['cmap_neg']]
         
         
         
@@ -2309,6 +2324,7 @@ def postprocessing_plot(input_data):
     
     
     copyfile(tmp_folder+'/'+profile_name+'.png',tmp_folder+'/profile_%s.png'%shot)
+    FIGURES['profile_%s' % shot] = FIGURES[profile_name]
 
     
     emiss_x_dicts = [{'data':results['xmass'][:,2],'label':'Emissivity 2/3'},\
@@ -2478,7 +2494,7 @@ def CalcPoloidalModeSpectrum(input_data):
     scaling = np.array([tokamak.dx,tokamak.dy])
     offset = np.array([tokamak.xmin,tokamak.ymin])+scaling/2
     
-    from scipy.ndimage.interpolation import map_coordinates
+    from scipy.ndimage import map_coordinates
     
     gres_mean = gres.mean(-1)
     theta0 = np.linspace(0,2*np.pi, theta.shape[1], endpoint=False)
@@ -2522,6 +2538,7 @@ def CalcPoloidalModeSpectrum(input_data):
     cb = fig.colorbar(im)
     cb.set_label('Relative aplitude')
     fig.savefig(tmp_path+'/PoloidalModeNumber.png', transparent=True, dpi=dpi)
+    FIGURES['PoloidalModeNumber'] = fig
 
 
 
@@ -2553,8 +2570,6 @@ def plot3Dprofile(G, tokamak):
     show()
     
 
-    import IPython
-    IPython.embed()
 
 
 def add_plot_description(shot,time,tok,diag,ax=None,txt=None):
@@ -2596,7 +2611,7 @@ def colorLOS_plot(time,data,error, magx_all,magy_all,extent,G,show_background=Fa
             if np.size(struct)>1:
                 ax.plot(struct[0], struct[1], line_c,lw=.5)
        
-    from .geom_mat_setting import loadgeometry
+    from pytomo.core.geom_mat_setting import loadgeometry
     xchords, ychords, distance, nl,virt_chord  = loadgeometry(tokamak.geometry_path, list(tokamak.detectors_dict.keys()), 1)   
   
         

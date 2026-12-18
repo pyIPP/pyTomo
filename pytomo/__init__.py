@@ -9,7 +9,7 @@ very fast inversion, and high accuracy (depends on the quality of input data).
 Key features:
 - Multiple inversion methods (MFI, SVD, GEV, GSVD)
 - Support for multiple tokamaks and diagnostics
-- Fast Cython-accelerated geometry matrix generation
+- Fast Numba-accelerated geometry matrix generation
 - Multiprocessing support for parallel reconstruction
 """
 
@@ -20,7 +20,7 @@ __author__ = "Tomas Odstrcil"
 
 
 def pytomo_class(*args, **kwargs):
-    from .pytomo import pytomo_class as _cls
+    from pytomo.pytomo import pytomo_class as _cls
     return _cls(*args, **kwargs)
     
 

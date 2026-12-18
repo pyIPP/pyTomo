@@ -4,14 +4,14 @@ import os,sys
 import numpy as np
 import matplotlib
 from scipy import sparse
-from .shared_modules import debug,MovingAveradge,smooth
-from .orthogonal_trans import *
+from pytomo.shared_modules import debug, MovingAveradge, smooth
+from pytomo.core.orthogonal_trans import generalized_abel_transform, global_basis_transform
 import time
 from scipy.stats.mstats import mquantiles
 from scipy.signal import medfilt
 #from copy import deepcopy
-from . import config
-from .annulus import get_bd_mat
+from pytomo import config
+from pytomo.core.annulus import get_bd_mat
 import gc
 from scipy.interpolate import splprep, splev
 from scipy.interpolate import interp1d
@@ -75,7 +75,7 @@ class Tokamak(object):
                   'transform_order_r',  'boundary_width', 'transform_index',
                 'prune_dets',    
                 "boundary",'cos_com','sin_com','use_median_filter' ]:
-            exec( "self." + a+" = input_parameters['"+a+"']")
+            setattr(self, a, input_parameters[a])
         print("=========  TOKAMAK: "+ name+ " ====================")
 
 
@@ -106,7 +106,6 @@ class Tokamak(object):
         self.camera = False  # in the case of tangential  camera => True
         self.allow_negative = True  # negative values are most often unphysical but not always 
         self.beta = 0
-        self.use_pfm = False  #  use manetic equlibrium directly from poloidal fux matrix
 
         if self.radial_coordinate == 'r_a':
             self.rho_label = '$r/a$'
@@ -235,7 +234,7 @@ class Tokamak(object):
         debug('prepare_tokamak')
 
         if True or not 'Tmat' in vars(self) or np.size(self.Tmat,1) != self.nx*self.ny :
-            from .geom_mat_setting import geom_mat_setting
+            from pytomo.core.geom_mat_setting import geom_mat_setting
             self.Tmat , self.Xchords, self.Ychords = geom_mat_setting(self,self.nx,  self.ny, self.virt_chord)
         
         self.correction_matrix = np.ones(self.npix)  # correction of artifacts in creation of the weigthing matrix 
@@ -298,6 +297,18 @@ class Tokamak(object):
                 print('failsave '+str(failsave))
                 raise
  
+    def save_data(self, data, tvec=None, dets=None, err=None, saturated=None):
+        """
+        Store data (ndets, nt) in the cache read by `get_data` (used by TCV loaders).
+        err: offset error (ndets,) or (ndets, nt); saturated: bool (ndets, nt)
+        """
+        out = dict(shot=self.shot, tvec=tvec, data=np.asarray(data, dtype=np.single).T,
+                   dets_pruned=self.dets if dets is None else dets,
+                   err=np.zeros(np.shape(data)[0]) if err is None else np.asarray(err).T)
+        if saturated is not None and np.ndim(saturated) == 2:
+            out['saturated'] = np.asarray(saturated).T
+        np.savez(self.geometry_path+'data_cache.npz', **out)
+
     def generate_errors(self, data,t_ind,all_types=True):
         """
         Try to generate expected errors according to values of min_error and sigma in
@@ -306,7 +317,8 @@ class Tokamak(object):
         N,ndet = data.shape
         error  = np.fabs(data)+1e-10
         std_offset,saturated = self.get_data(return_err=True)
-        std_offset = std_offset[t_ind]
+        if np.ndim(std_offset) == 2:  # (nt, ndets); a constant offset error is (ndets,)
+            std_offset = std_offset[t_ind]
         
         if std_offset is None or np.size(std_offset) == 1: #not defined
             std_offset = np.zeros_like(data[0])
@@ -321,7 +333,7 @@ class Tokamak(object):
         
    
 
-        ind = slice(None,None)   if N < 1000 else random.randint(N,size=1000)
+        ind = slice(None,None)   if N < 1000 else np.random.randint(N, size=1000)
         tmp_error = error[ind]
         if N>10:  m = mquantiles(tmp_error, 0.9,axis=0)
         else:     m = np.nanmean(tmp_error,axis=0)
@@ -330,7 +342,7 @@ class Tokamak(object):
         Nsmooth = max(1,N//20)
 
 
-        error = (1/error[:(N/Nsmooth)*Nsmooth].reshape(N//Nsmooth, Nsmooth,ndet)).mean(1)
+        error = (1/error[:(N//Nsmooth)*Nsmooth].reshape(N//Nsmooth, Nsmooth,ndet)).mean(1)
         error[error!= 0] = error[error!= 0]
         error[error== 0] = np.inf
         error = 1/np.repeat(np.c_[error.T, error.T[:,-1]], Nsmooth, 1)[:,:N].T        
@@ -352,7 +364,109 @@ class Tokamak(object):
     
 
 
-    def mag_equilibrium(self, tvec, preferCache = True, dryRun = False, return_mean = False,
+    # ------------------------------------------------------------ magnetic equilibrium
+    # Supported machines implement load_equilibrium() returning a core.equilibrium.FluxEquilibrium
+    # (poloidal flux matrix as stored in the database). It is loaded once per tokamak object (shot).
+
+    @property
+    def equilibrium(self):
+        if getattr(self, '_equilibrium', None) is None:
+            self._equilibrium = self.load_equilibrium()
+        return self._equilibrium
+
+    @property
+    def mag_axis(self):
+        """Magnetic axis {'tvec', 'Rmag', 'Zmag'}."""
+        if getattr(self, '_mag_axis', None) is None and hasattr(self, 'load_equilibrium'):
+            eq = self.equilibrium
+            return {'tvec': eq.tvec, 'Rmag': eq.Rmag, 'Zmag': eq.Zmag}
+        return self._mag_axis
+
+    @mag_axis.setter
+    def mag_axis(self, value):
+        self._mag_axis = value
+
+    def _shift(self, rho):
+        """Artificial shift of the equilibrium (config magfield_shift_core/lcfs), in m."""
+        core = np.asarray(getattr(self, 'magfield_shift_core', (0, 0)) or (0, 0), dtype=float)
+        lcfs = np.asarray(getattr(self, 'magfield_shift_lcfs', (0, 0)) or (0, 0), dtype=float)
+        if not core.any() and not lcfs.any():
+            return 0, 0
+        rho = np.asarray(rho)
+        return (core[0] + rho * (lcfs[0] - core[0])) * self.norm, (core[1] + rho * (lcfs[1] - core[1])) * self.norm
+
+    def mag_equilibrium(self, tvec, return_mean=False, surf_slice=slice(None, None), n_rho=60,
+                        n_theta=100, rho=None, radial_coordinate=None, **legacy):
+        """Flux surfaces (R, Z) of shape (n_theta, n_rho) (return_mean: mean over tvec)
+        or (n_theta, n_rho, len(tvec)), at radial coordinate values `rho` (default
+        linspace(0, 1, n_rho)) of `radial_coordinate` (default self.radial_coordinate).
+
+        Returns rho, R, Z (float32). Surfaces are closed: theta from -pi to pi.
+        """
+        if not hasattr(self, 'load_equilibrium'):  # unsupported legacy machines
+            return self._mag_equilibrium_legacy(tvec, return_mean=return_mean, surf_slice=surf_slice,
+                                                n_rho=n_rho, n_theta=n_theta, rho=rho, **legacy)
+        from pytomo.core.equilibrium import to_rho_pol
+        eq = self.equilibrium
+        coord = radial_coordinate or self.radial_coordinate
+        rho = np.linspace(0, 1, n_rho) if rho is None else np.atleast_1d(np.asarray(rho, dtype=float))
+        rho = rho[surf_slice]
+        tvec = np.atleast_1d(tvec).astype(float).ravel()
+
+        def surfaces(t0, t1=None):
+            R, Z = eq.surfaces(to_rho_pol(rho, eq.mapping(coord, t0, t1)) ** 2, t0, t1, n_theta)
+            dR, dZ = self._shift(rho)
+            return R + dR, Z + dZ
+
+        if return_mean:
+            R, Z = surfaces(tvec.min(), tvec.max())
+        else:  # (n_theta, n_rho, nt), also for a single time
+            R, Z = map(np.dstack, zip(*[surfaces(t) for t in tvec]))
+        return rho, R.astype(np.float32), Z.astype(np.float32)
+
+    def psin_grid(self, tvec, nx=None, ny=None, return_mean=False):
+        """psin on the pixel centres, shape (ny, nx) or (len(tvec), ny, nx); nan outside the
+        equilibrium grid. The private flux region (psin < 1 outside the separatrix) is
+        mirrored to psin > 1, so that psin > 1 means outside the plasma everywhere."""
+        from matplotlib.path import Path
+        eq = self.equilibrium
+        nx, ny = nx or self.nx, ny or self.ny
+        x = np.linspace(self.xmin, self.xmax, nx + 1)
+        y = np.linspace(self.ymin, self.ymax, ny + 1)
+        X, Y = np.meshgrid((x[1:] + x[:-1]) / 2, (y[1:] + y[:-1]) / 2)
+        tvec = np.atleast_1d(tvec).astype(float).ravel()
+        windows = [(tvec.min(), tvec.max())] if return_mean else [(t, None) for t in tvec]
+        out = np.empty((len(windows), ny, nx), dtype=np.float32)
+        for i, (t0, t1) in enumerate(windows):
+            dR, dZ = self._shift(np.sqrt(np.maximum(eq.psin_rz(X, Y, t0, t1), 0)))
+            psin = eq.psin_rz(X - dR, Y - dZ, t0, t1)
+            R, Z = eq.surfaces([1.0], t0, t1, n_theta=400)
+            inside = Path(np.c_[R[:, 0] + self._shift(1)[0], Z[:, 0] + self._shift(1)[1]]
+                          ).contains_points(np.c_[X.ravel(), Y.ravel()]).reshape(X.shape)
+            pfr = ~inside & (psin < 1)
+            psin[pfr] = 2 - psin[pfr]
+            out[i] = psin
+        return out[0] if return_mean or len(tvec) == 1 else out
+
+    def get_mag_contours(self, tvec, rho_pol):
+        """Contours psin = rho_pol**2 (also open ones outside the separatrix), for plotting.
+        Returns R, Z: [time][level] -> array (the longest contour piece of each level)."""
+        import contourpy
+        eq = self.equilibrium
+        R, Z = np.meshgrid(eq.R, eq.Z, indexing='ij')
+        out_r, out_z = [], []
+        for t in np.atleast_1d(tvec):
+            spl = eq.at(t)[0]
+            gen = contourpy.contour_generator(R, Z, spl.ev(R, Z))
+            rs, zs = [], []
+            for lev in np.atleast_1d(rho_pol) ** 2:
+                lines = gen.lines(lev)
+                c = max(lines, key=len) if lines else np.full((1, 2), np.nan)
+                rs.append(c[:, 0]); zs.append(c[:, 1])
+            out_r.append(rs); out_z.append(zs)
+        return out_r, out_z
+
+    def _mag_equilibrium_legacy(self, tvec, preferCache = True, dryRun = False, return_mean = False,
                       surf_slice=slice(None,None),n_rho=None,n_theta=None,rho=None):
     
         """ Method to load magnetic field (contours). Try to load from local cache,
@@ -450,11 +564,11 @@ class Tokamak(object):
                 magx = np.mean(magx[:,:,ind],2)   #take mean field during tvec and omitted the center of field [:,0]
                 magy = np.mean(magy[:,:,ind],2)
         
-            from shared_modules import read_config
+            from pytomo.shared_modules import read_config
 
-            input_parameters = read_config('tomography'+".cfg")
+            input_parameters = read_config(os.path.expanduser(os.path.join('~','tomography','tomography.cfg')))
         
-            if config.magfield_shift != (0,0):
+            if getattr(config, 'magfield_shift', (0,0)) != (0,0):  #set by the command line
                 self.magfield_shift = config.magfield_shift
             else:
                 self.magfield_shift = input_parameters['magfield_shift_core']
@@ -472,11 +586,12 @@ class Tokamak(object):
                     magx += x_shift*self.norm
                     magy += y_shift*self.norm
                     
+        #in place conversion (as in ASDEX.mag_equilibrium)
         if self.radial_coordinate == 'r_a'  and np.size(rho)>1:
-            rho,magx, magy = self.convert_rho_2_r_a(rho, magx,magy)
+            self.convert_rho_2_r_a(rho, magx,magy)
         
         if self.radial_coordinate == 'r_V'  and np.size(rho)>1:
-            rho,magx, magy = self.convert_rho_2_r_V(rho, magx,magy)
+            self.convert_rho_2_r_V(rho, magx,magy)
  
                     
         return rho,magx, magy
@@ -623,7 +738,7 @@ class Tokamak(object):
         
     def prepare_emiss0(self, time):
         
-        from .phantom_generator import phantom_generator
+        from pytomo.core.phantom_generator import phantom_generator
         self.emiss_0 = phantom_generator(self,np.asarray(time), self.nx, self.ny, 
                                         profile = self.rad_profile )[3]
 

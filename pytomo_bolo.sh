@@ -23,4 +23,5 @@ module load intel
 
 echo "Start pyTOMO for bolometers as 'pytomo_bolo SHOT'"
 cd /fusion/projects/codes/pytomo/
-python3 -m pytomo.pytomo  $@ -t 23  --lambda_solver 0.2 -u 5 -d 5 --boundary 0 -S 7  -G    -B 16
+# bolometer defaults (lambda 0.2, -u 5 -d 5, no boundary, imgesson, 16 blocks) are in config.DIAGNOSTIC_DEFAULTS
+python3 -m pytomo.pytomo -t D3D_BOLO -G "$@"

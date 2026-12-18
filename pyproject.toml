@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytomo"
+version = "2.0.0.dev0"
+description = "Tomographic reconstruction of line-integrated plasma diagnostics (SXR, bolometers) on tokamaks"
+readme = "README.md"
+license = {file = "LICENSE"}
+authors = [{name = "Tomas Odstrcil"}]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.13",
+    "matplotlib>=3.8",
+    "numba>=0.59",
+    "scikit-sparse>=0.4.12",  # needs the SuiteSparse library (CHOLMOD)
+    "pillow",
+]
+
+[project.optional-dependencies]
+gui = ["PyQt6>=6.5"]           # PyQt5 >= 5.15 also works
+mds = ["MDSplus"]              # DIII-D and TCV database access
+test = ["pytest", "pytest-qt"]
+
+[project.scripts]
+pytomo = "pytomo.pytomo:main"
+
+[tool.setuptools.packages.find]
+include = ["pytomo*"]
+
+[tool.setuptools.package-data]
+pytomo = ["*.cfg", "machines/**/*"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["__pycache__/*", "*.pyc", "*.nbi", "*.nbc"]
+pytomo = ["**/__pycache__/*", "**/*.pyc", "**/*.nbi", "**/*.nbc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-p no:cacheprovider"
+filterwarnings = ["ignore::DeprecationWarning", "ignore::PendingDeprecationWarning"]
