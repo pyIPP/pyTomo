@@ -11,8 +11,10 @@ dist/
 *.egg-info/
 
 # Device-specific data distributed separately, not committed: calibration
-# data, atomic/radiation physics tables and per-shot bad-channel lists.
+# data, atomic/radiation physics tables, per-shot bad-channel lists and
+# per-shot impurity-injection timing.
 **/wrong_channels/
+**/impur_injections/
 **/calibration/
 **/calibration_used/
 **/*[Cc]alib*.txt
