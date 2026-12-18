@@ -311,8 +311,13 @@ def make_postprocessing(output,Tok, G,data, error,retro, tvec, dets,SigmaGsample
         diag_phi_y = np.r_[-magy[(0,),1:-1,it]+magy[(2,),1:-1,it],magy[2:,1:-1,it]-magy[:-2,1:-1,it],magy[(1,),1:-1,it]-magy[(-2,),1:-1,it]]
 
         norm_r_phi = np.hypot(diag_r_y,diag_r_x)*np.hypot(diag_phi_x,diag_phi_y)
-        cos_phi = (diag_r_x*diag_phi_x+diag_r_y*diag_phi_y)/norm_r_phi
-    
+        #a degenerate cell (radial or poloidal neighbours coincide) has zero area;
+        #cos_phi is left at 0 there instead of 0/0, since it is multiplied by
+        #norm_r_phi == 0 below anyway
+        safe = norm_r_phi > 0
+        cos_phi = np.zeros_like(norm_r_phi)
+        cos_phi[safe] = (diag_r_x[safe]*diag_phi_x[safe]+diag_r_y[safe]*diag_phi_y[safe])/norm_r_phi[safe]
+
         dS[:,1:-1,it]  = .5*np.sqrt(np.fabs(1-cos_phi**2))*norm_r_phi/2
         
         
