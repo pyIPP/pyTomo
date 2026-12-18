@@ -1,5 +1,7 @@
 *.pyc
+*.pyo
 *.py~
+*.kate-swp
 # Cython build artifacts
 geom_mat_gen_cython.c
 geom_mat_gen_cython*.so
@@ -7,3 +9,23 @@ geom_mat_gen_cython*.pyd
 build/
 dist/
 *.egg-info/
+
+# Device-specific data distributed separately, not committed: calibration
+# data, atomic/radiation physics tables and per-shot bad-channel lists.
+**/wrong_channels/
+**/calibration/
+**/calibration_used/
+**/*[Cc]alib*.txt
+**/*[Cc]alib*.mat
+**/*[Cc]alib*.res
+**/radiation/*.dat
+**/radiation/*.txt
+
+# Generated geometry/response caches; rebuilt on demand. Small fixtures
+# under tests/ are the exception.
+*.npz
+!tests/**/*.npz
+
+# Compiled extensions; built from source, kept only where no source ships.
+*.so
+!pytomo/geometry/DIIID/descur_idl.so
