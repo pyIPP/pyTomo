@@ -17,6 +17,7 @@ import multiprocessing
 from pytomo.shared_modules import debug
 from pytomo import config
 from pytomo.shared_modules import make_postprocessing
+from pytomo.shared_modules import run_parallel
 from pytomo.analysis.asymmetries import CalcAsymNew
 
     
@@ -30,6 +31,10 @@ except:
 
 
 ##AUTOR: Tomas Odstrcil  tomas.odstrcil@ipp.mpg.de
+
+# progress bar steps the main solve counts for: it takes most of a reconstruction's time
+SOLVE_WEIGHT = 4
+
 
 def tomography(inputs, tokamak, progress = None):
     """
@@ -61,7 +66,7 @@ def tomography(inputs, tokamak, progress = None):
     # ================== PREPROCESSING,CALIBRATION ===========
 
     #special option for the reconstruction of the MHD modes
-    if inputs['rem_back'] and inputs['presolver'] == 'none' and  not inputs['substitute_back']:
+    if inputs['rem_back'] and not inputs['substitute_back']:
         tokamak.allow_negative = True
     if tokamak.allow_negative:
         inputs['positive_constrain'] = False
@@ -80,10 +85,23 @@ def tomography(inputs, tokamak, progress = None):
     error = error_all[dets]
     Tmat  =  Tmat_all[dets]
 
+    # Progress bar stages, one step each unless weighted: data loading, calibration, presolve,
+    # the main solve (SOLVE_WEIGHT steps: it is most of the run time), then what the GUI's
+    # MainThread runs afterwards -- make_graphs (always, plus once more for the SVD tab),
+    # postprocessing, sawtooths, impurities, poloidal spectrum, asymmetry.
+    calibrate = tokamak.default_calb != 'none' and inputs['ratiosolver'] != 'none'
+    run_presolve = inputs['solver'] != 'phantom' and (inputs['rem_back'] or inputs['rotation_tomography'])
+    num_iter = np.sum(np.r_[1, calibrate, run_presolve, SOLVE_WEIGHT, 1 + inputs['plot_svd'], inputs['postprocessing'],
+                            inputs['asymmetry'], inputs['sawtooths'], inputs['impurities'],
+                            inputs['plot_poloidal_spectrum']])
+    if not progress is None:   #try to determine progress of reconstruction
+        progress.setNumSteps(num_iter)
+        progress.iterateStep()  #progress for data loading 
+
     if tokamak.default_calb != 'none':# and  tokamak.allow_self_calibration:
         if inputs['ratiosolver'] != 'none':
-            calb = pre_calibrate(tokamak, inputs, inputs['ratiosolver'], inputs['ifishmax'], 
-                                    data, error, data_all,error_all, tvec, dets,Tmat, normData)
+            calb = pre_calibrate(tokamak, inputs, inputs['ratiosolver'], inputs['ifishmax'],
+                                    data, error, data_all,error_all, tvec, dets,Tmat, normData, progress=progress)
             cams = list(tokamak.detectors_dict.keys())
             calib_file = tokamak.geometry_path+'calibration'+os.sep+'%d.txt'%tokamak.shot
             print('Write calibration factors: ', calib_file)
@@ -91,6 +109,7 @@ def tomography(inputs, tokamak, progress = None):
             for k,i in zip(cams, calb): f.write('%s  %.3f\n'%( k,i ))
             f.close()
             debug(  'calibration factors:'+str(calb))
+            if not progress is None: progress.iterateStep()
     
     tsteps = len(tvec)
 
@@ -101,13 +120,6 @@ def tomography(inputs, tokamak, progress = None):
         numSteps = inputs['rapid_blocks']
     nx,ny = inputs['nx'], inputs['ny']
     
-    num_iter = np.sum(np.r_[(inputs['ratiosolver']!='none'), inputs['plot_all']*(1+inputs['plot_svd']),inputs['postprocessing'],inputs['rem_back'],\
-            inputs['asymmetry'],
-        inputs['sawtooths'],inputs['impurities'],inputs['plot_poloidal_spectrum'],2])
-    if not progress is None:   #try to determine progress of reconstruction
-        progress.setNumSteps(num_iter)
-        progress.setNumSubSteps(1)
-        progress.iterateStep()  #progress for data loading 
 
 
     
@@ -175,11 +187,8 @@ def tomography(inputs, tokamak, progress = None):
         print("="*10+" PRESOLVE" +"="*10)
  
         G0,retro_fit, lam0 = presolve(tokamak, data[:,subst_ind], error[:,subst_ind], tvec[subst_ind],
-                    Tmat, dets,  normData, inputs['regularization'], ifishmax, inputs, inputs['presolver'],inputs['rapid_blocks'])
+                    Tmat, dets,  normData, inputs['regularization'], ifishmax, inputs, 'none',inputs['rapid_blocks'])
         if not progress is None: progress.iterateStep()
-
-        if inputs['presolver'] != 'none':  ifishmax = 1 #will increase the stability
-        debug( 'ifishmax in presolve is set to 1!!'  )
         debug('--------Prepare TIME - time  %g' % (time.time()-TotTime))
     elif inputs['solver'] != 'phantom' or str(inputs['use_phantom_data']) == "None": #None solver
         try:
@@ -191,7 +200,7 @@ def tomography(inputs, tokamak, progress = None):
     
     #===================== Remove background (if requested) ==================================  
 
-    if inputs['rem_back'] and (inputs['presolver'] != 'none' or (tokamak.allow_negative and tsteps > 1)):
+    if inputs['rem_back'] and tokamak.allow_negative and tsteps > 1:
         debug( 'rem back')
         if hasattr( tokamak,'mag_axis') and tokamak.name != 'DIIID' :
 
@@ -271,17 +280,7 @@ def tomography(inputs, tokamak, progress = None):
         print("="*10+" MAIN SOLVE "+"="*10)
         time_0 = time.time()
 
-        import multiprocessing
         inputs['main_run'] = True #flag that this is the main run
-        if inputs['solid_parallel'] or tokamak.npix < 1000:    #faster, but unbreakable, without progressbar, for nx*ny<1000 is parallel processing too slow
-            numTasks = 1
-            debug( 'Uses solid parallel solve => Cancel button will not work')
-        else:
-            numTasks = int(np.ceil(numSteps/(inputs['n_cpu']*4.)))
-        numTasks = min(100,numTasks) #small speed improvement for very large number of blocks
-        
-        if config.DEBUG or config.no_multiprocessing:
-            numTasks = numSteps
 
         ind = [slice(i*tsteps//numSteps,(i+1)*tsteps//numSteps) for i in range(numSteps)]
         
@@ -310,42 +309,21 @@ def tomography(inputs, tokamak, progress = None):
                     G0[i],lam0[i],  numSteps, postprocessing,inputs, tokamak,
                     inputs['solver'], inputs['ifishmax'], time_0,postprocessing)  for i,ii in enumerate(ind)],dtype=object)    
             
-        sequence = np.array_split(sequence, numTasks)
-
-        if config.DEBUG or numSteps==1 or config.no_multiprocessing:
-            method =  map 
-            pool = None
-        else:
-            pool = multiprocessing.Pool(min(inputs['n_cpu'],numSteps))
-            method = pool.map  
-            
-                  
-        results = []
+        # one task per block, each dispatched on its own, so that progress and Stop work while
+        # the solve runs (inputs['solid_parallel'] is no longer read)
+        n_workers = 1 if config.DEBUG or config.no_multiprocessing else inputs['n_cpu']
         try:
-            from pytomo.utils.tqdm import tqdm
-            if not progress is None: progress.setNumSubSteps(len(sequence))
-            for seq in tqdm(sequence,desc='Main cycle: '):
-                if interruption_requested():
-                    raise InterruptedError('Externally interrupted!')
-           
-                out = method(main_cycle, seq)  #   pool.imap(main_cycle, seq)  #!!!open main cycle !!!
-                gc.collect()
-                results.extend(out)
-                if not progress is None:  progress.iterateSubStep()
+            results = run_parallel(main_cycle, sequence, n_workers, progress, desc='Main cycle: ',
+                                   weight=SOLVE_WEIGHT)
         except InterruptedError:
             raise
         except Exception as e:
             print('Error '+str(e))     #try to find the error
-            out = list(map(main_cycle, seq)) 
-            results.extend(out)
-            
-        finally:
-            if pool is not None:
-                pool.close()
-                pool.join()
-        
+            results = run_parallel(main_cycle, sequence, 1, progress, desc='Main cycle (serial): ',
+                                   weight=SOLVE_WEIGHT)
+
         sys.stdout.write("\r MAIN SOLVE DONE\n")
-        if not progress is None: progress.iterateStep()
+        if not progress is None: progress.iterateStep(SOLVE_WEIGHT)
         inputs['mds_server'] = mds_server
 
 
@@ -426,17 +404,9 @@ def tomography(inputs, tokamak, progress = None):
 
 
 
-def interruption_requested():
-    """True if the GUI asked the worker thread to stop (the CLI does not import Qt)."""
-    for mod in ('PyQt6.QtCore', 'PyQt5.QtCore'):
-        if mod in sys.modules:
-            return sys.modules[mod].QThread.currentThread().isInterruptionRequested()
-    return False
+def pre_calibrate(tokamak, inputs, solver,ifishmax, data, error,
+                        data_all,error_all, tvec, dets, Tmat,normData, progress=None):
 
-
-def pre_calibrate(tokamak, inputs, solver,ifishmax, data, error, 
-                        data_all,error_all, tvec, dets, Tmat,normData):
-    
     """
     estimate relative calibration of the detectors by the method 
 
@@ -456,15 +426,15 @@ def pre_calibrate(tokamak, inputs, solver,ifishmax, data, error,
     Ndets = tokamak.Ndets
    
     
-    regularization = 1 if inputs['regularization']!=0 else 0
+    regularization = inputs['regularization']
 
 
     if Ndets == 1:
         return [1,]
 
 
-    G0,retro_fit,lam = presolve(tokamak, data, error, tvec, Tmat, dets,  normData, 
-                      regularization, ifishmax,inputs,solver,inputs['rapid_blocks'])
+    G0,retro_fit,lam = presolve(tokamak, data, error, tvec, Tmat, dets,  normData,
+                      regularization, ifishmax,inputs,solver,inputs['rapid_blocks'], progress=progress)
  
     new_calib = np.ones(Ndets)  #multiplicative modification of the orig calibration 
 
@@ -509,12 +479,13 @@ def pre_calibrate(tokamak, inputs, solver,ifishmax, data, error,
 
 
 
-def presolve(tokamak, data, error, tvec, Tmat, dets,  normData, 
-             regularization,ifishmax, inputs, solver,rapid_blocks,G0=None):
+def presolve(tokamak, data, error, tvec, Tmat, dets,  normData,
+             regularization,ifishmax, inputs, solver,rapid_blocks,G0=None, progress=None):
     """
     Initial guess of the emissivity (for background removal and rotation tomography).
 
     :param str solver:  presolver, 'none' (scaled initial profile), 'svd2' or 'qr'
+    :param object progress: optional GUI IterateProgress, moved by run_parallel while it solves
 
     :param array data:      Measured data
     :param array error:     Expected errors of data
@@ -527,11 +498,9 @@ def presolve(tokamak, data, error, tvec, Tmat, dets,  normData,
 
     :var double lam0: Initial value of parameter lambda in min. fisher
     """
-    from multiprocessing import Pool
     inputs = inputs.copy()
     inputs['regularization'] = regularization
     inputs['postprocessing'] = False
-    solid_parallel = inputs['solid_parallel']
     nx = tokamak.nx
     ny = tokamak.ny
     tsteps = len(tvec)
@@ -562,25 +531,8 @@ def presolve(tokamak, data, error, tvec, Tmat, dets,  normData,
 
 
 
-        out = []
-        if  config.DEBUG:
-            out = list(map(main_cycle, sequence))
-        else:
-            numTasks = 1 if solid_parallel else int(np.ceil(numSteps/inputs['n_cpu']))
-
-            sequence = np.array_split(sequence, numTasks)
-
-            from pytomo.utils.tqdm import tqdm
-            pool = Pool(min(inputs['n_cpu'],numSteps) )
-
-            for seq in tqdm(sequence,desc='Presolver: '):
-
-                result = pool.map(main_cycle, seq)
-                gc.collect()
-                out.extend(result)
-                
-            pool.close()
-            pool.join()
+        n_workers = 1 if config.DEBUG or config.no_multiprocessing else inputs['n_cpu']
+        out = run_parallel(main_cycle, sequence, n_workers, progress, desc='Presolver: ')
     
     
         if numSteps == 1:

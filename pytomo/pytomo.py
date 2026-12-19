@@ -117,7 +117,6 @@ def loadSetting( Reload = False):
     :var bool gui:       Start graphical interface
     :var bool reconstruct:  Perform tomographic reconstruction
     :var int solver: Used main solver for tomography, 0 - MFI, 1 - Rapid MFI, 2 - Fast SVD,3 -Faster SVD, 4 - QR, 5 - GEV, 6 - GSVD, 7 - None
-    :var int presolver: Used main presolver for separated MFI solver, 0 - None, 1 - Rapid MFI, 2 - Fast SVD, 3 - QR, 4 - GEV, 5 - small resolution
     :var int ratiosolver: Used abel like solver for determination of ratio of dets, 0 - None, 1 - Rapid MFI, 2 - Fast SVD, 3 - Faster SVD, 4 - Faster SVD, 5 - QR, 6 - GEV,  7 - small resolution
     :var bool rem_back: Remove "background" -- the first timeslices of the reconstruction
     :var bool positive_constrain:  exact non-negative solution inside the boundary
@@ -160,8 +159,8 @@ def loadSetting( Reload = False):
     from pytomo.shared_modules import read_config
     print('Load config from: ', local_path+cfg_file+".cfg")
     inputs = read_config(local_path+cfg_file+".cfg")
-    config.normalize_options(inputs)  # old numeric codes -> names
- 
+    config.normalize_options(inputs)  # validate solver/ratiosolver/regularization names
+
     inputs['program_path']= program_path
     inputs['local_path']  = local_path
     inputs['output_path'] = os.path.expanduser(os.path.expandvars(os.path.normpath(inputs['output_path'])))+os.sep
@@ -284,10 +283,7 @@ def parse_command_line(inputs, argv=None):
                         choices=('float64', 'float32'),
                         help='precision of the decomposition and regularization search (default %(default)s)')
     parser.add_argument("--ratiosolver", default=inputs['ratiosolver'],
-                        help='solver for the self-calibration of camera ratios: %s' % ', '.join(config.PRESOLVERS))
-    parser.add_argument("--presolver", default=inputs['presolver'],
-                        help='solver of the initial guess (background removal, rotation tomography): %s'
-                        % ', '.join(config.PRESOLVERS))
+                        help='solver for the self-calibration of camera ratios: %s' % ', '.join(config.RATIOSOLVERS))
     parser.add_argument("--lambda_solver", dest='lambda_solver', default=inputs['lambda_solver'] ,
                         type=str, help='Method to find optimal regularization parameter,'+\
                             ' gcv, press, chi2, or any number between 0 and 1 for manual regularization')
@@ -387,7 +383,7 @@ def parse_command_line(inputs, argv=None):
     # precedence: configuration file < diagnostic defaults < command line
     args = parser.parse_args(argv)
     try:
-        diagnostic = config.option_name(args.diagnostic, config.DIAGNOSTICS, option='diagnostic')
+        diagnostic = config.diagnostic_name(args.diagnostic)
     except ValueError as e:
         parser.error(str(e))
     parser.set_defaults(**config.DIAGNOSTIC_DEFAULTS.get(diagnostic, {}))

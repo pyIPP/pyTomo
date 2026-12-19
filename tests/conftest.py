@@ -59,7 +59,7 @@ def default_inputs(**kw):
     inputs.update(diagnostic='D3D_SXR', shot=D3D_SHOT, tmin=2.0, tmax=2.05, n_cpu=2,
                   enable_output=False, save_profiles=True)
     inputs.update(kw)
-    config.normalize_options(inputs)  # accept old numeric codes in tests too
+    config.normalize_options(inputs)  # validate solver/ratiosolver/regularization names
     for d in ('tmp_folder', 'output_path'):
         os.makedirs(inputs[d], exist_ok=True)
     config.useCache = False

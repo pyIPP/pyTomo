@@ -324,7 +324,9 @@ def CalcAsymNew(output,Tok, G,data, error,retro, tvec, dets,SigmaGsample,input_p
         rhop,magx, magy = Tok.mag_equilibrium(tvec, return_mean=False)
         output['magx'] = magx.T
         output['magy'] = magy.T
-        output['mag_rho'] = rhop
+        # leading axis matches shared_modules.make_postprocessing's 'mag_rho' convention:
+        # main.py's tomography() always does output['mag_rho'][0] after the per-block merge
+        output['mag_rho'] = rhop[None]
     
     #WARNING it is not exact flax surface averadge!!
     n_mag = np.size(magx,1)

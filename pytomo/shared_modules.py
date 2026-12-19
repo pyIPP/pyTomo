@@ -6,6 +6,7 @@ import numpy as np
 from scipy import sparse
 #from  matplotlib.pyplot import *
 import gc, re,sys
+import multiprocessing
 from numpy import linalg
 import time
 from scipy.sparse import spdiags, eye
@@ -810,6 +811,68 @@ def MovingAveradge(sig, n,axis=-1):
 
     return cs
 
+def noise_std(data, segment=1000):
+    """Std of the white noise of every sample of `data` (nt, nch), following its slow changes in time.
+
+    From the median absolute second difference, |d2| ~ N(0, 6 sigma^2), in segments of `segment`
+    samples, interpolated between their centres. A smooth signal hardly contributes to the second
+    difference, and the median ignores sparse jumps (sawtooth crashes, ELMs), so this measures the
+    noise rather than the scatter of the signal: its constant part and the part that grows with the
+    signal alike. Channels or segments without any variation get inf.
+    """
+    data = np.asarray(data)
+    if not np.issubdtype(data.dtype, np.floating):  # raw digitizer counts
+        data = data.astype(np.single)
+    nt, nch = data.shape
+    if nt < 5:
+        return np.full((nt, nch), np.inf, dtype=np.single)
+    d2 = np.abs(np.diff(data, 2, axis=0))
+    nseg = max(1, len(d2) // segment)
+    seg = len(d2) // nseg
+    d2 = d2[:nseg * seg].reshape(nseg, seg, nch)
+    med = np.median(d2, axis=1)
+    # digitizer steps: most second differences of a quiet signal can be exactly zero
+    sigma = np.where(med > 0, med / 0.6745, d2.mean(1) * np.sqrt(np.pi / 2)) / np.sqrt(6)
+    sigma[~(sigma > 0)] = np.inf  # also NaN
+    t = np.arange(nt)
+    centres = (np.arange(nseg) + 0.5) * seg + 1
+    nearest = np.clip((t - 1) // seg, 0, nseg - 1)
+    out = np.empty((nt, nch), dtype=np.single)
+    for j in range(nch):
+        if np.all(np.isfinite(sigma[:, j])):
+            out[:, j] = np.interp(t, centres, sigma[:, j])
+        else:  # interpolating to an inf segment would give NaN
+            out[:, j] = sigma[nearest, j]
+    return out
+
+
+def mean_noise_factor(data, n, block, segment=1000):
+    """Noise std of the mean of `n` consecutive samples of `data` (nt, nch), relative to the white
+    noise of one sample (noise_std), for every sample.
+
+    The white noise falls as 1/sqrt(n). Low-frequency pickup (50-200 Hz in the DIII-D SXR) does not
+    average out over less than `block` samples (choose ~5 ms); noise_std of the means of `block`
+    samples sees it above their white noise, sigma^2/block. Both follow slow changes in time.
+    A single 60 Hz line is read ~2x too low (second differences suppress it), a 50-150 Hz band
+    within 10%. Shots differ: 199099 has no pickup
+    before 1.1 s, 175860 has it at ~0.5x the white noise of a 10 kHz sample throughout.
+    """
+    nt, nch = data.shape
+    white = noise_std(data, segment)
+    n_blocks = nt // block
+    pickup2 = np.zeros((nt, nch), dtype=np.single)  # (pickup / white)^2
+    if block >= 2 and n_blocks >= 5:
+        means = data[:n_blocks * block].reshape(n_blocks, block, nch).mean(1)
+        sigma_block = np.repeat(noise_std(means, max(40, segment // block)), block, axis=0)
+        sigma_block = np.r_[sigma_block, np.repeat(sigma_block[-1:], nt - len(sigma_block), axis=0)]
+        with np.errstate(invalid='ignore', divide='ignore'):
+            pickup2 = np.maximum(0, (sigma_block / white) ** 2 - 1. / block)
+    # means longer than `block` start to average the pickup out too
+    factor = np.sqrt(1. / n + pickup2 * min(1., block / n))
+    factor[~np.isfinite(factor)] = 1  # no noise estimate: the error is inf anyway
+    return factor
+
+
 def MovingAveradgeFast(sig, n,axis=-1):
     #Fast inplace algorithm for calculation of the moving averadge
     #return only data from n/2 to end-n/2!!!
@@ -1087,12 +1150,15 @@ def poly_min(x,dx,y): #find extrem of polynom
 
 def min_fine(x,y): #find extrem with subpixel precision
     i = np.argmin(y)
-    if i==0 or i == len(y)-1: return y[i],x[i]    #not working at the edge! 
+    if i==0 or i == len(y)-1: return y[i],x[i]    #not working at the edge!
     A = x[i-1:i+2]**2, x[i-1:i+2], np.ones(3)
     a,b,c = linalg.solve(np.array(A).T,y[i-1:i+2])
-    
+
+    if a == 0:  # the 3 points are collinear: no parabola to refine, keep the pixel minimum
+        return y[i], x[i]
+
     ymin =  c-b**2/(4*a)
-    xmin = -b/(2*a) 
+    xmin = -b/(2*a)
     return  ymin,xmin
 
 
@@ -1193,3 +1259,151 @@ def cpu_count():
     else:
         n_cpu = os.cpu_count()   # non-SLURM fallback
     return n_cpu
+
+
+def interruption_requested():
+    """True if the GUI asked the worker thread to stop (the CLI does not import Qt)."""
+    for mod in ('PyQt6.QtCore', 'PyQt5.QtCore'):
+        if mod in sys.modules:
+            return sys.modules[mod].QThread.currentThread().isInterruptionRequested()
+    return False
+
+
+# Set inside every task's process by run_parallel: called with the fraction of the current
+# task just completed. In a pool worker it adds to a counter shared with the parent; in the
+# GUI's own worker thread it updates the progress display and checks for a Stop request.
+_report = None
+
+
+def _init_worker(counter):
+    """Pool initializer: route report_progress() in this worker to the shared counter."""
+    global _report
+
+    def report(fraction):
+        with counter.get_lock():
+            counter.value += fraction
+    _report = report
+
+
+def report_progress(fraction):
+    """Called from inside a task run by `run_parallel`: `fraction` (0..1) more of this task is
+    done. Outside run_parallel it does nothing. When the task runs in this process (no pool),
+    this is also where a GUI Stop request takes effect.
+
+    :raises InterruptedError: the task runs in this process and Stop was requested
+    """
+    if _report is not None:
+        _report(fraction)
+
+
+class _ProgressMeter:
+    """Command-line meter (pytomo.utils.tqdm's format) and the GUI progress bar, fed with the
+    number of tasks done so far (a float: running tasks report fractions of themselves)."""
+
+    def __init__(self, n_tasks, progress, weight, desc):
+        from pytomo.utils.tqdm import StatusPrinter, format_meter
+        self._format = format_meter
+        self._printer = StatusPrinter(sys.stderr)
+        self.n_tasks, self.progress, self.weight = n_tasks, progress, weight
+        self.prefix = desc
+        self.t0 = time.time()
+        self.done = 0.0
+        self.update(0.0)
+
+    def update(self, done):
+        done = min(max(done, self.done), self.n_tasks)
+        self.done = done
+        self._printer.print_status(self.prefix + self._format(int(done), self.n_tasks, time.time() - self.t0))
+        if self.progress is not None:
+            self.progress.setStageFraction(done / self.n_tasks, self.weight)
+
+    def close(self):
+        self._printer.print_status('')
+        sys.stderr.write('\r')
+
+
+def run_parallel(func, tasks, n_workers=1, progress=None, desc='', weight=1):
+    """Apply `func` to every task, in a pool of `n_workers` processes (in this process if
+    `n_workers` <= 1), with a progress meter that moves while the tasks run.
+
+    Every task is dispatched on its own, at most 2*n_workers at a time, and completed tasks
+    are collected as they finish; a task reports progress from inside itself with
+    `report_progress` (linear_methods does so after every minimum-Fisher iteration). So
+    progress advances gradually, not only once all of the tasks are done. Both the
+    command-line meter and the GUI's progress bar (`progress.setStageFraction`) show it.
+
+    A GUI Stop request (`interruption_requested`) is checked every 0.1 s while a pool runs,
+    and the pool is then terminated, so the worker processes stop at once; without a pool
+    it is checked in every `report_progress` call and between tasks.
+
+    :param callable func: picklable function applied to one task
+    :param tasks: sequence of tasks, each passed to `func` on its own
+    :param int n_workers: number of worker processes; <= 1 runs everything in this process
+    :param progress: optional GUI ``IterateProgress``
+    :param str desc: description for the command-line meter
+    :param float weight: how many of `progress`'s steps this stage counts for
+
+    :raises InterruptedError: Stop was requested; the pool, if any, is already terminated
+    :returns list: `func`'s result for every task, in task order
+    """
+    global _report
+    tasks = list(tasks)
+    n_tasks = len(tasks)
+    results = [None] * n_tasks
+    meter = _ProgressMeter(n_tasks, progress, weight, desc)
+    try:
+        if n_workers <= 1 or n_tasks <= 1:
+            n_done = 0.0
+
+            def report(fraction):
+                nonlocal n_done
+                if interruption_requested():
+                    raise InterruptedError('Externally interrupted!')
+                n_done += fraction
+                meter.update(n_done)
+
+            _report = report
+            try:
+                for i, task in enumerate(tasks):
+                    if interruption_requested():
+                        raise InterruptedError('Externally interrupted!')
+                    results[i] = func(task)
+                    n_done = i + 1.0
+                    meter.update(n_done)
+                    gc.collect()
+            finally:
+                _report = None
+            return results
+
+        counter = multiprocessing.Value('d', 0.0)
+        pool = multiprocessing.Pool(min(n_workers, n_tasks), initializer=_init_worker, initargs=(counter,))
+        try:
+            todo = iter(range(n_tasks))
+            pending = {}
+            for i in todo:
+                pending[i] = pool.apply_async(func, (tasks[i],))
+                if len(pending) >= 2 * n_workers:
+                    break
+            n_done = 0
+            while pending:
+                if interruption_requested():
+                    raise InterruptedError('Externally interrupted!')
+                next(iter(pending.values())).wait(0.1)
+                for i in [i for i, r in pending.items() if r.ready()]:
+                    results[i] = pending.pop(i).get()      # re-raises a task's exception here
+                    tasks[i] = None                        # let its data be freed
+                    n_done += 1
+                    j = next(todo, None)
+                    if j is not None:
+                        pending[j] = pool.apply_async(func, (tasks[j],))
+                # a finished task may not have reported all of itself: never show less than that
+                meter.update(max(counter.value, n_done))
+            pool.close()
+        except BaseException:
+            pool.terminate()     # Stop or a failed task: do not leave workers running
+            raise
+        finally:
+            pool.join()
+        return results
+    finally:
+        meter.close()

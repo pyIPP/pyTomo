@@ -78,7 +78,7 @@ def test_sxr_flux_surfaces(aug_db, aug_sxr):
 def test_sxr_svd2_reconstruction(aug_db, aug_sxr):
     eq = aug_db[0]
     _, tok = aug_sxr
-    _, out = reconstruct(tok, SXR, solver=3, regularization=1)
+    _, out = reconstruct(tok, SXR, solver='svd2', regularization='mfi_aniso')
     P = phantom_grid(tok, eq, 'peaked', out['tvec'])
     assert out['g'].shape == (len(out['tvec']), tok.nx * tok.ny)
     err = rel(out['g'].T, P)
@@ -122,7 +122,7 @@ def test_bolo_broken_channels_flagged(aug_bolo):
 def test_bolo_svd2_positive_reconstruction(aug_db, aug_bolo):
     eq = aug_db[0]
     _, tok = aug_bolo
-    _, out = reconstruct(tok, BOLO, solver=3, regularization=1, positive_constrain=True)
+    _, out = reconstruct(tok, BOLO, solver='svd2', regularization='mfi_aniso', positive_constrain=True)
     P = phantom_grid(tok, eq, 'radiation', out['tvec'])
     err = rel(out['g'].T, P)
     print('phantom error %.3f' % err)

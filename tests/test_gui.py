@@ -82,21 +82,55 @@ def test_reconstruction_in_thread(window, qtbot):
 
 def test_cancel_reconstruction(window, qtbot):
     """STOP must interrupt the worker between blocks (was a no-op: wrong Qt import)."""
-    import pytomo.main as M
+    import pytomo.shared_modules as SM   # run_parallel's interruption poll lives here, not pytomo.main
     calls = []
-    orig = M.interruption_requested
+    orig = SM.interruption_requested
     def requested():
         calls.append(1)
         return orig()
-    M.interruption_requested = requested
+    SM.interruption_requested = requested
     try:
         window.thread.requestInterruption()  # before start: QThread resets it on start
         window.actionStart()
         window.thread.requestInterruption()
         qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
     finally:
-        M.interruption_requested = orig
+        SM.interruption_requested = orig
     assert calls  # the worker polled for interruption
+
+
+def test_progress_advances_during_solve(window, qtbot):
+    """The progress bar moves while the blocks are solved, not in one jump at the end: the
+    blocks are dispatched one by one and report every minimum-Fisher iteration."""
+    values = []
+    window.thread.newValue.connect(values.append)
+    window.actionStart()
+    qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
+    qtbot.wait(200)
+    during_solve = sorted({v for v in values if 10 < v < 90})
+    print('progress values:', sorted(set(values)))
+    assert len(during_solve) >= 4, values
+    assert window.progressBar.value() == 100
+
+
+def test_stop_is_prompt_and_resets(window, qtbot):
+    """STOP returns at once (the GUI is not blocked waiting for the worker), the solve stops
+    within about a second, and the START button comes back."""
+    values = []
+    window.thread.newValue.connect(values.append)
+    window.actionStart()
+    assert window.START_button.text() == 'STOP'
+    qtbot.waitUntil(lambda: bool(values) and max(values) > 15, timeout=60_000)   # past loading, in the solve
+    t0 = time.perf_counter()
+    window.START_button.click()
+    assert time.perf_counter() - t0 < 0.5
+    assert window.START_button.text() == 'STOPPING...' and not window.START_button.isEnabled()
+    t0 = time.perf_counter()
+    qtbot.waitUntil(lambda: window.START_button.text() == 'START', timeout=10_000)
+    print('stopped after %.2f s' % (time.perf_counter() - t0))
+    assert time.perf_counter() - t0 < 3
+    assert window.START_button.isEnabled() and not window.thread.isRunning()
+    assert window.progressBar.value() <= 0
 
 
 def test_toggle_all_controls(window, qtbot):
@@ -136,7 +170,15 @@ def test_slider_updates_embedded_plot(window, qtbot):
     window.slider_rec.setValue(2)
     assert view.frame == 2
     np.testing.assert_allclose(view.im.get_array(), view.G[1])
-    np.testing.assert_allclose(view.l_retro.get_ydata(), view.retro[1])
+    if view.brightness is not None:
+        # the Main tab's _BrightnessPanel replaced the flat per-channel l_retro with
+        # per-camera interpolated splines, fed from plot_rec's own (differently indexed)
+        # retro array; check the slider moved the panel to this slice's own data, not frame 0's
+        np.testing.assert_raises(AssertionError, np.testing.assert_allclose,
+                                 view.brightness.retro[1], view.brightness.retro[0])
+        assert np.all(np.isfinite(view.brightness.retro[1]))
+    else:
+        np.testing.assert_allclose(view.l_retro.get_ydata(), view.retro[1])
     window.slider_rec_spin.setValue(0)           # spin box drives the slider
     assert window.slider_rec.value() == 0 and view.frame == 0
     t0 = time.perf_counter()
@@ -145,6 +187,29 @@ def test_slider_updates_embedded_plot(window, qtbot):
     dt = (time.perf_counter() - t0) / (view.n_frames - 1)
     print('blit update %.1f ms/frame' % (1e3 * dt))
     assert dt < 0.2
+
+
+def test_remove_background_switches_colormap(window, qtbot):
+    """Remove background makes the emissivity go negative: the tomogram's colormap switches to
+    cmap_neg (seismic), matching make_graphs.py's own my_cmap switch, and reverts once the option
+    is unchecked again."""
+    view = window.rec_view
+    base_cmap = view.cmap
+    window.Background.setChecked(True)
+    try:
+        window.actionStart()
+        qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
+        qtbot.wait(200)
+        assert view.sym_colorbar_cfg
+        assert view.img_cmap == 'seismic'
+        assert view.im.get_cmap().name == 'seismic'
+        assert view.im.get_clim()[0] == -view.im.get_clim()[1]      # symmetric colour scale
+    finally:
+        window.Background.setChecked(False)
+    window.actionStart()
+    qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
+    qtbot.wait(200)
+    assert view.img_cmap is base_cmap
 
 
 def test_exports(window, tmp_path, monkeypatch):
@@ -323,6 +388,19 @@ def test_svd_tab_is_live(window, qtbot):
     assert not window.Picture_SVD_1.isHidden() and view.isHidden()
 
 
+def test_poloidal_mode_spectrum_runs(window, qtbot):
+    """Poloidal mode tab: regression test for a NameError (`fft` used without an import)
+    that made every reconstruction with 'Poloidal mode' checked fail."""
+    window.polnum_box.setChecked(True)
+    try:
+        window.actionStart()
+        qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
+        qtbot.wait(200)
+    finally:
+        window.polnum_box.setChecked(False)
+    assert window.Picture_polnum_1.figure.axes and not window.Picture_polnum_1.placeholder
+
+
 def test_impurity_tab_is_live(window, qtbot):
     """Impurities tab with a radiation model file: time overview at slider 0, the profiles of
     a slice otherwise; without the file a message instead of an empty picture."""
@@ -344,6 +422,16 @@ def test_impurity_tab_is_live(window, qtbot):
         window.slider_Impur.setValue(4)
         assert 'time %.3fs' % state['tvec'][3] in panel.figure.axes[1].texts[0].get_text()
         panel.canvas.draw()
+        # Another slice must reuse the axes and only move the data: rebuilding them per
+        # slider step cost ~110 ms a frame, most of it in Axes.cla.
+        axes, line = list(panel.figure.axes), panel.figure.axes[1].lines[0]
+        before = line.get_ydata().copy()
+        window.slider_Impur.setValue(5)
+        assert [a is b for a, b in zip(panel.figure.axes, axes)] == [True] * len(axes)
+        assert panel.figure.axes[1].lines[0] is line
+        assert 'time %.3fs' % state['tvec'][4] in panel.figure.axes[1].texts[0].get_text()
+        assert not np.array_equal(np.nan_to_num(line.get_ydata()), np.nan_to_num(before))
+        panel.canvas.draw()
         os.remove(model)
         window.actionStart()
         qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
@@ -353,3 +441,30 @@ def test_impurity_tab_is_live(window, qtbot):
         window.impur_box.setChecked(False)
         if os.path.exists(model):
             os.remove(model)
+
+
+def test_save_movie_image_only(window, qtbot, tmp_path):
+    """exportMovie's "only the tomogram" option: the brightness/data panel is hidden and its
+    artists leave the blit list, the image widens into the freed space, and both revert after."""
+    window.actionStart()
+    qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
+    qtbot.wait(200)
+    view = window.rec_view
+    before_x0 = view.im.axes.get_position().x0
+    before_n_artists = len(view._artists)
+
+    path = str(tmp_path / 'movie.gif')
+    view.save_movie(path, image_only=True)
+    assert os.path.exists(path) and os.path.getsize(path) > 0
+
+    # image_only is reverted once save_movie returns: the normal view (data panel + image)
+    assert len(view._artists) == before_n_artists
+    assert abs(view.im.axes.get_position().x0 - before_x0) < 1e-9
+    assert view.brightness is None or all(ax.get_visible() for ax in view.brightness.axes)
+
+    try:
+        view._set_image_only(True)
+        assert len(view._artists) < before_n_artists         # brightness artists excluded
+        assert view.im.axes.get_position().x0 < before_x0    # recentred into the freed space
+    finally:
+        view._set_image_only(False)

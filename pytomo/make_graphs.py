@@ -168,8 +168,14 @@ def svd_residual(results, tokamak, n_modes=1):
     V = np.linalg.eigh(G.T @ G)[1][:, -n_modes:]
     G0 = (G @ V) @ V.T
     retro0 = np.asarray(tokamak.Tmat[results['dets']] @ G0).T          # channels in use
-    return dict(results, g=(G - G0).T, data=results['data'] - retro0,
-                retro=results['retro'] - retro0)
+    # drop plot_rec: it was built for the unmodified reconstruction (make_graphs(plot_svd=False)),
+    # so its gres/data/retro are the full, non-subtracted arrays -- ReconstructionView.set_results
+    # falls back to this function's own g/data/retro (the mode-removed ones) only when plot_rec
+    # is absent
+    residual = dict(results, g=(G - G0).T, data=results['data'] - retro0,
+                     retro=results['retro'] - retro0)
+    residual.pop('plot_rec', None)
+    return residual
 
 
 def glob_initializer( plot_details_):
@@ -445,10 +451,15 @@ def make_graphs(input_data, plot_svd = False):
     BdMat = get_bd_mat(tokamak,time=tvec.mean())
     
   
-    #save the data 
+    #save the data
+    # save_profiles is a blanket "always save" config default; in the GUI that would write
+    # a file on every run nobody asked for, so there it only applies when the run is itself
+    # an explicit request (Publication-quality output). Outside the GUI save_profiles alone
+    # is enough, since there is no other way to ask for it.
+    should_save = inputs['enable_output'] or (inputs['save_profiles'] and not inputs['gui'])
     try:
         gresnorm = 1
-        if inputs['save_profiles'] or inputs['enable_output']:
+        if should_save:
             #print('saving emissivity ... ')
             print('saving tomography ...   ', end = '')
 
@@ -486,7 +497,7 @@ def make_graphs(input_data, plot_svd = False):
     except Exception as e:
         print('saving of radiation profile has failured', e)
     finally:
-        if inputs['save_profiles'] or inputs['enable_output']:
+        if should_save:
             gres*= gresnorm[None,None,:]
             
   
@@ -552,6 +563,7 @@ def make_graphs(input_data, plot_svd = False):
     plot_details['output_type'] = inputs['output_type']
     plot_details['tmp_folder']  = inputs['tmp_folder']
     plot_details['plot_chords'] = inputs['plot_chords']
+    plot_details['plot_all'] = inputs['plot_all']
 
     if hasattr(tokamak, 'ICRH_rezonance'):
         plot_details['ICRH_position'] = tokamak.ICRH_rezonance
@@ -594,9 +606,11 @@ def make_graphs(input_data, plot_svd = False):
         np.savez_compressed(tmp_folder+'/theta_star', theta = np.single(THETA),
                          magx=np.single(MAGX), magy = np.single(MAGY), rhop = rhop_, tvec=tvec )
     
-    if (inputs['plot_all'] or tsteps == 1) and inputs['plot_surfaces']:
+    # Computed once for the whole tvec regardless of tsteps/plot_all: ReconstructionView draws
+    # these same flux surfaces for every frame of the GUI's live view (results['plot_rec']).
+    if inputs['plot_surfaces']:
 
-        
+
         if 'magx' in results:
             skip_mag = max(np.size(results['magx'], 1)//10, 1)    #use at most 10 lines in the graph
             ind = slice(skip_mag-1,None,skip_mag)
@@ -639,40 +653,56 @@ def make_graphs(input_data, plot_svd = False):
         vmax = max(-vmin,vmax)
         vmin = min(vmin,-vmax)
     
-    if inputs['plot_all']  or tsteps == 1:
-  
+    try:
+        if not rem_back:
+            vmax = np.load(tmp_folder+'/Emiss0.npz')['G0'].max()
+    except:
+        pass
+
+    data_min,data_max = mquantiles(data[:,dets][np.isfinite(error[:,dets])],[.01,.99])
+    glim = vmin, vmax
+    limit = min(0,data_min), max(data_max,np.amax(retro))
+
+    if 'mag_field' in plot_details: #BUG is ot working if False
+        mag_field = np.array((magx_all,magy_all))
+        mag_field/= tokamak.norm
+    else:
+        mag_field = np.nan*np.ones(tsteps)
+
+    if tokamak.input_diagn in ['BOLO', ]:
+        inputs['plot_data_rho_tg'] = False
+    plot_method = matplotlib_data_tg if inputs['plot_data_rho_tg'] else matplotlib_data
+
+    # ReconstructionView (main_window.py) draws its own flux-surface contours and colorbar
+    # for every frame directly from these, since it updates its own persistent artists in
+    # place rather than asking make_graphs to build a Figure from scratch per frame (far too
+    # slow to do live -- see the gate below).
+    if not plot_svd:
+        # plot_details and the corrected full-channel arrays go in as they are, so the view
+        # can reuse matplotlib_data_tg/matplotlib_data's own expressions unchanged.
+        results['plot_rec'] = dict(
+            mag_field=mag_field if 'mag_field' in plot_details else None,
+            mag_out=plot_details.get('mag_out'),
+            plot_autoscale=inputs['plot_autoscale'], plot_vmax=inputs.get('plot_vmax'),
+            vmin=vmin, vmax=vmax, sym_colorbar=symemtric_cmap, cmap_neg=inputs['cmap_neg'],
+            plot_details=plot_details, gres=gres, data=data, error=error, retro=retro,
+            dets=dets, limits=(limit, glim), linthresh=(data_norm, prof_norm),
+            rho_label=tokamak.rho_label, plot_data_rho_tg=inputs['plot_data_rho_tg'])
+
+    # matplotlib_data_tg/matplotlib_image build a Figure from scratch (new axes, colorbar,
+    # ticks...) every call -- individually not slow, but far too slow to redo on every frame
+    # while scrubbing a reconstruction live, which is why the GUI no longer uses them for
+    # display (see ReconstructionView above). Only run them for an actual export: every frame
+    # for PlotAll, or the current frame alone for a single-slice Publication-quality output.
+    if inputs['plot_all'] or (tsteps == 1 and inputs['enable_output']):
+
         try:
-            #use initializer to share 
+            #use initializer to share
             p = Pool(inputs['n_cpu'])
         except Exception as e:
             print('Pool initialization error: ', e)
             n_cpu = 1
 
-        if tsteps == 1:
-            name = ['previewA'+str(shot)+base, 'previewB'+str(shot)+base]
-            namesA,namesB = [name[0],],[name[1],]
-        else:
-            namesA = ['brightness_%d_%.4d'%(shot,ts)+base for ts in range(tsteps)]
-            namesB = ['emissivity_%d_%.4d'%(shot,ts)+base for ts in range(tsteps)]
-
-        try:
-            if not rem_back:
-                vmax = np.load(tmp_folder+'/Emiss0.npz')['G0'].max()
-        except: 
-            pass 
-            
-        data_min,data_max = mquantiles(data[:,dets][np.isfinite(error[:,dets])],[.01,.99])
-        glim = vmin, vmax
-        limit = min(0,data_min), max(data_max,np.amax(retro))
-  
-
-
-        if 'mag_field' in plot_details: #BUG is ot working if False
-            mag_field = np.array((magx_all,magy_all))
-            mag_field/= tokamak.norm
-        else:
-            mag_field = np.nan*np.ones(tsteps)
-            
         #high quality matplotlib output
         n_split = 1 if tsteps < 2*inputs['n_cpu'] else 2*inputs['n_cpu']
         ind = [slice(i*tsteps//n_split,(i+1)*tsteps//n_split) for i in range(n_split)]
@@ -680,30 +710,29 @@ def make_graphs(input_data, plot_svd = False):
         args = [(np.r_[ii],gres[...,ii],padding,data[ii,:], error[ii,:],retro[ii,:],dets
                 ,tvec,my_cmap,mag_field[...,ii],chi2[ii],lam[ii],tsteps,tokamak.rho_label,
                 base,(data_norm,prof_norm),(limit,glim),plot_details) for ii in ind]
-            
 
-        if tokamak.input_diagn in ['BOLO', ]:
-            inputs['plot_data_rho_tg'] = False
-        plot_method = matplotlib_data_tg if inputs['plot_data_rho_tg'] else matplotlib_data
-
-
-        if rcParams['backend'].lower() == 'agg' and not config.DEBUG:
+        # A single slice (tsteps == 1) is the GUI's live main-screen view: it must run here,
+        # in this process, so the FIGURES[...] caching inside plot_method/matplotlib_image
+        # is visible to the GUI thread that reads it right after this call returns -- a Pool
+        # worker's FIGURES mutation lives in a separate process and would never arrive. There
+        # is also no parallelism to gain from a Pool for a single frame.
+        if tsteps > 1 and rcParams['backend'].lower() == 'agg' and not config.DEBUG:
             p.imap(plot_method,args,1 )
             p.imap(matplotlib_image,args,1 )
-    
+
 
         else:
             from pytomo.utils.tqdm import tqdm
             for a in tqdm(args,desc='single thread plotting: '):
                 plot_method(a)
                 matplotlib_image(a)
-          
+
         try:
             p.close()
             p.join()
         except:
             pass
-      
+
 
     #convert *1_rec_.png -background white -alpha remove %04d.png 
     #mencoder "mf://*.png" -o ./movie_30579.avi -ovc lavc -lavcopts vcodec=mpeg4:mbd=1:vbitrate=2800
@@ -982,7 +1011,7 @@ def matplotlib_data_tg(params):
         ax.axhline(y=0,c='k',zorder=0)
 
         if plot_loglin:
-            ax.set_yscale('symlog', linthreshy=linthresh[0]*2)
+            ax.set_yscale('symlog', linthresh=linthresh[0] * 2)  # linthreshy was removed in matplotlib 3.3
             fac,pre = 1.,''
             
         
@@ -1139,14 +1168,15 @@ def matplotlib_data_tg(params):
                     
         name = 'brightness_%d_%.4d'%(shot,ntvec[it])+base
         if tsteps==1:
-            name = 'previewA'+str(shot)+base 
-            
-        filename = tmp_folder + '/' + name + '.png'
-        s = img_size/6
-        f.savefig(filename,transparent=True, dpi=dpi,bbox_inches=Bbox([[.3*s,.1*s],[8.3*s,5.5*s]]))
-        
-      
+            name = 'previewA'+str(shot)+base
+            # single-slice Publication-quality export: this is the only caller left that
+            # reaches this function (the GUI's live view is ReconstructionView, not FIGURES).
+            FIGURES[name] = f
+
         if enable_output:
+            s = img_size/6
+            filename = tmp_folder + '/' + name + '.png'
+            f.savefig(filename,transparent=True, dpi=dpi,bbox_inches=Bbox([[.3*s,.1*s],[8.3*s,5.5*s]]))
             name = 'brightness_%d_%.4d'%(shot,ntvec[it])+base
             f.savefig(output_path+ name + '.'+output_type,transparent=True, dpi=dpi,bbox_inches='tight')
 
@@ -1232,7 +1262,7 @@ def matplotlib_data(params):
     ax.xaxis.set_minor_locator(AutoMinorLocator())
 
     if linthresh[0]!= None:
-        ax.set_yscale('symlog', linthreshy=linthresh[0]*2)
+        ax.set_yscale('symlog', linthresh=linthresh[0] * 2)  # linthreshy was removed in matplotlib 3.3
 
     ax.set_xlabel('detector')
     ylabel = ax.set_ylabel('')
@@ -1340,6 +1370,7 @@ def matplotlib_image(params):
     n_contours=   plot_details['n_contours']
     dpi=   plot_details['dpi']
     img_size=   plot_details['img_size']
+    plot_all=   plot_details['plot_all']
         
 
 
@@ -1619,14 +1650,23 @@ def matplotlib_image(params):
 
 
             name = 'emissivity_%d_%.4d'%(shot,ts)+base
-                        
-            if tsteps==1: name = 'previewB'+str(shot)+base 
-            filename = tmp_folder+'/' + name + '.png'
+
             ax.set_aspect('equal', adjustable='box')
 
-            
-            if typ != 'bw':   
+            if tsteps==1:
+                name = 'previewB'+str(shot)+base
+                # single-slice Publication-quality export: this is the only caller left that
+                # reaches this function (the GUI's live view is ReconstructionView, not FIGURES).
+                if typ != 'bw':
+                    FIGURES[name] = fig
+                if typ != 'bw' and enable_output:
+                    s = img_size/6.
+                    filename = tmp_folder+'/' + name + '.png'
+                    fig.savefig(filename,transparent=True, dpi=dpi,bbox_inches=Bbox([[.3*s,.1*s],[7.1*s,5.74*s]]))
+            elif typ != 'bw' and plot_all:
+                # the per-frame PNGs movies/PlotAll are built from.
                 s = img_size/6.
+                filename = tmp_folder+'/' + name + '.png'
                 fig.savefig(filename,transparent=True, dpi=dpi,bbox_inches=Bbox([[.3*s,.1*s],[7.1*s,5.74*s]]))
 
             ax.axis(geometry)
@@ -1649,8 +1689,6 @@ def matplotlib_image(params):
         pass
 
 
-
-    
 def make_svd(inputs, tokamak,progress,results ):
     """
     Create subplots from first N modes of SVD and its time evolution
@@ -1783,11 +1821,11 @@ def make_svd(inputs, tokamak,progress,results ):
         for ylabel_i in ax.axes.get_yticklabels():
             ylabel_i.set_fontsize(10)
 
-    name = inputs['tmp_folder']+'/SVD'+'_'+str(inputs['shot'])+'.png'
-    fig.savefig(name, transparent=True, dpi=inputs['dpi'], bbox_inches='tight')
     FIGURES['SVD_%s' % inputs['shot']] = fig
 
     if inputs['enable_output']:
+        name = inputs['tmp_folder']+'/SVD'+'_'+str(inputs['shot'])+'.png'
+        fig.savefig(name, transparent=True, dpi=inputs['dpi'], bbox_inches='tight')
         fig.savefig(inputs['output_path']+'/SVD'+'_'+str(inputs['shot'])+'.'+inputs['output_type'],
                     bbox_inches='tight',transparent=False, dpi=150)
 
@@ -1853,13 +1891,11 @@ def plot_adv(tvec, data, name, save_data = True,**kwarg):
         except:
             pass
 
-    if enable_output:
-        fig.savefig(output_path+'/'+name+'.'+output_type, bbox_inches='tight',transparent=False, dpi=120)
     FIGURES[name] = fig
 
-    name = inputs['tmp_folder']+'/'+name+'.png'
-
-    fig.savefig(name, transparent=True, dpi=inputs['dpi'], bbox_inches='tight')
+    if enable_output:
+        fig.savefig(output_path+'/'+name+'.'+output_type, bbox_inches='tight',transparent=False, dpi=120)
+        fig.savefig(inputs['tmp_folder']+'/'+name+'.png', transparent=True, dpi=inputs['dpi'], bbox_inches='tight')
     
     
     
@@ -1954,11 +1990,11 @@ def plot_2D_adv(yvec,xvec,data,name,plot_type=0,cmap=my_cmap_,norm=Normalize(),s
                  
 
 
+    FIGURES[name] = fig
+
     if enable_output:
         fig.savefig(output_path+name+'.'+output_type, bbox_inches='tight',transparent=False, dpi=120)
-
-    fig.savefig(tmp_folder+'/'+name+'.png', bbox_inches='tight',transparent=True, dpi=dpi)
-    FIGURES[name] = fig
+        fig.savefig(tmp_folder+'/'+name+'.png', bbox_inches='tight',transparent=True, dpi=dpi)
 
 
 
@@ -2228,7 +2264,8 @@ def postprocessing_plot(input_data):
         #BUG contours from the mean?
         for A in rho_contours[4::5]: ax.plot(*A.T,color='b',lw=.5)
 
-        fig.savefig(tmp_folder+'/emiss_contours.pdf')
+        if inputs['enable_output']:
+            fig.savefig(tmp_folder+'/emiss_contours.pdf')
 
 
 
@@ -2308,7 +2345,10 @@ def postprocessing_plot(input_data):
     norm = Normalize()
     if inputs['plot_loglin']:
         vmax = np.amax(np.abs(profile))
-        vmin = 0 if not inputs['rem_back'] and not  inputs['plot_svd'] and not inputs['rem_fsa'] else -vmax
+        # postprocessing_plot always plots the normal (non-SVD-residual) reconstruction --
+        # inputs['plot_svd'] only says whether the *separate* SVD tab is also requested, so
+        # it says nothing about this profile's sign and must not make its colorbar symmetric
+        vmin = 0 if not inputs['rem_back'] and not inputs['rem_fsa'] else -vmax
         norm = symlogNorm(np.std(profile)/10,vmin=vmin,vmax=vmax)
         units = '[W/m$^3$]'
         fact = 1
@@ -2323,8 +2363,9 @@ def postprocessing_plot(input_data):
                 clabel='Emissivity %s'%units,plot_type=0)
     
     
-    copyfile(tmp_folder+'/'+profile_name+'.png',tmp_folder+'/profile_%s.png'%shot)
     FIGURES['profile_%s' % shot] = FIGURES[profile_name]
+    if inputs['enable_output']:
+        copyfile(tmp_folder+'/'+profile_name+'.png',tmp_folder+'/profile_%s.png'%shot)
 
     
     emiss_x_dicts = [{'data':results['xmass'][:,2],'label':'Emissivity 2/3'},\
@@ -2517,7 +2558,7 @@ def CalcPoloidalModeSpectrum(input_data):
         map_prof = map_prof.reshape(magz.shape)
         for j in range(n_mag):
             map_prof[:,j] = np.interp(theta0,theta[j,:],  map_prof[:,j])
-        complex_profile[:,:,it] = fft.rfft(map_prof,axis=0)[1:n_modes].T
+        complex_profile[:,:,it] = np.fft.rfft(map_prof,axis=0)[1:n_modes].T
 
     
     profile = np.mean(np.abs(complex_profile/n_theta)**2, -1)
@@ -2537,8 +2578,10 @@ def CalcPoloidalModeSpectrum(input_data):
     ax.set_ylabel('poloidal mode number $m$')
     cb = fig.colorbar(im)
     cb.set_label('Relative aplitude')
-    fig.savefig(tmp_path+'/PoloidalModeNumber.png', transparent=True, dpi=dpi)
     FIGURES['PoloidalModeNumber'] = fig
+
+    if inputs['enable_output']:
+        fig.savefig(tmp_path+'/PoloidalModeNumber.png', transparent=True, dpi=dpi)
 
 
 

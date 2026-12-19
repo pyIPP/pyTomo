@@ -4,7 +4,7 @@ import os,sys
 import numpy as np
 import matplotlib
 from scipy import sparse
-from pytomo.shared_modules import debug, MovingAveradge, smooth
+from pytomo.shared_modules import debug, MovingAveradge, smooth, mean_noise_factor
 from pytomo.core.orthogonal_trans import generalized_abel_transform, global_basis_transform
 import time
 from scipy.stats.mstats import mquantiles
@@ -54,7 +54,11 @@ class Tokamak(object):
     :var array BdMat: Matrix that is nonzero inside the tokamak
     :var array boundary: Coordinates of points on boundary of tokamak
     :var array emiss_0: First guess of plasma emissivity, improve convergence
+    :var bool error_is_noise: get_data returns the white noise of one sample (shared_modules.noise_std)
+        without systematic errors; prepare_data averages it, see _average_noise
     """
+
+    error_is_noise = False
 
 
         
@@ -777,10 +781,18 @@ class Tokamak(object):
         errorSmooth = max(data_smooth * data_undersampling, 10)  # errobars should be always smoothed
         
         dt = data_smooth/self.sample_freq/2*1.1
+        if self.error_is_noise:  # noise_std needs a few of its 1000-sample segments
+            dt = max(dt, 2000 / self.sample_freq)
 
         tvec,data,error = self.get_data(tmin=tmin-dt,tmax=tmax+dt)
 
         data_smooth = min(max(int(data_smooth),1), len(tvec))
+
+        if self.error_is_noise:
+            # pickup measured on means of 5 ms, see mean_noise_factor; before data is smoothed
+            n = data_smooth if len(tvec) > 1 else 1
+            sample_freq = (len(tvec) - 1) / (tvec[-1] - tvec[0]) if len(tvec) > 1 else self.sample_freq
+            noise_factor = mean_noise_factor(data, n, max(2, int(round(0.005 * sample_freq)))).T
         
         data,error = np.copy(data.T), np.copy(error.T) 
      
@@ -816,43 +828,10 @@ class Tokamak(object):
         imin,imax = tvec.searchsorted((tmin,tmax))
         t_ind = slice(imin,imax+1, data_undersampling)
 
-        nerr =  max(min(5,data_smooth ),2)
-
-        du = max(1,int(np.round(min(data_smooth, len(tvec))/float(nerr))))
-
-        data_reshaped = data[:,:len(tvec)//du*du].reshape(-1,len(tvec)//du,du)
-        data_reshaped = data_reshaped.mean(-1)
-        nt = data_reshaped.shape[-1]
-        du2 = min(nerr, nt)
-
-        data_reshaped = data_reshaped[:,:nt//du2*du2].reshape(-1,nt//du2,du2)
-        data_reshaped = np.diff(data_reshaped, axis=2)
-        std_data = np.einsum('ijk,ijk->ij', data_reshaped,data_reshaped)/(du2-1)-data_reshaped.mean(2)**2
-
-        std_tvec = tvec[:len(tvec)//du*du].reshape(len(tvec)//du,du)
-        std_tvec = std_tvec.mean(-1)
-        std_tvec = std_tvec[:nt//du2*du2].reshape(nt//du2,du2).mean(-1)
-
-
-
-        
-        std_data[std_data<0] = 0  #numerical errors
-        std_data[~np.isfinite(std_data)] = 0  #overflow
-        
-        std_data = np.sqrt(std_data)
-        std_data/= np.sqrt(du2)
-
-
-        data  = data[:,t_ind]   #use every n-th snapshot
-        error = error[:,t_ind]
-        tvec  =  tvec[t_ind]
-
-        error /= np.sqrt(np.sqrt(data_smooth)) #just guess!!
-        std_tvec[[0,-1]] =  tvec[0],  tvec[-1]
-        if len(std_tvec) > 1 or len(std_tvec) != len(tvec):
-            error+= interp1d( std_tvec, std_data,axis=1,assume_sorted=True)(tvec)
+        if self.error_is_noise:
+            data, error, tvec = self._average_noise(data, error, tvec, t_ind, data_smooth, noise_factor)
         else:
-            error+= std_data
+            data, error, tvec = self._scatter_errors(data, error, tvec, t_ind, data_smooth)
 
         if np.any(np.isnan(data)): debug( 'data prepare nan!!')
         ind_correct = self.get_correct_dets(data)
@@ -902,6 +881,65 @@ class Tokamak(object):
         debug( "prepare data done")
        
         return data, error, tvec, dets, Tmat, normData
+
+
+    def _scatter_errors(self, data, error, tvec, t_ind, data_smooth):
+        """Errors of the smoothed and undersampled data: the scatter of the data added to `error`."""
+        nerr =  max(min(5,data_smooth ),2)
+
+        du = max(1,int(np.round(min(data_smooth, len(tvec))/float(nerr))))
+
+        data_reshaped = data[:,:len(tvec)//du*du].reshape(-1,len(tvec)//du,du)
+        data_reshaped = data_reshaped.mean(-1)
+        nt = data_reshaped.shape[-1]
+        du2 = min(nerr, nt)
+
+        data_reshaped = data_reshaped[:,:nt//du2*du2].reshape(-1,nt//du2,du2)
+        data_reshaped = np.diff(data_reshaped, axis=2)
+        std_data = np.einsum('ijk,ijk->ij', data_reshaped,data_reshaped)/(du2-1)-data_reshaped.mean(2)**2
+
+        std_tvec = tvec[:len(tvec)//du*du].reshape(len(tvec)//du,du)
+        std_tvec = std_tvec.mean(-1)
+        std_tvec = std_tvec[:nt//du2*du2].reshape(nt//du2,du2).mean(-1)
+
+
+
+        
+        std_data[std_data<0] = 0  #numerical errors
+        std_data[~np.isfinite(std_data)] = 0  #overflow
+        
+        std_data = np.sqrt(std_data)
+        std_data/= np.sqrt(du2)
+
+
+        data  = data[:,t_ind]   #use every n-th snapshot
+        error = error[:,t_ind]
+        tvec  =  tvec[t_ind]
+
+        error /= np.sqrt(np.sqrt(data_smooth)) #just guess!!
+        std_tvec[[0,-1]] =  tvec[0],  tvec[-1]
+        if len(std_tvec) > 1 or len(std_tvec) != len(tvec):
+            error+= interp1d( std_tvec, std_data,axis=1,assume_sorted=True)(tvec)
+        else:
+            error+= std_data
+        return data, error, tvec
+
+    def _average_noise(self, data, error, tvec, t_ind, data_smooth, noise_factor):
+        """Errors of the smoothed and undersampled data when `error` is the white noise of one
+        sample (self.error_is_noise): the noise of their mean over `data_smooth` samples, plus the
+        systematic errors self.sigma and self.min_error, which no averaging reduces.
+
+        :param array data, error: (n_channels, nt) after smoothing over `data_smooth` samples
+        :param slice t_ind: time slices kept
+        :param array noise_factor: (n_channels, nt) mean_noise_factor of the data before smoothing
+        :return: data, error, tvec of the kept time slices
+        """
+        factor = noise_factor[:, t_ind]
+        if data_smooth > 1 and self.use_median_filter and data_smooth < 1000:  # as prepare_data chooses
+            factor = factor * np.sqrt(np.pi / 2)  # a median of white noise is noisier than the mean
+        mean_data = np.abs(np.nanmean(data, axis=1))[:, None]
+        error = np.hypot(error[:, t_ind] * factor, self.sigma * mean_data) + self.min_error * mean_data
+        return data[:, t_ind], error, tvec[t_ind]
 
 
     def get_calb(self):

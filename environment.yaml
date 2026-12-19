@@ -23,11 +23,13 @@ dependencies:
   - matplotlib>=3.8
   - pillow>=5.0.0
   - netcdf4
+  - ffmpeg  # Movie export (Save movie in the GUI); without it matplotlib falls back to an animated gif
 
   # Sparse matrix operations (all available on conda-forge)
   - scikit-sparse>=0.4.12
   - suitesparse  # System library required by scikit-sparse
   - openblas
+  - threadpoolctl  # Limits CHOLMOD's BLAS/OpenMP threads to 1 for its own call only
   - lapack
 
   # GUI support (PyQt6 from pip, see the end of the list)

@@ -9,7 +9,6 @@ from conftest import D3D_SHOT, default_inputs
 
 
 def test_cli_reconstruction_writes_profiles(d3d_server, monkeypatch):
-    # old numeric option codes (-S 1 = mfi_aniso, --solver 3 = svd2) are still accepted
     from pytomo import pytomo
     import conftest
     conftest._loaded.clear()  # main() creates its own DIIID object (resets the global loader)
@@ -18,7 +17,7 @@ def test_cli_reconstruction_writes_profiles(d3d_server, monkeypatch):
             glob.glob(os.path.join(inputs['output_path'], 'Emissivity_*.npz')):
         os.remove(f)
     argv = ['pytomo', str(D3D_SHOT), '-t', 'D3D_SXR', '--tmin', '2.0', '--tmax', '2.02',
-            '-R', '1', '-S', '1', '--solver', '3', '-x', '80', '-y', '120']
+            '-R', '1', '-S', 'mfi_aniso', '--solver', 'svd2', '-x', '80', '-y', '120']
     monkeypatch.setattr(sys, 'argv', argv)
     pytomo.main()
     files = glob.glob(os.path.join(inputs['tmp_folder'], 'Emissivity_*%d.npz' % D3D_SHOT))

@@ -46,6 +46,8 @@ def test_no_models_no_analysis(d3d_server, d3d_sxr, tmp_path, monkeypatch):
 
 
 def test_plots_and_outputs(case):
+    """The profiles are always saved; the figures are built only for an export, since the
+    GUI draws its own from the returned state."""
     tok, results = case
     inputs = default_inputs(plot_all=True)
     s = imp_analysis((inputs, tok, None, results))
@@ -55,17 +57,42 @@ def test_plots_and_outputs(case):
     fig = Figure()
     impurity_overview(s, fig)
     assert len(fig.axes) == 6
-    for f in ('imp_analysis_%d.npz' % tok.shot, 'imp_plot_0011.png', 'impurities_2D_%d.png' % tok.shot):
-        assert os.path.exists(os.path.join(tok.tmp_folder, f)), f
+    assert os.path.exists(os.path.join(tok.tmp_folder, 'imp_analysis_%d.npz' % tok.shot))
+    for f in ('imp_plot_0011.png', 'impurities_2D_%d.png' % tok.shot):
+        assert not os.path.exists(os.path.join(tok.tmp_folder, f)), f
+
+    inputs = default_inputs(plot_all=True, enable_output=True, output_type='png')
+    imp_analysis((inputs, tok, None, results))
+    out = inputs['output_path']
+    for f in ('impurities_0011_%d.png' % tok.shot, 'impurities_2D_%d.png' % tok.shot):
+        assert os.path.exists(os.path.join(out, f)), f
 
 
+def test_exported_slices_differ(case):
+    """Every exported slice is its own figure: ImpurityPlot is reused across them, so a
+    stale artist would silently export the same profile n times."""
+    tok, results = case
+    inputs = default_inputs(plot_all=True, enable_output=True, output_type='png')
+    imp_analysis((inputs, tok, None, results))
+    out = inputs['output_path']
+    sizes = {os.path.getsize(os.path.join(out, 'impurities_%.4d_%d.png' % (it, tok.shot)))
+             for it in range(len(results['tvec']))}
+    assert len(sizes) > 1
+
+
+_D3D_GEOMETRY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                             'pytomo', 'machines', 'DIIID', 'SXR', '')
+
+
+@pytest.mark.skipif(
+    not os.path.exists(os.path.join(_D3D_GEOMETRY, 'radiation', 'Bremsstrahlung_174079.npz')),
+    reason='device data is no longer in version control (commit d8e6886); keep a local copy '
+           'in machines/DIIID/SXR/radiation/ to run this')
 def test_shipped_example_model_loads():
     """The DIII-D example (radiation folder of the geometry, stored as (rho, time))."""
     from types import SimpleNamespace
     from pytomo.analysis.imp_analysis import load_radiation_models
-    geometry = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                            'pytomo', 'machines', 'DIIID', 'SXR', '')
-    m = load_radiation_models(SimpleNamespace(geometry_path=geometry, shot=174079))
+    m = load_radiation_models(SimpleNamespace(geometry_path=_D3D_GEOMETRY, shot=174079))
     nt = len(m['tvec'])
     assert m['BR'].shape == (nt, 101) and m['W_high'].shape == (nt, 101)
     assert m['rho'].shape == (nt, 101)

@@ -143,49 +143,109 @@ def impurity_analysis(results, tokamak, inputs):
                 unit=unit, autoscale=inputs['plot_autoscale'], loglin=inputs['plot_loglin'])
 
 
+def _band_verts(x, low, high, ymax):
+    """The polygons fill_between(x, low, high) would draw, clipped to [0, ymax]: one per
+    run of points where both edges are finite, so a gap in the models stays a gap."""
+    low, high = np.asarray(low, dtype=float), np.asarray(high, dtype=float)
+    ok = np.isfinite(low) & np.isfinite(high)
+    low, high = np.clip(low, 0, ymax), np.clip(high, 0, ymax)
+    verts = []
+    edges = np.flatnonzero(np.diff(np.r_[False, ok, False]))
+    for start, stop in zip(edges[::2], edges[1::2]):
+        sl = slice(start, stop)
+        verts.append(np.column_stack([np.r_[x[sl], x[sl][::-1]],
+                                      np.r_[low[sl], high[sl][::-1]]]))
+    return verts
+
+
+class ImpurityPlot:
+    """Emissivity and models, c_W and Zeff versus rho, as persistent artists.
+
+    The axes, the legend and the ticks are built once; update(it) only pushes the time
+    slice's profiles into the existing artists. Rebuilding them per slice (which is what
+    impurity_slice used to do) spends most of its time in Axes.cla and Figure.subplots,
+    far too slow to redraw while dragging the slider.
+    """
+
+    def __init__(self, state, fig):
+        s, rho, f = state, state['rho'], state['fact']
+        self.state, self.fig = state, fig
+        self.ax = ax = fig.subplots(1, 3, sharex=True)
+        ax[0].set_xlim(0, 1)
+        nan = rho * np.nan
+
+        def band(a, color):
+            # an empty fill_between, refilled per slice through set_verts
+            return a.fill_between(rho, nan, nan, alpha=.3, facecolor=color, edgecolor='None')
+
+        self.band_BR = band(ax[0], 'b')
+        self.l_BR, = ax[0].plot(rho, nan, 'b', label='Bremsstrahlung')
+        self.band_W = band(ax[0], 'r')
+        self.l_W, = ax[0].plot(rho, nan, 'r', label='W radiation $c_w=10^{-4}$')
+        self.l_fsa, = ax[0].plot(rho, nan, 'k', label='FSA emissivity')
+        self.l_LFS, = ax[0].plot(rho, nan, 'k--')
+        self.l_HFS, = ax[0].plot(rho, nan, 'k--')
+        ax[0].set_ylabel('Emissivity [%sm$^{-3}$]' % s['unit'], fontsize=13)
+        leg = ax[0].legend(loc='upper right', fancybox=True)
+        leg.get_frame().set_alpha(0.7)
+        # without autoscale the range is the same for every slice: set it once
+        self.top = None if s['autoscale'] else \
+            max(np.nanmax(s['gmax']), np.nanmax(s['BR'])) * f * 1.2
+        if self.top is not None:
+            ax[0].set_ylim(0, self.top)
+
+        self.band_cw = band(ax[1], 'k')
+        self.l_cw, = ax[1].plot(rho, nan, 'k')
+        ax[1].set_ylabel('$10^4 c_W$', fontsize=13)
+        self.time_text = ax[1].text(.05, .9, '', transform=ax[1].transAxes)
+
+        self.band_Zeff = band(ax[2], 'k')
+        self.l_Zeff, = ax[2].plot(rho, nan, 'k')
+        ax[2].set_ylim(0, 3)
+        ax[2].set_yticks([0, 1, 2, 3])
+        ax[2].axhline(1, c='k')
+        ax[2].set_ylabel('$Z_{eff}$', fontsize=13)
+        for a in ax:
+            a.set_xlabel(s['rho_label'], fontsize=15)
+            a.yaxis.set_major_locator(MaxNLocator(5))
+        fig.subplots_adjust(wspace=0.3, bottom=0.15)
+
+    def update(self, it):
+        """Show time slice `it`."""
+        s, rho, f = self.state, self.state['rho'], self.state['fact']
+        ax = self.ax
+        top = self.top
+        if top is None:
+            top = max(s['gmax'][it], np.nanmax(s['BR'][it])) * f * 1.2
+            if s['loglin']:
+                # a symlog axis needs its linear threshold before its limits
+                ax[0].set_yscale('symlog', linthresh=max(np.nanmax(s['BR'][it]) * f, 1e-30))
+            ax[0].set_ylim(0, top)
+        elif s['loglin'] and not isinstance(ax[0].yaxis._scale, type(ax[0].yaxis._scale)):
+            pass
+
+        self.band_BR.set_verts(_band_verts(rho, s['BR_low'][it] * f, s['BR_high'][it] * f, top))
+        self.l_BR.set_ydata(s['BR'][it] * f)
+        self.band_W.set_verts(_band_verts(rho, s['W_low'][it] * f, s['W_high'][it] * f, top))
+        self.l_W.set_ydata(s['W'][it] * f)
+        self.l_fsa.set_ydata(s['fsa'][it] * f)
+        self.l_LFS.set_ydata(s['LFS'][it] * f)
+        self.l_HFS.set_ydata(s['HFS'][it] * f)
+
+        cmax = s['cw_max'][it] if np.isfinite(s['cw_max'][it]) else 1
+        self.band_cw.set_verts(_band_verts(rho, s['cw_low'][it], s['cw_high'][it], cmax))
+        self.l_cw.set_ydata(s['cw'][it])
+        ax[1].set_ylim(0, cmax)
+        self.time_text.set_text('time %.3fs' % s['tvec'][it])
+
+        self.band_Zeff.set_verts(_band_verts(rho, s['Zeff_low'][it], s['Zeff_up'][it], 6))
+        self.l_Zeff.set_ydata(s['Zeff'][it])
+
+
 def impurity_slice(state, fig, it):
-    """Emissivity and models, c_W and Zeff versus rho for time slice it."""
-    s, rho, f = state, state['rho'], state['fact']
-    ax = fig.subplots(1, 3, sharex=True)
-    ax[0].set_xlim(0, 1)
-    top = (max(s['gmax'][it], np.nanmax(s['BR'][it])) if s['autoscale']
-           else max(np.nanmax(s['gmax']), np.nanmax(s['BR']))) * f * 1.2
-
-    def band(a, low, high, color, ymax):
-        a.fill_between(rho, np.clip(low, 0, ymax), np.clip(high, 0, ymax), alpha=.3,
-                       facecolor=color, edgecolor='None')
-
-    band(ax[0], s['BR_low'][it] * f, s['BR_high'][it] * f, 'b', top)
-    ax[0].plot(rho, s['BR'][it] * f, 'b', label='Bremsstrahlung')
-    band(ax[0], s['W_low'][it] * f, s['W_high'][it] * f, 'r', top)
-    ax[0].plot(rho, s['W'][it] * f, 'r', label='W radiation $c_w=10^{-4}$')
-    ax[0].plot(rho, s['fsa'][it] * f, 'k', label='FSA emissivity')
-    ax[0].plot(rho, s['LFS'][it] * f, 'k--')
-    ax[0].plot(rho, s['HFS'][it] * f, 'k--')
-    ax[0].set_ylim(0, top)
-    if s['loglin']:
-        ax[0].set_yscale('symlog', linthresh=np.nanmax(s['BR'][it]) * f)
-    ax[0].set_ylabel('Emissivity [%sm$^{-3}$]' % s['unit'], fontsize=13)
-    leg = ax[0].legend(loc='upper right', fancybox=True)
-    leg.get_frame().set_alpha(0.7)
-
-    cmax = s['cw_max'][it] if np.isfinite(s['cw_max'][it]) else 1
-    band(ax[1], s['cw_low'][it], s['cw_high'][it], 'k', cmax)
-    ax[1].plot(rho, s['cw'][it], 'k')
-    ax[1].set_ylim(0, cmax)
-    ax[1].set_ylabel('$10^4 c_W$', fontsize=13)
-    ax[1].text(.05, .9, 'time %.3fs' % s['tvec'][it], transform=ax[1].transAxes)
-
-    band(ax[2], s['Zeff_low'][it], s['Zeff_up'][it], 'k', 6)
-    ax[2].plot(rho, s['Zeff'][it], 'k')
-    ax[2].set_ylim(0, 3)
-    ax[2].set_yticks([0, 1, 2, 3])
-    ax[2].axhline(1, c='k')
-    ax[2].set_ylabel('$Z_{eff}$', fontsize=13)
-    for a in ax:
-        a.set_xlabel(s['rho_label'], fontsize=15)
-        a.yaxis.set_major_locator(MaxNLocator(5))
-    fig.subplots_adjust(wspace=0.3, bottom=0.15)
+    """Emissivity and models, c_W and Zeff versus rho for time slice it, into an empty
+    figure. For repeated slices keep an ImpurityPlot instead and call its update()."""
+    ImpurityPlot(state, fig).update(it)
 
 
 def impurity_overview(state, fig):
@@ -238,21 +298,23 @@ def imp_analysis(input_data):
                         emiss=np.single(state['fsa']), LFS_emiss=np.single(state['LFS']),
                         HFS_emiss=np.single(state['HFS']), cw=np.single(state['cw'] * 1e-4))
 
-    if inputs['plot_all'] or len(tvec) == 1:
-        for it in range(len(tvec)):
+    # The figures are only built for an export: the GUI draws its own from `state`
+    # (main_window.changeImage_Impur), and nothing reads the PNGs that used to be written
+    # into the tmp folder unconditionally -- building and saving the 2D overview alone
+    # cost about a second on every run.
+    if inputs['enable_output']:
+        if inputs['plot_all'] or len(tvec) == 1:
             fig = Figure((17, 6))
             FigureCanvas(fig)
-            impurity_slice(state, fig, it)
-            fig.savefig(tmp + 'imp_plot_%.4d.png' % it, bbox_inches='tight', transparent=True, dpi=dpi)
-            if inputs['enable_output']:
+            plot = ImpurityPlot(state, fig)
+            for it in range(len(tvec)):
+                plot.update(it)
                 fig.savefig(out + 'impurities_%.4d_%d.%s' % (it, shot, inputs['output_type']),
                             dpi=dpi, bbox_inches='tight', transparent=True)
-    if len(tvec) > 1:
-        fig = Figure((16, 5.5))
-        FigureCanvas(fig)
-        impurity_overview(state, fig)
-        fig.savefig(tmp + 'impurities_2D_%d.png' % shot, dpi=dpi, bbox_inches='tight', transparent=True)
-        if inputs['enable_output']:
+        if len(tvec) > 1:
+            fig = Figure((16, 5.5))
+            FigureCanvas(fig)
+            impurity_overview(state, fig)
             fig.savefig(out + 'impurities_2D_%d.%s' % (shot, inputs['output_type']),
                         dpi=dpi, bbox_inches='tight', transparent=True)
     return state

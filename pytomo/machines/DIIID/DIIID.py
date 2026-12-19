@@ -223,8 +223,9 @@ np.sqrt(max(data))
         self.sigma = 0.01 #just guess!!
         self.min_error = 0.005#just guess!!
         self.allow_negative = True
-        from pytomo.machines.DIIID.SXR.load_SXR import loader_SXR    
- 
+        from pytomo.machines.DIIID.SXR.load_SXR import loader_SXR
+        self.error_is_noise = True  # the loader's errors are the white noise of one sample
+
 
         global loader
         loader = loader_SXR(self.shot,self.geometry_path,self.MDSconn, fast_data, toroidal)
@@ -370,10 +371,12 @@ np.sqrt(max(data))
 
         mean_data = np.nanmean(data[ind_t],axis=0)
 
-       #include also "nonstatistical noise"  by min_error and sigma
-        # new array: error may be a view of the loader cache, which must not be modified
-        error = np.hypot(error, np.single(mean_data*self.sigma))
-        error += np.abs(mean_data)*self.min_error
+        if not self.error_is_noise:
+            #include also "nonstatistical noise"  by min_error and sigma
+            # new array: error may be a view of the loader cache, which must not be modified
+            error = np.hypot(error, np.single(mean_data*self.sigma))
+            error += np.abs(mean_data)*self.min_error
+        # else error is the noise alone: prepare_data averages it and then adds them
 
         print('loading time: %.1f s'%( time.time()-t))
 

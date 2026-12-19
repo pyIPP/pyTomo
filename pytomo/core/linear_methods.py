@@ -9,7 +9,7 @@ import time
 from scipy import sparse
 import scipy.linalg
 from pytomo.shared_modules import (prepare_inputs, create_derivation_matrix, make_postprocessing,
-                                   debug)
+                                   debug, report_progress)
 import scipy.ndimage as ndi
 from scipy.optimize import nnls, _nnls
 from pytomo.core.annulus import get_bd_mat
@@ -23,7 +23,7 @@ import warnings
 #datatype used to represent the solution
 
 def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,G0, reg_params, boundary,
-                    regularization, solver, reconstruct, ifishermax, postprocessing = False, progress=0):
+                    regularization, solver, reconstruct, ifishermax, postprocessing = False):
     """
     Pixel tomography based on SVD with anisotropic smoothing.
     This algorithm identify boundaries and create virtual sensors on boundary,
@@ -43,7 +43,6 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
     :param bool postprocessing: Perform postprocessing --  entropy, smoothness
     :var double danis:    Ratio of anisotropic matrices, B = n*Bperp+1/n*Bpar  => 
     The smaller number the more will reconstruction follow the field For MFI is recommended 0.2, for MDIFF < 0.1
-    :param object progress: link to QObject that move with the progressbar, do not work with multiprocessing
     :var spmatrix diam,diar,dial,diao,diau: Sparse matrices of derivation (elementar directions)
 
 
@@ -94,8 +93,8 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
    
 
     for step in range(Steps):  # minfisher iterations !!!
-        if progress != 0:
-            progress.iterateSubStep()
+        if step:
+            report_progress(1 / Steps)   # previous iteration done (run_parallel's progress meter)
         t = time.time()
         
  
@@ -170,6 +169,7 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
             
 
 
+    report_progress(1 / Steps)
     debug('--------Linear method solution - time  %g' % (time.time()-t_all))
     
     

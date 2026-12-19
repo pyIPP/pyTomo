@@ -27,6 +27,7 @@ from pytomo import make_graphs as make_graphs_module
 from pytomo.analysis.sawtooths import plot_sawtooths, sawtooths_detection
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from pytomo.analysis.imp_analysis import imp_analysis
 import traceback
 from pytomo.prepare_data import loaddata
@@ -100,6 +101,8 @@ class MainWindow(QMainWindow):
         self.horizontalLayout_rec = QHBoxLayout()
         cmap = setting.get('cmap', 'ingesson')
         self.rec_view = ReconstructionView(self, cmap=my_cmap_ if cmap == 'ingesson' else cmap)
+        self.rec_view_toolbar = NavigationToolbar2QT(self.rec_view, self)
+        self.verticalLayout_rec.addWidget(self.rec_view_toolbar)
         self.horizontalLayout_rec.addWidget(self.rec_view)
         self.verticalLayout_rec.addLayout(self.horizontalLayout_rec)
         # slider
@@ -147,7 +150,12 @@ class MainWindow(QMainWindow):
         cmap_neg = setting.get('cmap_neg', 'seismic')
         self.svd_view = ReconstructionView(self, cmap='seismic' if cmap_neg == 'none' else cmap_neg)
         self.svd_view.setVisible(False)
-        self.horizontalLayout_SVD.addWidget(self.svd_view)
+        self.svd_view_toolbar = NavigationToolbar2QT(self.svd_view, self)
+        self.svd_view_toolbar.setVisible(False)
+        self.verticalLayout_svd_view = QVBoxLayout()
+        self.verticalLayout_svd_view.addWidget(self.svd_view_toolbar)
+        self.verticalLayout_svd_view.addWidget(self.svd_view)
+        self.horizontalLayout_SVD.addLayout(self.verticalLayout_svd_view)
         self.verticalLayout_SVD.addLayout(self.horizontalLayout_SVD)
         
 
@@ -400,7 +408,7 @@ class MainWindow(QMainWindow):
         self.gridLayout_input.addWidget(self.Shot_label, 1, 0)
 
         self.lineEdit_Shot = QLineEdit( self.tab_widget_input)
-        self.lineEdit_Shot.setMinimumWidth(50)
+        self.lineEdit_Shot.setMinimumWidth(72)
 
         self.horizontalLayout_10 = QHBoxLayout()
         self.horizontalLayout_10.addWidget(self.lineEdit_Shot)
@@ -427,10 +435,12 @@ class MainWindow(QMainWindow):
         self.gridLayout_input.addLayout(self.horizontalLayout_10, 1, 1)
 
         self.DataSettingButton = QPushButton("Data Settings", self.tab_widget_input)
-        self.gridLayout_input.addWidget(self.DataSettingButton, 2, 1)
         self.ConfigButton = QPushButton("Configuration...", self.tab_widget_input)
         self.ConfigButton.setToolTip('All settings of the configuration file')
-        self.gridLayout_input.addWidget(self.ConfigButton, 3, 1)
+        self.horizontalLayout_settings_buttons = QHBoxLayout()
+        self.horizontalLayout_settings_buttons.addWidget(self.DataSettingButton)
+        self.horizontalLayout_settings_buttons.addWidget(self.ConfigButton)
+        self.gridLayout_input.addLayout(self.horizontalLayout_settings_buttons, 2, 1)
 
 
 
@@ -459,12 +469,10 @@ class MainWindow(QMainWindow):
         self.verticalLayout = QVBoxLayout()
 
         self.enableOutput = QCheckBox("Publication-quality plots", self.tab_widget_output)
-        self.PlotAll = QCheckBox("Separated plots", self.tab_widget_output)
         self.Background = QCheckBox("Remove background", self.tab_widget_output)
         self.loglin = QCheckBox("Plot in loglin scale", self.tab_widget_output)
 
         self.verticalLayout.addWidget(self.enableOutput)
-        self.verticalLayout.addWidget(self.PlotAll)
         self.verticalLayout.addWidget(self.Background)
         self.verticalLayout.addWidget(self.loglin)
 
@@ -536,20 +544,6 @@ class MainWindow(QMainWindow):
         #presolves
         self.horizontalLayout_solver_1.addWidget(self.chooseRatioSolver)
         self.verticalLayout_solve.addLayout(self.horizontalLayout_solver_1)
-
-        self.horizontalLayout_solver_2 = QHBoxLayout()
-
-        self.presolverLabel = QLabel("Presolvers:")
-        self.horizontalLayout_solver_2.addWidget(self.presolverLabel)
-        self.choosePreSolver = QComboBox(self.tab_widget_solve)
-        self.choosePreSolver.addItem('None', 'none')
-        self.choosePreSolver.addItem('SVD2 decomposition', 'svd2')
-        self.choosePreSolver.addItem('QR decomposition', 'qr')
-
-        #solvers
-
-        self.horizontalLayout_solver_2.addWidget(self.choosePreSolver)
-        self.verticalLayout_solve.addLayout(self.horizontalLayout_solver_2)
 
         self.horizontalLayout_solver_3 = QHBoxLayout()
         self.solverLabel = QLabel("Solvers:")
@@ -775,44 +769,41 @@ class MainWindow(QMainWindow):
         self.groupBox_4 = QGroupBox()
         self.gridLayout_4 = QGridLayout(self.groupBox_4)
 
+        # Two side-by-side columns of label+value pairs (grid cols 0-1 and 2-3), instead of
+        # one tall column with a lot of unused horizontal space next to each small control.
         self.Allowboundary = QCheckBox("Allow boundary", self.groupBox_4)
         self.gridLayout_4.addWidget(self.Allowboundary, 0, 0)
 
-        self.horizontalLayout_3 = QHBoxLayout()
-        self.spacerItem4 = QSpacerItem(40, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self.Precision_label = QLabel("Boundary regularization",self.groupBox_4)
+        self.gridLayout_4.addWidget(self.Precision_label, 0, 2)
         self.Precision_spin = QDoubleSpinBox(self.groupBox_4)
         self.Precision_spin.setRange(0.0,20.)
         self.Precision_spin.setSingleStep(0.1)
         self.Precision_spin.setDecimals(1)
-
-        self.horizontalLayout_3.addItem(self.spacerItem4)
-        self.horizontalLayout_3.addWidget( self.Precision_label )
+        self.Precision_spin.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.horizontalLayout_3 = QHBoxLayout()
+        self.spacerItem4 = QSpacerItem(10, 10, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self.horizontalLayout_3.addWidget( self.Precision_spin )
-        self.gridLayout_4.addLayout(self.horizontalLayout_3, 0, 1)
+        self.horizontalLayout_3.addItem(self.spacerItem4)
+        self.gridLayout_4.addLayout(self.horizontalLayout_3, 0, 3)
 
 
         self.Smoothing_label = QLabel("Smoothing",self.groupBox_4)
-        self.gridLayout_4.addWidget(self.Smoothing_label, 2, 0)
+        self.gridLayout_4.addWidget(self.Smoothing_label, 1, 0)
 
         self.horizontalLayout_4 = QHBoxLayout()
         self.chooseRegularization = QComboBox(self.groupBox_4)
         for name, label in zip(config.REGULARIZATIONS, config.REGULARIZATION_LABELS):
             self.chooseRegularization.addItem(label, name)
-        
-
-        self.spacerItem5 = QSpacerItem(40, 20, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
-        self.horizontalLayout_6 = QHBoxLayout()
-        self.Anis_label = QLabel("Anisotropic ratio",self.groupBox_4)
-        self.Anis_spin = QDoubleSpinBox(self.groupBox_4)
-        self.Anis_spin.setRange(0,99)
-        self.Anis_spin.setSingleStep(0.1)
-        self.Anis_spin.setDecimals(1)
+        self.chooseRegularization.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.spacerItem_reg = QSpacerItem(10, 10, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self.horizontalLayout_4.addWidget(self.chooseRegularization)
-        self.horizontalLayout_4.addItem(self.spacerItem5)
-        self.horizontalLayout_4.addWidget(self.Anis_label)
-        self.horizontalLayout_4.addWidget(self.Anis_spin)
+        self.horizontalLayout_4.addItem(self.spacerItem_reg)
+        self.gridLayout_4.addLayout(self.horizontalLayout_4, 1, 1)
+
+        # Pedestal top, below Boundary regularization in the same (right) column.
         self.Pedestal_label = QLabel("Pedestal top", self.groupBox_4)
+        self.gridLayout_4.addWidget(self.Pedestal_label, 1, 2)
         self.Pedestal_spin = QDoubleSpinBox(self.groupBox_4)
         self.Pedestal_spin.setRange(0, 1)
         self.Pedestal_spin.setSingleStep(0.01)
@@ -821,12 +812,28 @@ class MainWindow(QMainWindow):
         self.Pedestal_spin.setToolTip('Pedestal-aware regularization: radial position of the pedestal top '
                                       '(radial coordinate of the equilibrium, e.g. 0.93).\n'
                                       'The radial smoothing is weakened between it and the separatrix. 0 = off')
-        self.horizontalLayout_4.addWidget(self.Pedestal_label)
-        self.horizontalLayout_4.addWidget(self.Pedestal_spin)
-        self.gridLayout_4.addLayout(self.horizontalLayout_4, 2, 1)
+        self.Pedestal_spin.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.horizontalLayout_pedestal = QHBoxLayout()
+        self.spacerItem_pedestal = QSpacerItem(10, 10, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        self.horizontalLayout_pedestal.addWidget(self.Pedestal_spin)
+        self.horizontalLayout_pedestal.addItem(self.spacerItem_pedestal)
+        self.gridLayout_4.addLayout(self.horizontalLayout_pedestal, 1, 3)
+
+        self.Anis_label = QLabel("Anisotropic ratio",self.groupBox_4)
+        self.gridLayout_4.addWidget(self.Anis_label, 2, 2)
+        self.horizontalLayout_anis = QHBoxLayout()
+        self.Anis_spin = QDoubleSpinBox(self.groupBox_4)
+        self.Anis_spin.setRange(0,99)
+        self.Anis_spin.setSingleStep(0.1)
+        self.Anis_spin.setDecimals(1)
+        self.Anis_spin.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.spacerItem_anis2 = QSpacerItem(10, 10, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        self.horizontalLayout_anis.addWidget(self.Anis_spin)
+        self.horizontalLayout_anis.addItem(self.spacerItem_anis2)
+        self.gridLayout_4.addLayout(self.horizontalLayout_anis, 2, 3)
 
         self.Resolution_label = QLabel("Resolution",self.groupBox_4)
-        self.gridLayout_4.addWidget(self.Resolution_label, 3, 0)
+        self.gridLayout_4.addWidget(self.Resolution_label, 2, 0)
 
         self.nx_spin = QSpinBox( self.groupBox_4)
         self.nx_spin.setRange(10,200)
@@ -834,21 +841,14 @@ class MainWindow(QMainWindow):
         self.ny_spin = QSpinBox(self.groupBox_4)
         self.ny_spin.setRange(10,300)
         self.spacerItem3 = QSpacerItem(10, 10, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
-        self.Scale_label = QLabel("Scale errorbars",self.groupBox_4)
-        self.Scale_spin = QDoubleSpinBox(self.groupBox_4)
-        self.Scale_spin.setRange(0.01,100.0)
-        self.Scale_spin.setSingleStep(0.1)
-        self.Scale_spin.setDecimals(2)
 
         self.horizontalLayout_5 = QHBoxLayout()
         self.horizontalLayout_5.addWidget(self.nx_spin)
         self.horizontalLayout_5.addWidget(self.x_label)
         self.horizontalLayout_5.addWidget(self.ny_spin)
         self.horizontalLayout_5.addItem(self.spacerItem3)
-        self.horizontalLayout_5.addWidget( self.Scale_label)
-        self.horizontalLayout_5.addWidget( self.Scale_spin )
 
-        self.gridLayout_4.addLayout(self.horizontalLayout_5, 3, 1)
+        self.gridLayout_4.addLayout(self.horizontalLayout_5, 2, 1)
 
         self.gridLayout.addWidget(self.groupBox_4, 2, 1)
 
@@ -873,13 +873,11 @@ class MainWindow(QMainWindow):
                 self.Calb_spins[i].setToolTip('Set ratio of detectors.\n!! Can be time dependent!!')
         self.chooseSolver.setToolTip('MFI - solve each timeslice separatly\nMFI rapid - all timeslices together\
             \nfaster but less accurate\nsemianalytical methods \n SVD/QR/GEV/GSVD solver ')
-        self.choosePreSolver.setToolTip('Is used to speed up MFI reconstruction')
         self.chooseRatioSolver.setToolTip('Find a relative calibration of the cameras minimizing residuum')
         self.chooseLamSolver.setToolTip('Method to find optimal regularization parameter')
         self.chooseTransform.setToolTip('Select orthogonal transformation applied on the solved matrices')
         self.Allowboundary.setToolTip('The reconstruction will be zero outside the boundary')
         self.chooseRegularization.setToolTip('Isotropic (rectangular) smoothing prefers smooth in X and Y direction\nAnisotropic smoothing prefers smooth in magnetic field direction\nMDIFF versions use second derivation instead of first\nif no magnetic data availible, falling back to the isotropic version\nFor anisotropic smoothing is better to use higher resolution >=50')
-        self.PlotAll.setToolTip('Export every timeslice in separated plot\nIt can take very long time')
         self.enableOutput.setToolTip('Make a high quality pdf plots, it is slow!!!')
 
         self.Background.setToolTip('Try to use the first time slices (first 10%) to remove background')
@@ -902,7 +900,6 @@ class MainWindow(QMainWindow):
         self.Positivity.setToolTip('Force positivity of the solution')
         self.mfi_positivity.setToolTip('Use nonlinear MFI iterations to force positivity')
 
-        self.Scale_spin.setToolTip('Scale the expected errors,\nthe higher number the smoother reconstruction.\nOriginal value is 1')
         self.chooseTokamak.setToolTip('Choose the data source:\nGolem - shots are loaded from internet (shots: 2687-2726)\nCOMPASS - only simulation (shot 2721)\nTore Supra - data from file (shot 2721)\nJET - orig - data from file (shot 65942)\nJET neutrons - data from file (shot 65942)\nJET new - data from file (shots: 65670, 65944 , 65948, 65949, 65952)\n JET bolo - 82291')
 
 
@@ -946,8 +943,7 @@ class MainWindow(QMainWindow):
         self.chooseRatioSolver.currentIndexChanged.connect(self.toggle_calb)
         self.chooseLamSolver.currentIndexChanged.connect(self.allow_LamSolv)
         self.chooseTransform.currentIndexChanged.connect(self.toggle_transform)
-        self.chooseSolver.currentIndexChanged.connect(self.toggle_presolver)
-        self.Background.stateChanged.connect(self.toggle_presolver)
+        self.chooseSolver.currentIndexChanged.connect(self.on_solver_changed)
 
         self.lineEdit_Shot.editingFinished.connect( self.change_shot)
         self.main_tab.currentChanged.connect(self.updatePanels)
@@ -955,16 +951,11 @@ class MainWindow(QMainWindow):
 
 
 
-        self.thread = MainThread(self)
-        self.thread.output.connect(self.updateUi)
-        self.thread.failed.connect(self.failed)
-        self.thread.newValue.connect( self.progressBar.setValue)
-        self.thread.newValue.connect( self.progressBar.setValue)
-        self.thread.finished.connect( self.changeStartButton)
+        self._new_thread()
 
 
         self.setCentralWidget(self.centralwidget)
-        self.resize(int(self.setting['screen_width']/1.5), int(self.setting['screen_height']/1.5))
+        self.resize(int(self.setting['screen_width']/1.5), int(self.setting['screen_height']/1.5) + 305)
         self.setCenter()
 
         self.setValues()
@@ -983,8 +974,7 @@ class MainWindow(QMainWindow):
         self.manual_regularization.setEnabled( value == 6) #manual
 
 
-    def toggle_presolver(self, value):
-        self.choosePreSolver.setEnabled(self.Background.isChecked())
+    def on_solver_changed(self, value):
         if self.chooseSolver.currentData() == 'phantom':
             self.manual_regularization.setEnabled(False)
             self.chooseLamSolver.setEnabled(False)
@@ -1148,7 +1138,6 @@ class MainWindow(QMainWindow):
         self.man_regularization = self.manual_regularization.value()
 
         self.solver = self.chooseSolver.currentData()
-        self.presolver = self.choosePreSolver.currentData()
         self.ratiosolver = self.chooseRatioSolver.currentData()
         self.lambda_solver = self.chooseLamSolver.currentIndex()
         self.lambda_solver = ['gcv','press','aic','aicc','bic','chi2','manual'][self.lambda_solver]
@@ -1167,7 +1156,6 @@ class MainWindow(QMainWindow):
         self.nx=self.nx_spin.value()
         self.ny=self.ny_spin.value()
         self.regularization = self.chooseRegularization.currentData()
-        self.plot_all = self.PlotAll.isChecked()
         self.rem_back = self.Background.isChecked()
         self.plot_loglin = self.loglin.isChecked()
 
@@ -1192,7 +1180,6 @@ class MainWindow(QMainWindow):
         self.danis= self.Anis_spin.value()
         self.pedestal = self.Pedestal_spin.value()
         self.boundary = self.Precision_spin.value() if self.Allowboundary.isChecked() else -1
-        self.error_scale = self.Scale_spin.value()
 
 
         #==========  transformations =========================
@@ -1232,7 +1219,6 @@ class MainWindow(QMainWindow):
             
         self.Allowboundary.setChecked(self.boundary>=0)
         self.Rapid_spin.setValue(self.rapid_blocks)
-        self.PlotAll.setChecked(self.plot_all)
    
         self.Fisher_spin.setValue(self.ifishmax)
 
@@ -1247,7 +1233,6 @@ class MainWindow(QMainWindow):
         self.chooseRegularization.setCurrentIndex(self.chooseRegularization.findData(self.regularization))
 
         self.chooseSolver.setCurrentIndex(self.chooseSolver.findData(self.solver))
-        self.choosePreSolver.setCurrentIndex(self.choosePreSolver.findData(self.presolver))
         self.chooseRatioSolver.setCurrentIndex(self.chooseRatioSolver.findData(self.ratiosolver))
         
         lam_solvers = ['gcv','press','aic', 'aicc','bic','chi2','manual']
@@ -1304,7 +1289,6 @@ class MainWindow(QMainWindow):
         self.Anis_spin.setValue(self.danis)
         self.Pedestal_spin.setValue(self.setting.get('pedestal', 0))
         self.Precision_spin.setValue(np.double(self.boundary))
-        self.Scale_spin.setValue(self.error_scale)
 
 
         #==========  transformations =========================
@@ -1324,49 +1308,53 @@ class MainWindow(QMainWindow):
         self.tmax_spin.setValue(np.double(self.tmax))
 
     def changeStartButton(self, state=0):
+        """0: the button starts a reconstruction (START); otherwise it stops the running one."""
+        for slot in (self.actionStart, self.killThread):
+            try:
+                self.START_button.clicked.disconnect(slot)
+            except (TypeError, RuntimeError):     # was not connected
+                pass
+        self.START_button.setEnabled(True)
         if state == 0:
             while QApplication.overrideCursor() is not None:
                 QApplication.restoreOverrideCursor()
             self.START_button.setText('START')
-            try:
-                self.START_button.clicked.disconnect( self.killThread)
-            except:
-                pass
-            self.START_button.clicked.connect( self.actionStart)
+            self.START_button.clicked.connect(self.actionStart)
         else:
             self.START_button.setText('STOP')
-            self.START_button.clicked.disconnect( self.actionStart)
             self.START_button.clicked.connect(self.killThread)
 
-
-    def killThread(self):
-        """
-        Stop thread when the STOP button as pressed. Sometimes it must waits to end of last cycle
-        """
-        if self.thread.isRunning():
-            print("\n**********KILL********** (waits to end of one cycle)\n")
-            self.thread.requestInterruption()
-            self.thread.wait()
-   
-        self.thread.output.disconnect( self.updateUi)
-        self.thread.failed.disconnect( self.failed)
-        self.thread.newValue.disconnect( self.progressBar.setValue)
-        self.thread.finished.disconnect( self.changeStartButton)
-        try:
-            self.START_button.clicked.disconnect( self.killThread)
-        except:
-            self.START_button.clicked.disconnect( self.actionStart)
-        del self.thread                #there were problems when the thread is killed during multithread solve
-
+    def _new_thread(self):
+        """A fresh worker thread for the next reconstruction, connected to the GUI. Every run
+        gets its own: a thread keeps the analysis states of its run (saw_state, ...), and
+        reusing one stopped during a multiprocess solve used to cause problems."""
         self.thread = MainThread(self)
-
-        self.changeStartButton(0)
-
         self.thread.output.connect(self.updateUi)
         self.thread.failed.connect(self.failed)
         self.thread.newValue.connect(self.progressBar.setValue)
-        self.thread.finished.connect(self.changeStartButton)
-        self.progressBar.reset()
+        self.thread.finished.connect(self._thread_finished)
+
+    def killThread(self):
+        """
+        STOP button: ask the worker thread to stop, without blocking the GUI. It stops at its
+        next check -- within ~0.1 s during the solve, at the end of the current stage
+        otherwise (data loading, plotting) -- and _thread_finished then resets the GUI.
+        """
+        if self.thread.isRunning():
+            print("\n**********STOP REQUESTED**********\n")
+            self.thread.requestInterruption()
+            self.START_button.setText('STOPPING...')
+            self.START_button.setEnabled(False)
+
+    def _thread_finished(self):
+        """The worker thread returned: stopped, failed, or done (updateUi has then already
+        replaced it, so its signal is ignored here)."""
+        if self.sender() is not self.thread:
+            return
+        if self.thread.isInterruptionRequested():
+            self.progressBar.reset()
+        self._new_thread()
+        self.changeStartButton(0)
 
 
     def changeSawThreshold(self, threshold):
@@ -1393,16 +1381,24 @@ class MainWindow(QMainWindow):
     def exportPDF(self):
         path = self._export_path('Save figure', 'tomography_%d.pdf' % self.shot, 'PDF (*.pdf);;PNG (*.png)')
         if path:
-            # PDF: the current frame, or all frames (one per page) when 'Separated plots' is checked
-            frames = range(1, self.rec_view.n_frames) if self.PlotAll.isChecked() and path.endswith('.pdf') else None
+            # PDF: every frame, one per page; PNG: the current frame only
+            frames = range(1, self.rec_view.n_frames) if path.endswith('.pdf') else None
             with busy_cursor():
                 self.rec_view.save_figure(path, frames)
 
     def exportMovie(self):
         path = self._export_path('Save movie', 'tomography_%d.mp4' % self.shot, 'Movie (*.mp4 *.gif)')
-        if path:
+        if not path:
+            return
+        image_only = QMessageBox.question(
+            self, "Save movie", "Include the brightness/data panel?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes) == QMessageBox.StandardButton.No
+        try:
             with busy_cursor():
-                self.rec_view.save_movie(path)
+                self.rec_view.save_movie(path, image_only=image_only)
+        except RuntimeError as e:
+            QMessageBox.warning(self, "Can't save movie", str(e), QMessageBox.StandardButton.Ok)
 
     def updateUi(self, output_list = []):
         """
@@ -1476,6 +1472,7 @@ class MainWindow(QMainWindow):
 
         # impurities: drawn from the analysis state (frame 0 = time overview)
         self.imp_state = getattr(self.thread, 'imp_state', None)
+        self._imp_shown = None          # new results: the impurity figure has to be rebuilt
         n_imp = 0 if self.imp_state is None else len(self.imp_state['tvec'])
         for w in (self.slider_Impur, self.slider_Impur_spin):
             w.setMaximum(max(n_imp, 1))
@@ -1490,7 +1487,9 @@ class MainWindow(QMainWindow):
             self.main_tab.setCurrentIndex(5)
      
         self.progressBar.setValue(100)
-        self.killThread()
+        self.thread.wait()        # emitting the output is the last thing the thread does
+        self._new_thread()
+        self.changeStartButton(0)
 
 
         print('DONE')
@@ -1519,6 +1518,7 @@ class MainWindow(QMainWindow):
         overview = number == 0 or not self.svd_view._artists
         self.Picture_SVD_1.setVisible(overview)
         self.svd_view.setVisible(not overview)
+        self.svd_view_toolbar.setVisible(not overview)
         if not overview:
             self.svd_view.show_frame(number)
 
@@ -1553,16 +1553,29 @@ class MainWindow(QMainWindow):
             self.Picture_asymmetry.draw_with(lambda fig: asymmetry_slice(state, fig, jt))
 
     def changeImage_Impur(self, number):
-        from pytomo.analysis.imp_analysis import impurity_overview, impurity_slice
+        """Slider 0: the time overview; otherwise the profiles of that slice."""
+        from pytomo.analysis.imp_analysis import ImpurityPlot, impurity_overview
         state = getattr(self, 'imp_state', None)
         if state is None:
             return
         n = len(state['tvec'])
-        if number == 0 and n > 1:
-            self.Picture_Impur.draw_with(lambda fig: impurity_overview(state, fig))
-        else:
-            it = min(max(number, 1), n) - 1
-            self.Picture_Impur.draw_with(lambda fig: impurity_slice(state, fig, it))
+        overview = number == 0 and n > 1
+        # The figure is rebuilt only when the view or the results change. Moving to another
+        # slice just pushes its profiles into the artists ImpurityPlot already made --
+        # rebuilding three axes per slider step took ~110 ms, most of it in Axes.cla.
+        if (id(state), overview) != getattr(self, '_imp_shown', None):
+            self._imp_shown = (id(state), overview)
+            self.imp_plot = None
+            if overview:
+                self.Picture_Impur.draw_with(lambda fig: impurity_overview(state, fig))
+            else:
+                def build(fig):
+                    self.imp_plot = ImpurityPlot(state, fig)
+                self.Picture_Impur.draw_with(build)
+        if overview or self.imp_plot is None:
+            return
+        self.imp_plot.update(min(max(number, 1), n) - 1)
+        self.Picture_Impur.canvas.draw_idle()
 
     def failed(self, error):
         print("Reconstruction failed ")
@@ -1668,8 +1681,6 @@ class MainWindow(QMainWindow):
         except:
             QMessageBox.warning(self,"Import Error", "Can't find Cholesky decomposition for sparse matrices (module scikit.sparse) !!! \n Falling back to slower version" ,QMessageBox.StandardButton.Ok)
 
-        self.resize(int(self.setting['screen_width']/1.5), int(self.setting['screen_height']/1.5))
-
 
 class MainThread(QThread):
     """
@@ -1750,30 +1761,45 @@ class MainThread(QThread):
         
         try:
 
-            
+            # Each of these stages can run for a while and none of them checks for a Stop
+            # request internally, so without a check between them a Stop only ever took
+            # effect once the whole block had already finished.
             if self.setting['postprocessing'] and self.setting['reconstruct'] and self.setting['tsteps']>1 and not self.setting.get('fast_plot', False):
                 postprocessing_plot(output_list)
                 self.progress.iterateStep()
+
+            if self.isInterruptionRequested():
+                raise InterruptedError('Externally interrupted!')
 
             if self.setting['sawtooths'] and self.setting['reconstruct']:
                 self.saw_state = sawtooths_detection(output_list)
                 self.progress.iterateStep()
 
+            if self.isInterruptionRequested():
+                raise InterruptedError('Externally interrupted!')
+
             if self.setting['impurities'] and self.setting['reconstruct']:
                 self.imp_state = imp_analysis(output_list)
                 self.progress.iterateStep()
 
+            if self.isInterruptionRequested():
+                raise InterruptedError('Externally interrupted!')
+
             if self.setting['plot_poloidal_spectrum'] and self.setting['reconstruct']:
                 CalcPoloidalModeSpectrum(output_list)
                 self.progress.iterateStep()
-            
+
+            if self.isInterruptionRequested():
+                raise InterruptedError('Externally interrupted!')
+
             if self.setting['asymmetry'] and self.setting['reconstruct']:
                 from pytomo.analysis.asymmetries import EvalAsymmetry
                 self.asym_state = EvalAsymmetry(output_list)
                 self.progress.iterateStep()
 
-        except KeyboardInterrupt:
+        except (KeyboardInterrupt, InterruptedError):
             self.newValue.emit(0)
+            return
         except Exception as e:
             print("Asymmetry failed"+ str(e))
             self.failed.emit( 1)
@@ -1786,32 +1812,37 @@ class MainThread(QThread):
 
 class IterateProgress(QObject):
     """
-    Class controling the progress bar
+    Class controling the progress bar: the run is split into `numSteps` steps (tomography()
+    sets them), and a long step can report how far it has got with setStageFraction.
     """
-     
-    
+
     def __init__(self,parent,progressBar):
         super().__init__()
         self.progressBar = progressBar
         self.parent = parent
         self.value = 0
         self.Step = 0
-        
+        self.numSteps = 1
+
     def setNumSteps(self, num):
+        """Start of a run: `num` steps in all, none done yet."""
         self.numSteps = num
-        
-    def setNumSubSteps(self, num):
-        self.numSubSteps = num
-        
+        self.Step = 0
+        self.value = 0
+
     def iterateStep(self, steps = 1):
         self.Step += steps
         self.value = max([self.Step * 100.0/(self.numSteps), self.value])
         self.parent.newValue.emit(int(self.value))
-        
-    def iterateSubStep(self):
-        self.value += 100.0/(self.numSteps*self.numSubSteps)
-        self.parent.newValue.emit(int(self.value))
-        
+
+    def setStageFraction(self, fraction, weight=1):
+        """The step(s) under way, `weight` of them, are `fraction` (0..1) done; iterateStep(weight)
+        then completes them."""
+        value = min((self.Step + fraction * weight) * 100.0 / self.numSteps, 100)
+        if int(value) > int(self.value):
+            self.value = value
+            self.parent.newValue.emit(int(self.value))
+
     def setValue(self,value):
         self.value = value
         self.parent.newValue.emit(int(self.value))
@@ -1918,6 +1949,19 @@ def main(setting, tokamak):
 
     myapp.show()
     app.exec()
+
+    # Tearing down this widget tree the ordinary way (leaving it to Python's own
+    # interpreter shutdown) crashes: reference cycles from signal/slot connections (e.g.
+    # self.thread.output.connect(self.updateUi)) keep MainWindow and its children alive
+    # until the cyclic garbage collector's final sweep at process exit, whose destruction
+    # order conflicts with Qt's own C++ parent-child ownership of the same deeply nested
+    # widget tree (QMainWindow -> QTabWidget -> ... -> QGridLayout -> QVBoxLayout) -- a
+    # well-known PyQt/sip shutdown hazard, not a bug in this app's own logic. Forcing Qt to
+    # delete the C++ objects itself before Python's GC gets to them avoids it; tests/test_gui.py
+    # uses the same pattern for the same reason.
+    myapp.close()
+    myapp.deleteLater()
+    app.processEvents()
 
 
 

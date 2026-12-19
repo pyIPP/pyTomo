@@ -13,8 +13,8 @@ from pytomo.shared_modules import parse_value
 from .qt import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLineEdit,
                  QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
-CHOICES = {'solver': config.SOLVERS, 'presolver': config.PRESOLVERS,
-           'ratiosolver': config.PRESOLVERS, 'regularization': config.REGULARIZATIONS,
+CHOICES = {'solver': config.SOLVERS, 'ratiosolver': config.RATIOSOLVERS,
+           'regularization': config.REGULARIZATIONS,
            'diagnostic': config.DIAGNOSTICS, 'solver_precision': ('float64', 'float32')}
 ENTRY = re.compile(r'^(\s*)([A-Za-z_]\w*)(\s*=\s*)(.*?)\s*$')
 
