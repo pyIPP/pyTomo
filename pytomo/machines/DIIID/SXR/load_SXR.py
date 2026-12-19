@@ -14,6 +14,7 @@ except:
     pass
 import numpy as np
 import matplotlib.pyplot as plt
+from pytomo.shared_modules import noise_std
 
 
 
@@ -1191,24 +1192,10 @@ class loader_SXR():
                data.append(np.hstack([self.cache_fast[i][cam][ch] for i in range(indmin,indmax)]))
         
         data  = np.vstack(data).T
-        data_err = np.zeros_like(data)
-    
+        data_err = noise_std(data)  # white noise of one sample, see Tokamak._average_noise
 
         #remove corrupted channels
         self.hardcoded_corrections(tvec, data,data_err)
-    
-        
-        #estimate random noise
-        try:
-            nt = len(tvec)
-            ind_t = slice(0,nt)
-            if nt > 2000:  ind_t = np.r_[0, np.unique(np.random.randint(nt,size=1000)),nt-1]
-            from pytomo.machines.shared_modules import fast_svd
-            U,S,V = fast_svd(data[ind_t],min(30,nt//3))
-
-            #assume that the differnce between data and SVD retrofit is only noise 
-            data_err+= np.std(data[ind_t]-np.dot(U, V*S[:,None]),0)
-        except:pass
 
 
         imin,imax = tvec.searchsorted([tmin,tmax])
@@ -1228,9 +1215,7 @@ class loader_SXR():
         if calib:
             tvec_offset, data_offset,_ = self.get_data_fast(tmin=-np.inf,tmax=.2, calib=False)
             data -= data_offset.mean(0)
-            data_offset-= data_offset.mean(0)
-            data_err+= data_offset.std(0)/10  
-            
+
             for cam, ind in cam_ind.items():
                 if cam in self.calib:
                     data[:,ind]  *= self.calib[cam]
@@ -1243,7 +1228,7 @@ class loader_SXR():
                  
 
  
-    def get_data(self,tmin,tmax,fetch_errors=True):
+    def get_data(self,tmin,tmax,fetch_errors=False):  # error_of() is not used any more
         
         if self.fast_data:
             return self.get_data_fast(tmin,tmax)
@@ -1335,12 +1320,14 @@ class loader_SXR():
         for i,ch in enumerate(index):
             data[:np.size(out[i]),ch] = out[i]
             data[np.size(out[i]):,ch] = out[i][-1]
-            if self.fast_data_downsapled and not isinstance(out[self.nl+i],str) and fetch_errors:
+            if self.fast_data_downsapled and fetch_errors and not isinstance(out[self.nl+i],str):
                 data_error[:np.size(out[i]),ch] = out[self.nl+i]
             data_error[np.size(out[i]):,ch] = np.inf  #data from TA system are 2s longer than from PA system
-        
-        data_error[:] = abs(data)*0.02+data.max(1)[:,None]*0.01
-        
+
+        # error_of() of the downsampled fast data is ~10x the real noise: estimate it from the data.
+        # White noise of one sample, see Tokamak._average_noise
+        data_error = np.where(np.isinf(data_error), np.inf, noise_std(data)).astype('single')
+
         #try:
             #print('Saving raw data RM1 plot', )
             #plot(tvec, data[:,32:])
@@ -1403,6 +1390,7 @@ class loader_SXR():
             noise_cam_ind = {c:slice(ii[0],ii[-1]+1) for c,ii in noise_cam_ind.items()} 
 
             data_ = (data[offset]-data[offset].mean(0))
+            noise_raw = noise_std(data)  # after hardcoded_corrections, like data_error
             filtered_data = np.copy(data)
  
             from scipy import signal
@@ -1457,9 +1445,14 @@ class loader_SXR():
                 nt = nt//downsample*downsample
                 if downsample >1:
                     tvec = tvec[:nt].reshape(-1,downsample).mean(1)
-                    data_error = data_error[:nt].reshape(-1,downsample, data.shape[1]).mean(1)+data[offset].std(0)/2
-                    data_error+= (np.diff(data[:nt].reshape(-1,downsample, data.shape[1]),2,axis=1)).std(1)*3
                     data = data[:nt].reshape(-1,downsample, data.shape[1]).mean(1)
+                    # the deconvolution and low pass filter change the noise in a way that
+                    # the data alone do not show: measure it again on the downsampled data.
+                    # The ratio keeps what data_error carries besides the noise (hardcoded_corrections, inf)
+                    block = lambda x: x[:nt].reshape(-1, downsample, data.shape[1]).mean(1)
+                    with np.errstate(invalid='ignore'):
+                        data_error = block(data_error) / block(noise_raw) * noise_std(data)
+                    data_error[np.isnan(data_error)] = np.inf
                     overburned = overburned[:nt].reshape(-1,downsample, data.shape[1]).mean(1)>0.1
             
         if not self.fast_data_downsapled:
@@ -1472,9 +1465,6 @@ class loader_SXR():
 
             data -= ((b2-b1)/(a2-a1)*(tvec[:,None]-a1)+b1)
 
-
-        offset_err = np.sqrt(np.mean(data[tvec<.3]**2,0))/np.sqrt(np.sqrt(np.sum(tvec<.3)))
-        data_error +=  offset_err[None,:]  #factor 2 is just manul tunning
 
         cam_ind = {c:slice(ii[0],ii[-1]+1) for c,ii in self.cam_ind.items()} 
 
