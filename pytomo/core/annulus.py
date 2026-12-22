@@ -103,7 +103,24 @@ def get_bd_mat(tokamak, nx=None, ny=None, boundary=None,time=None, bbox=None):
 
 
 
-	
+
+def get_rho_pol_field_mat(tokamak, tvec, nx=None, ny=None):
+    """sqrt of the normalized poloidal flux on the pixel centres, (ny, nx).
+
+    Unlike `get_rho_field_mat` this is always rho_pol, never `tokamak.radial_coordinate`, and
+    the private flux region keeps psin < 1 (it is not mirrored to psin > 1). Methods written in
+    the poloidal flux itself need that: the imgesson regularization squares this field back to
+    psin and finds the private flux region as the pixels with rho < 1 outside the separatrix.
+    Legacy machines without a flux matrix fall back to the interpolated flux surfaces.
+    """
+    if not hasattr(tokamak, 'load_equilibrium'):
+        return get_rho_field_mat(tokamak, tvec, nx, ny, extrapolate=np.inf)
+    psin = tokamak.psin_grid(np.atleast_1d(tvec), nx, ny, return_mean=True, mirror_pfr=False)
+    rho = np.sqrt(np.maximum(psin, 0)).astype(np.float32)
+    rho[np.isnan(rho)] = np.nanmax(rho) if np.isfinite(rho).any() else 1.05
+    return rho
+
+
 def get_rho_field_mat(tokamak, tvec, nx=None, ny=None, extrapolate=0, boundary=None):
     """Radial coordinate (tokamak.radial_coordinate) on the pixel centres, (ny, nx) for a
     single time or (len(tvec), ny, nx).

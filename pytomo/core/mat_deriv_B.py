@@ -5,7 +5,7 @@ import numpy as np
 from pytomo.shared_modules import debug, sigmoid, blur_image
 from scipy.sparse import spdiags, eye
 import time
-from pytomo.core.annulus import get_rho_field_mat, get_rho_field_mat, get_bd_mat
+from pytomo.core.annulus import get_rho_field_mat, get_rho_pol_field_mat, get_bd_mat
 from pytomo import config
 
 class coord():
@@ -104,7 +104,10 @@ def mat_deriv_B(Tok, tvec, regularization,reg_params, nx=None, ny=None):
 
         rhop,magx, magy = Tok.mag_equilibrium(tvec, return_mean = True,surf_slice=slice(-1,None),rho=1)
 
-        rho = get_rho_field_mat(Tok, np.mean(tvec),extrapolate = np.inf)
+        # the method is formulated in the normalized poloidal flux Psi = rho**2, and locates
+        # the private flux region as rho < 1 outside the separatrix: it needs rho_pol with the
+        # private flux region left below 1, not the radial coordinate of the reconstruction
+        rho = get_rho_pol_field_mat(Tok, np.mean(tvec))
         BdMat = get_bd_mat(Tok, boundary=np.squeeze(np.c_[magx, magy]))
 
         BdMat = blur_image(BdMat.reshape(Tok.ny, Tok.nx,order='F'),Tok.nx/50.)

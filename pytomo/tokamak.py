@@ -428,10 +428,14 @@ class Tokamak(object):
             R, Z = map(np.dstack, zip(*[surfaces(t) for t in tvec]))
         return rho, R.astype(np.float32), Z.astype(np.float32)
 
-    def psin_grid(self, tvec, nx=None, ny=None, return_mean=False):
+    def psin_grid(self, tvec, nx=None, ny=None, return_mean=False, mirror_pfr=True):
         """psin on the pixel centres, shape (ny, nx) or (len(tvec), ny, nx); nan outside the
         equilibrium grid. The private flux region (psin < 1 outside the separatrix) is
-        mirrored to psin > 1, so that psin > 1 means outside the plasma everywhere."""
+        mirrored to psin > 1, so that psin > 1 means outside the plasma everywhere.
+
+        `mirror_pfr=False` returns psin as the equilibrium gives it, with psin < 1 in the
+        private flux region: what a method written in the poloidal flux itself needs, such
+        as the imgesson regularization, which locates the private flux region that way."""
         from matplotlib.path import Path
         eq = self.equilibrium
         nx, ny = nx or self.nx, ny or self.ny
@@ -444,11 +448,12 @@ class Tokamak(object):
         for i, (t0, t1) in enumerate(windows):
             dR, dZ = self._shift(np.sqrt(np.maximum(eq.psin_rz(X, Y, t0, t1), 0)))
             psin = eq.psin_rz(X - dR, Y - dZ, t0, t1)
-            R, Z = eq.surfaces([1.0], t0, t1, n_theta=400)
-            inside = Path(np.c_[R[:, 0] + self._shift(1)[0], Z[:, 0] + self._shift(1)[1]]
-                          ).contains_points(np.c_[X.ravel(), Y.ravel()]).reshape(X.shape)
-            pfr = ~inside & (psin < 1)
-            psin[pfr] = 2 - psin[pfr]
+            if mirror_pfr:
+                R, Z = eq.surfaces([1.0], t0, t1, n_theta=400)
+                inside = Path(np.c_[R[:, 0] + self._shift(1)[0], Z[:, 0] + self._shift(1)[1]]
+                              ).contains_points(np.c_[X.ravel(), Y.ravel()]).reshape(X.shape)
+                pfr = ~inside & (psin < 1)
+                psin[pfr] = 2 - psin[pfr]
             out[i] = psin
         return out[0] if return_mean or len(tvec) == 1 else out
 
