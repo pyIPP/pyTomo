@@ -24,6 +24,16 @@ from scipy.stats.mstats import mquantiles
 MODEL_KEYS = ('BR', 'BR_low', 'BR_high', 'W', 'W_low', 'W_high')
 
 
+def _finite_mean(values, axis=0):
+    """Mean finite model values without warnings for empty or all-NaN windows."""
+    values = np.asarray(values, dtype=float)
+    valid = np.isfinite(values)
+    count = valid.sum(axis=axis)
+    total = np.where(valid, values, 0).sum(axis=axis)
+    return np.divide(total, count, out=np.full(np.shape(total), np.nan, dtype=float),
+                     where=count > 0)
+
+
 def load_radiation_models(tokamak):
     """Model profiles {tvec, rho (nt, nr), BR, BR_low, ..., W_high} or None."""
     import os
@@ -92,12 +102,27 @@ def impurity_analysis(results, tokamak, inputs):
     models['BR'][np.isinf(models['BR'])] = np.nan
     models['W'][np.isinf(models['W'])] = np.nan
     dt = np.mean(np.diff(tvec)) if np.size(tvec) > 1 else 0
-    prof = {k: np.zeros((len(tvec), len(rho))) for k in MODEL_KEYS}
+    prof = {k: np.full((len(tvec), len(rho)), np.nan) for k in MODEL_KEYS}
     for it, t in enumerate(tvec):
-        ind = slice(models['tvec'].searchsorted(t - dt), models['tvec'].searchsorted(t + dt) + 1)
-        r = np.nanmean(models['rho'][ind], 0)
+        model_times = models['tvec']
+        start = model_times.searchsorted(t - dt, side='left')
+        stop = model_times.searchsorted(t + dt, side='right')
+        if start >= stop or start >= len(model_times):
+            nearest = int(np.clip(model_times.searchsorted(t), 0, len(model_times) - 1))
+            start, stop = nearest, nearest + 1
+        r = _finite_mean(models['rho'][start:stop], 0)
         for k in MODEL_KEYS:
-            prof[k][it] = np.interp(rho, r, np.nanmean(models[k][ind], 0))
+            values = _finite_mean(models[k][start:stop], 0)
+            valid = np.isfinite(r) & np.isfinite(values)
+            if not np.any(valid):
+                continue
+            order = np.argsort(r[valid])
+            r_unique, unique_ind = np.unique(r[valid][order], return_index=True)
+            values_unique = values[valid][order][unique_ind]
+            if r_unique.size == 1:
+                prof[k][it] = values_unique[0]
+            else:
+                prof[k][it] = np.interp(rho, r_unique, values_unique)
 
     if tokamak.name == 'ASDEX':     # the AUG models assume Zeff = 1.1
         zeff = inputs['zeff']

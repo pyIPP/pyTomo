@@ -30,7 +30,6 @@ except:
     pass
 
 
-##AUTOR: Tomas Odstrcil  tomas.odstrcil@ipp.mpg.de
 
 # progress bar steps the main solve counts for: it takes most of a reconstruction's time
 SOLVE_WEIGHT = 4
@@ -741,34 +740,3 @@ def main_cycle(input):
                              SigmaGsample,inputs)
 
     return output
-
-
-
-
-def G_interpolate(g0, nx, ny,  nx_new, ny_new):
-    """
-    Interpolate solution on higher resolution
-    Used for solving profile of function and for presolve in lower resolution
-    """
-    
-
-    from scipy.ndimage import zoom
-    tsteps = g0.shape[-1]
-    g0 = np.reshape(g0, (ny,nx, tsteps), order='F')
-
-
-    g_new = np.empty((ny_new, nx_new, tsteps))
-    for i  in range(tsteps):
-        g_new[:,:,i] = zoom(np.squeeze( g0[:,:,i]),2)
-
-        
-    g_new = g_new.reshape((nx_new*ny_new, tsteps), order='F')
-
-    return g_new
-
-
-
-
-
-
-

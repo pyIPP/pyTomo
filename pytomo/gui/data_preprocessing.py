@@ -123,33 +123,9 @@ def comb_filter(win_t, dt, f0,n=5,window='hamming',pass_DC=True):
     return  filter
 
 
-def comb_filter2(win_t, dt, f0,n=5,window='hamming',pass_DC=True):
-    
-    length = int(win_t/dt)
-    
-    harm =  np.arange(not pass_DC,n+1)
-    
-    f_pass = (harm[:,None] +np.array([0,1e-5]) ).ravel()*f0
-    if pass_DC:
-        f_pass = f_pass[1:]
-
-    filter = firwin(length, f_pass, pass_zero=pass_DC,nyq=1/dt/2, window = window)
-    return filter
 
 
 
-def comb_filter3(win_t, dt, f0,n=5,window='hamming',pass_DC=True):
-    
-    n = 2*(int(win_t/dt)//2)+1
-    filter = np.zeros(n)
-    dn = 1/(f0*dt*np.pi)
-    i = 0
-    while(int(i*dn)<n/2):
-        filter[n//2+int(i*dn)]=1
-        filter[n//2-int(i*dn)]=1
-        i+=1
-    filter/= np.sum(filter)
-    return filter
 
 
 

@@ -21,7 +21,8 @@ from pytomo.gui.qt import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, Q
 
 
 sys.path.append('../')
-from pytomo.make_graphs import CalcPoloidalModeSpectrum, make_graphs, make_svd, my_cmap_, postprocessing_plot, svd_residual
+from pytomo.make_graphs import CalcPoloidalModeSpectrum, make_graphs, make_svd, postprocessing_plot, svd_residual
+from pytomo.utils.plots import my_cmap_
 from pytomo.gui.plots import FigurePanel, ReconstructionView, ScaledImage, save_results
 from pytomo import make_graphs as make_graphs_module
 from pytomo.analysis.sawtooths import plot_sawtooths, sawtooths_detection

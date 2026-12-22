@@ -10,16 +10,16 @@ from scipy.stats.mstats import mquantiles
 from pytomo.utils.tqdm import trange
 from shutil import copyfile
 from scipy.interpolate import interp1d
-from matplotlib.ticker import MaxNLocator,FormatStrFormatter,ScalarFormatter,NullFormatter
+from matplotlib.ticker import MaxNLocator, FormatStrFormatter, NullFormatter
 from matplotlib.transforms import Bbox
 from matplotlib.figure import Figure
 from matplotlib import rcParams
 from matplotlib.backends.backend_agg import FigureCanvas as FigureCanvas
-from matplotlib import colors,cbook,cm
 from matplotlib.colors import Normalize
 
 from pytomo.shared_modules import fsvd, fast_svd, debug, get_rho_tan
 from pytomo.core.annulus import get_bd_mat, get_rho_field_mat
+from pytomo.utils.plots import (LogFormatterTeXExponent, symlogNorm, cdict, my_cmap_, my_cmap, save_slice_fast)
 try:
     from multiprocessing import Process, Pool
     import threading
@@ -37,121 +37,15 @@ except:
     pass
 
 global my_cmap
-from matplotlib import colors,cbook,cm
 
-cdict = {
-'red': ((0, 0.1, 0.1),(0.04, 0.15, 0.15),(0.07, 0.25, 0.25), (0.12, 0.4, 0.4),\
-    (0.2, 0.6, 0.6),(0.35, 0.9, 0.9),(0.4, 0.9, 0.9),(0.6, 1, 1),(0.8, 1, 1),(0.9, 1, 1),(1, 1, 1)),
-'green': ((0, 0.1, 0.1),(0.04, 0.15, 0.15),(0.07, 0.2, 0.2), (0.12, 0.15,0.15 ),\
-    (0.2, 0.1, 0.1),(0.35, 0.1, 0.1),(0.4, 0.1, 0.1),(0.6, 0.6, 0.6),(0.8, 1, 1),(0.9, 1, 1),(1, 1, 1)),
-'blue' : ((0, 0.3, 0.3),(0.04, 0.5, 0.5),(0.07, 0.6, 0.6), (0.12, 0.6,0.6),\
-    (0.2, 0.6, 0.6),(0.35, 0.6, 0.6),(0.4, 0.1, 0.1), (0.6, 0, 0),(0.8, 0, 0),(0.9, 0.8, 0.8),(1, 1, 1))
-}
-my_cmap_ = colors.LinearSegmentedColormap('my_colormap', cdict, 1024)
-my_cmap = my_cmap_
 
      
 
-class LogFormatterTeXExponent(FormatStrFormatter, object):
-    """Extends pylab.LogFormatter to use 
-    tex notation for tick labels."""
-    
-    def __init__(self, *args, **kwargs):
-        super(LogFormatterTeXExponent, 
-              self).__init__(*args, **kwargs)
-        
-    def __call__(self, *args, **kwargs):
-        """Wrap call to parent class with 
-        change to tex notation."""
-        label = super(LogFormatterTeXExponent, 
-                      self).__call__(*args, **kwargs)
-        
-        import re
-        label = label.replace('--','-')
-        x = float(label)
-        label = '%.3g'%x
-
-     
-        if 'e' in label:
-            if label[:2] == '1e':
-                label_ = '10^{%d}'%int(label[2:])
-            else:
-                label_ = re.sub(r'e(\S)0?(\d+)',r'\\cdot 10^{\1\2}',str(label))
-            label_.replace('.',r'\!.\!')
-
-            label_ = "$" + label_ + "$"
-            label_ = label_.replace('+','')
-            #print label_
-        else:
-            label_ = '$%g$'%x
-
-        return label_
         
 
-class symlogNorm(Normalize):    
-    def __init__(self,linthresh,vmin=None,vmax=None,clip=False):
-        Normalize.__init__(self,vmin,vmax,clip)
-        self.linthresh=float(linthresh)
-        self.vmax=float(vmax)
-        self.vmin=float(vmin)
-
-
-    def __call__(self, value, clip=None):
-        if clip is None:
-            clip = self.clip
-
-        result, is_scalar = self.process_value(value)
-
-        self.autoscale_None(result)
-        vmin, vmax = self.vmin, self.vmax          
-        if vmin == vmax:
-            result.fill(0) # Or should it be all masked? Or 0.5?
-        else:
-            vmin = float(vmin)
-            vmax = float(vmax)
-            if clip:
-                mask = ma.getmask(result)
-                result = ma.array(np.clip(result.filled(vmax), vmin, vmax),
-                                  mask=mask)
-            # ma division is very slow; we can take a shortcut
-            resdat = result.data;   resdat/=self.linthresh
-            resdat = np.arcsinh(resdat,out=resdat)
-            vmin = np.arcsinh(vmin/self.linthresh)
-            vmax = np.arcsinh(vmax/self.linthresh)
-            resdat-= vmin
-            resdat/= vmax-vmin
-  
-            result = ma.array(resdat, mask=result.mask, copy=False)
-
-        if is_scalar:
-            result = result[0]
-
-        return result
-
-    def inverse(self, value):
-        if not self.scaled():
-            raise ValueError("Not invertible until scaled")
-        vmin, vmax = self.vmin, self.vmax
-        vmin = np.arcsinh(vmin/self.linthresh)
-        vmax = np.arcsinh(vmax/self.linthresh)
-        val = np.asarray(value)
-        try:
-            val*=(vmax-vmin);  val+= vmin
-            val = np.sinh(val,out= val)
-            val*= self.linthresh
-            return ma.asarray(val)
-        except:
-            print('problem!')
-            return val
 
 
 
-class MyFormatter(ScalarFormatter):   # improved format of axis
-    def __call__(self, x, pos=None):
-        self.set_scientific(True)
-        self.set_useOffset(True)
-        self.set_powerlimits((-3, 3))
-        return ScalarFormatter.__call__(self, x, pos)
 
 
 #help share large global variables between processes on Windows
@@ -168,62 +62,48 @@ def svd_residual(results, tokamak, n_modes=1):
     V = np.linalg.eigh(G.T @ G)[1][:, -n_modes:]
     G0 = (G @ V) @ V.T
     retro0 = np.asarray(tokamak.Tmat[results['dets']] @ G0).T          # channels in use
-    # drop plot_rec: it was built for the unmodified reconstruction (make_graphs(plot_svd=False)),
-    # so its gres/data/retro are the full, non-subtracted arrays -- ReconstructionView.set_results
-    # falls back to this function's own g/data/retro (the mode-removed ones) only when plot_rec
-    # is absent
-    residual = dict(results, g=(G - G0).T, data=results['data'] - retro0,
-                     retro=results['retro'] - retro0)
-    residual.pop('plot_rec', None)
+    residual_g = (G - G0).T
+    residual_data = results['data'] - retro0
+    residual_retro = results['retro'] - retro0
+    residual = dict(results, g=residual_g, data=residual_data, retro=residual_retro)
+
+    # Reuse Main's camera-grouping, chord geometry, limits and presentation settings,
+    # but feed the residual emissivity/data/retrofit through those same artists.
+    if results.get('plot_rec'):
+        plot_rec = dict(results['plot_rec'])
+        residual_gres = (G - G0).reshape(tokamak.ny, tokamak.nx, -1, order='F')
+        x0, x1, y0, y1 = tokamak.plot_coord
+        xslice = slice(max(0, int(np.round((x0-tokamak.xmin)/tokamak.dx))),
+                       min(tokamak.nx, int(np.round((x1-tokamak.xmin)/tokamak.dx))))
+        yslice = slice(max(0, int(np.round((y0-tokamak.ymin)/tokamak.dy))),
+                       min(tokamak.ny, int(np.round((y1-tokamak.ymin)/tokamak.dy))))
+        residual_gres = residual_gres[yslice, xslice]
+        vmax = max(float(np.nanmax(np.abs(residual_gres))), 1e-12)
+        plot_details = dict(plot_rec['plot_details'])
+        plot_details['plot_svd'] = True
+        plot_details['plot_autoscale'] = True
+        plot_rec.update(
+            gres=residual_gres,
+            data=residual_data,
+            retro=residual_retro,
+            error=results['error'],
+            plot_details=plot_details,
+            plot_autoscale=True,
+            vmin=-vmax,
+            vmax=vmax,
+            sym_colorbar=True,
+        )
+        residual['plot_rec'] = plot_rec
     return residual
 
 
-def glob_initializer( plot_details_):
-    global  plot_details
-    plot_details = plot_details_
 
 
 
  
-from PIL import Image
-from concurrent.futures import ThreadPoolExecutor
-import matplotlib.cm as cm
 import numpy as np
 import os, time, json
 
-def save_slice_fast(data, path, tokamak):
-    t = time.time()
-    os.makedirs(path, exist_ok=True)
-
-    max_val = data.max()
-    normalized = np.clip(data / max_val, 0, 1)
-
-    colormap = matplotlib.colormaps['inferno']
-    colored = (colormap(normalized) * 255).astype(np.uint8)  # H x W x slices x 4
-
-    # make zero values transparent
-    alpha = colored[..., 3]
-    alpha[data == 0] = 0
-    colored[..., 3] = alpha
-
-    def save_single(i):
-        Image.fromarray(colored[::-1, :, i, :], mode="RGBA").save(f'{path}/tomo_{i:05d}.png')
-
-    with ThreadPoolExecutor() as executor:
-        executor.map(save_single, range(data.shape[-1]))
-
-    grid = {
-        "x0": tokamak.xgrid[0],
-        "y0": tokamak.ygrid[0],
-        "x1": tokamak.xgrid[-1],
-        "y1": tokamak.ygrid[-1],
-        "time": tokamak.tvec
-    }
-
-    with open(path + "/grid.json", "w") as f:
-        json.dump(grid, f, indent=2)
-
-    print(f'Plotted {data.shape[-1]} reconstructions in {time.time()-t}s')
     
 def make_graphs(input_data, plot_svd = False):
     """
@@ -2586,99 +2466,14 @@ def CalcPoloidalModeSpectrum(input_data):
 
 
 
-def plot3Dprofile(G, tokamak):
-    #3D plot 
-
-    G = G.mean(-1)/100000.
-
-    from mpl_toolkits.mplot3d import Axes3D
-    fig = Figure()
-    FigureCanvas(fig)
-    ax = fig.add_subplot(111, projection='3d')
-    G[G==0] = np.nan
-    R,Z = np.meshgrid(tokamak.xgrid, tokamak.ygrid)
-    fig.set_size_inches(8,6)
-    ax = fig.gca(projection='3d')
-    ax.pbaspect = [2.0, 0.6, 0.9]
- 
-    ax.plot_surface(R, Z, G, rstride=1, cstride=1,facecolor='w',lw=.1,color='w')
-
-    ax.set_xlabel('R [m]')
-    ax.set_ylabel('z [m]')
-    ax.set_zlim(0,None)
-
-    ax.auto_scale_xyz([1,2.2], [-1,1], [0, G.max()])
-    ax.set_aspect('equal')
-
-    show()
     
 
 
 
-def add_plot_description(shot,time,tok,diag,ax=None,txt=None):
-
-    description = '%s %s #%d t= %.4fs'%(tok,diag,shot, time)
-    
-    if not txt is None: 
-        txt.set_text(description)
-        return 
-    
-    
-    if ax is None: ax = gca()
-
-
-    txt = text(1.02,.06,description,rotation='vertical', 
-                transform=ax.transAxes,verticalalignment='bottom',
-                size='xx-small',backgroundcolor='none')
-    
-    return txt
 
 
 
 
-def colorLOS_plot(time,data,error, magx_all,magy_all,extent,G,show_background=False):
-    
-    import matplotlib.pylab as plt
-    global inputs, tokamak, plot_details
-
-    xmin, xmax, ymin, ymax = plot_details['geometry']
-    
-    line_c = 'w' if show_background else 'k'
-    ax = plt.subplot(111)
-    if show_background:ax.imshow(G, origin='lower', interpolation='nearest', extent=extent)
-
-    Rc,Zc = magx_all[:,0].mean(), magy_all[:,0].mean()
-    
-    if hasattr(tokamak,'struct_dict'):
-        for _,struct in tokamak.struct_dict.items():
-            if np.size(struct)>1:
-                ax.plot(struct[0], struct[1], line_c,lw=.5)
-       
-    from pytomo.core.geom_mat_setting import loadgeometry
-    xchords, ychords, distance, nl,virt_chord  = loadgeometry(tokamak.geometry_path, list(tokamak.detectors_dict.keys()), 1)   
-  
-        
-    lengths = np.hypot(xchords[-1]-xchords[0],ychords[-1]-ychords[0])
-
-    data[np.isinf(error)| (error < 1)]= np.nan
-    data = data/lengths
-    data = data/np.amax(data[np.isfinite(data)])
-
-    dxm=tokamak.dx/tokamak.norm
-    dym=tokamak.dy/tokamak.norm
-    for d,x,y in zip(data, xchords.T,ychords.T):
-        #YlOrRd_r
-        if np.isnan(d): continue
-        plt.plot(x,y,c=cm.jet(d),alpha=.9,lw=3)
-
-    plt.axes().set_aspect('equal')
-    ax.plot(magx_all[:,-1],magy_all[:,-1],lw=1,c=line_c)
-    ax.plot(Rc,Zc,'+',c=line_c,ms=10)
-    ax.axis(extent)
-    ax.set_xlabel('R [m]')
-    ax.set_ylabel('Z [m]')
-    add_plot_description(tokamak.shot,time,tokamak.name,tokamak.input_diagn,ax=ax)
-    plt.show()
   
 
 

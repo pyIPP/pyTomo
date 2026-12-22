@@ -48,9 +48,6 @@ def get_bd_mat(tokamak, nx=None, ny=None, boundary=None,time=None, bbox=None):
     if not np.all(bd[0,:]==bd[-1,:]):   
         bd = np.r_[bd[(-1,),:],bd]
 
-    np.random.seed(0)
-    bd+= np.random.randn(*bd.shape)/1e6  #BUG problem with exactly vertical lines
-
     BdMat = np.zeros((ny,nx),dtype=int)
     dx = (xmax-xmin)/float(nx)
     dy = (ymax-ymin)/float(ny)
@@ -62,23 +59,21 @@ def get_bd_mat(tokamak, nx=None, ny=None, boundary=None,time=None, bbox=None):
     bd_right = np.maximum(bd[:-1,0],bd[1:,0])
     bd_down  = np.minimum(bd[:-1,1],bd[1:,1])
     bd_up    = np.maximum(bd[:-1,1],bd[1:,1])
-    dby = np.diff(bd[:,1])
-    dbx = np.diff(bd[:,0])
-    
-    k =  dby/dbx
-    k[abs(k)<1e-6] = 1e-6
-    m = bd[:-1,1]-k*bd[:-1,0]
+    x0, x1 = bd[:-1,0], bd[1:,0]
+    y0s, y1s = bd[:-1,1], bd[1:,1]
     for iy in range(ny):
         y0 = ygridc[iy]
-        x_cross = (y0-m)/k
-        
-        #find  if this xcross is relevant
-        ind  = x_cross >= bd_left
-        ind &= x_cross <= bd_right
-        ind &=   y0    >= bd_down
-        ind &=   y0    <= bd_up
+        # Half-open vertical intervals count each vertex once and exclude
+        # horizontal segments. This also handles vertical edges without slopes.
+        ind = (y0s > y0) != (y1s > y0)
+        # Filter degenerate/non-finite edges before dividing. For a valid
+        # crossing the endpoint heights must differ.
+        ind &= np.isfinite(y0s) & np.isfinite(y1s) & np.isfinite(x0) & np.isfinite(x1)
+        ind &= y1s != y0s
+        denom = y1s[ind] - y0s[ind]
+        x_cross = x0[ind] + (y0-y0s[ind]) * (x1[ind]-x0[ind]) / denom
 
-        n_cross = np.maximum(0,np.around((x_cross[ind]-xmin)/dx))
+        n_cross = np.maximum(0,np.around((x_cross-xmin)/dx))
         n_cross = n_cross[n_cross<nx]
         #main idea of Jordan curve theorem 
         n_cross,count = np.unique(np.int_(n_cross), return_counts=True) #if a single pixel is crossed more times

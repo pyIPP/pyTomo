@@ -21,6 +21,15 @@ from scipy import constants
 
 
 
+def _radiation_table_path(filename):
+    local_path = os.path.join(os.path.dirname(os.path.realpath(__file__)), filename)
+    if os.path.isfile(local_path):
+        return local_path
+    shared_path = os.path.abspath(os.path.join(
+        os.path.dirname(os.path.realpath(__file__)), '..', '..', 'DIIID', 'SXR', 'radiation', filename))
+    return shared_path if os.path.isfile(shared_path) else local_path
+
+
 def LoadAtomData( file):
     f = open(file)
     header = f.readline()
@@ -98,7 +107,7 @@ def CalcBackgroundRadiation(ne_data,te_data,Zeff,filt=5,main_ion='D',version='pu
     
     file = 'lz_%sbolo.dat'%version if filt is None else 'lz_%ssxr_%d.dat'%(version,filt)   
 
-    te,coeff = LoadFile(os.path.join(path,file))
+    te,coeff = LoadFile(_radiation_table_path(file))
     impurity = 'B'
     Z_i = CalcZ(te_data,element='B')
 
@@ -212,7 +221,7 @@ def CalcZ(te_data,element='W'):
 
     file = 'lz_puetti_meanz.dat'   
 
-    te,coeff = LoadFile(os.path.join(path,file))
+    te,coeff = LoadFile(_radiation_table_path(file))
     te_data = np.maximum(te_data,1)
 
 
@@ -232,7 +241,7 @@ def CalcRadiation(ne_data,te_data,c_imp,filt=5,element='W',version=None):
     #version '' - old
     #version 'puetti_' - new by Thomas
     #version None - by Thomas+improved SXR Lz
-    #filt 10 - axuv 
+    #filt 10 - 75 um Be SXR filter
     path = os.path.dirname(os.path.realpath(__file__))
 
     #file = 'lz.dat' if filt is None else 'lz_sxr_%d.dat'%filt  
@@ -243,7 +252,7 @@ def CalcRadiation(ne_data,te_data,c_imp,filt=5,element='W',version=None):
     file = 'lz_%sbolo.dat'%version if filt is None else 'lz_%ssxr_%d.dat'%(version,filt)   
 
 
-    te,coeff = LoadFile(os.path.join(path,file))
+    te,coeff = LoadFile(_radiation_table_path(file))
 
     #experimental values of the cooling coefficient
     if element == 'W' and filt == 5 and load_new:
@@ -255,7 +264,6 @@ def CalcRadiation(ne_data,te_data,c_imp,filt=5,element='W',version=None):
     Lz=np.interp(np.log10(te_data), np.log10(te),np.log10(coeff[element]))
     emiss = 10**(Lz+2*np.log10(ne_data))*c_imp #W/m^3
 
-    if filt == 10: emiss/= 0.27#A/W
 
     return emiss
     

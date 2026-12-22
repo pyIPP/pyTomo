@@ -110,7 +110,7 @@ def preview(fig, inputs, tokamak, plot_2D = True, show_prew= False):
     :param bool show_prew:  If ``True`` create new windows with plot. Cannot be used together with GUI.
     """
 
-    from pytomo.make_graphs import my_cmap_
+    from pytomo.utils.plots import my_cmap_
 
     
    
@@ -178,7 +178,7 @@ def preview(fig, inputs, tokamak, plot_2D = True, show_prew= False):
         ax.set_title('Input data, number of time steps: %i' % tsteps,fontsize=font_size)
         #xlabel('Channel')
         ax.set_ylabel('Time ['+tokamak.t_name+']',fontsize=font_size)
-        from pytomo.make_graphs import LogFormatterTeXExponent
+        from pytomo.utils.plots import LogFormatterTeXExponent
         cbar = fig.colorbar(im,format=LogFormatterTeXExponent('%.2e'))
         ax.axis((0.5, nch+.5,tvec[0],tvec[-1]))
         cbar.ax.tick_params(labelsize=font_size ) 

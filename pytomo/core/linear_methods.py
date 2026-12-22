@@ -813,17 +813,6 @@ def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
     return {'K':K,'U':np.matrix(U,copy=False), 'V':np.matrix(V,copy=False) , 'D':S, 'wrong_dets':wrong_dets}
 
 
-def FindNegLocMin(image,lim,neighborhood_size=5):
-
-    if np.all(image >= -lim):
-        return []
-    
-    data_min = ndi.filters.minimum_filter(image, neighborhood_size)
-    minima = (image == data_min)&(image < -lim)
-    ind_minima = np.where(minima)
-    active_set = np.ravel_multi_index(ind_minima,image.shape,order='F')
-
-    return active_set
 
  
  

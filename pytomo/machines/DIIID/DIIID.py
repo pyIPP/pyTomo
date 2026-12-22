@@ -240,6 +240,7 @@ np.sqrt(max(data))
         self.detectors_dict = deepcopy(loader.detectors_dict)
 
         self.calb_0 = loader.calb_0
+        self.sxr_filter_ids = loader.filter_ids
         self.nl =  loader.nl
         
         self.dets_index = loader.dets_index
@@ -279,8 +280,11 @@ np.sqrt(max(data))
         
         self.default_calb = 'variable'   
         self.allow_self_calibration = False
-        self.sigma = 0.005 #just guess!!
-        self.min_error = 0.005#just guess!!
+        # Five percent calibration uncertainty is systematic and is added
+        # after time averaging by the shared data preparation path.
+        self.sigma = 0.05
+        self.min_error = 0.0
+        self.error_is_noise = True  # average statistical noise, then add the systematic floor
         global loader
 
         from pytomo.machines.DIIID.BOLO.BOLO import loader_BOLO
@@ -514,12 +518,33 @@ np.sqrt(max(data))
 
     def load_others(self):
         #load centrifugal asymmetry profile and bremsstrahlung level 
+        def unique_time_samples(tvec, *arrays):
+            tvec = np.asarray(tvec).reshape(-1)
+            unique_tvec, indices = np.unique(tvec, return_index=True)
+            return (unique_tvec,) + tuple(np.take(array, indices, axis=0) for array in arrays)
+
+        filter_states = set(getattr(self, 'sxr_filter_ids', {}).values())
+        if len(filter_states) != 1:
+            print('Warning: cannot select one DIII-D SXR filter table from settings %s; skipping radiation model'
+                  % sorted(filter_states))
+            return
+        filter_state = int(next(iter(filter_states)))
+        filter_tables = {3: 15, 5: 14}  # 12.7 um Be, 127 um Be
+        filt = filter_tables.get(filter_state)
+        if filt is None:
+            print('Warning: DIII-D SXR filter setting %d has no matching atomic table; skipping radiation model'
+                  % filter_state)
+            return
+
         loaded = False
-        
         data_path = self.geometry_path+'Bremsstrahlung_%d.npz'%self.shot
         if os.path.isfile(data_path) and config.useCache:
-            return 
-            #pass
+            try:
+                with np.load(data_path, allow_pickle=True) as cached:
+                    if 'filter_table' in cached and int(cached['filter_table']) == filt:
+                        return
+            except Exception:
+                pass
         print('Loading radiation data ')
 
         try:
@@ -564,6 +589,8 @@ np.sqrt(max(data))
                 Zeff_rho  = nimp['rho']
                 Zeff_tvec = nimp['tvec']
                 nimp_err  = nimp['err']
+                ne_tvec, ne_data, ne_err = unique_time_samples(ne_tvec, ne_data, ne_err)
+                Zeff_tvec, nimp_data, nimp_err = unique_time_samples(Zeff_tvec, nimp_data, nimp_err)
                 Zimp = 6  #carbon
                 Zmain = 1  #carbon
                 ne = interp1d(ne_tvec, ne_data,axis=0)(np.clip(Zeff_tvec, ne_tvec[0], ne_tvec[-1]))+1
@@ -614,6 +641,7 @@ np.sqrt(max(data))
                 Te_tvec = self.MDSconn.get('dim_of(_x,1)').data()/1e3
                 Te_err  = np.abs(self.MDSconn.get('error_of(_x)').data())*1e3
                 
+                ne_tvec, ne_data, ne_err = unique_time_samples(ne_tvec, ne_data, ne_err)
                 ne_ = interp1d(ne_tvec, ne_data, axis=0, bounds_error=False)(Zeff_tvec)
                 Zeff_data  = (Zimp**2*nimp - Zimp*Zmain*nimp + Zmain*ne_)/ne_
 
@@ -624,6 +652,11 @@ np.sqrt(max(data))
                 return 
                 
             
+        ne_tvec, ne_data, ne_err = unique_time_samples(ne_tvec, ne_data, ne_err)
+        Ti_tvec, Ti_data, Ti_err = unique_time_samples(Ti_tvec, Ti_data, Ti_err)
+        Te_tvec, Te_data, Te_err = unique_time_samples(Te_tvec, Te_data, Te_err)
+        omega_tvec, omega_data, omega_err = unique_time_samples(omega_tvec, omega_data, omega_err)
+        Zeff_tvec, Zeff_data = unique_time_samples(Zeff_tvec, Zeff_data)
         tvec = np.unique(np.r_[Te_tvec,ne_tvec,Zeff_tvec,omega_tvec,Ti_tvec])
  
         rind = ne_rho<=1
@@ -664,7 +697,6 @@ np.sqrt(max(data))
         ind = np.isfinite(Te)&np.isfinite(ne)
         ind2 = np.isfinite(Te)&np.isfinite(ne)&np.isfinite(Zeff)
 
-        filt = 14
         BR[ind2 ] = CalcBackgroundRadiation(ne[ind2],Te[ind2], Zeff[ind2],filt=filt)
         BR_low[ind2]= CalcBackgroundRadiation(np.maximum(1,ne-ne_err)[ind2],np.maximum(1,Te-Te_err)[ind2], Zeff[ind2]/1.1,filt=filt)
         BR_up[ind2] = CalcBackgroundRadiation((ne+ne_err)[ind2],(Te-Te_err)[ind2], Zeff[ind2]*1.3,filt=filt)
@@ -707,5 +739,6 @@ np.sqrt(max(data))
                     W=np.single(W),
                     W_low=np.single(W_low),
                     W_high=np.single(W_up),
-                    asym=np.single(asym))
+                    asym=np.single(asym),
+                    filter_table=np.int16(filt))
          

@@ -21,6 +21,7 @@ from pytomo.core.annulus import get_bd_mat
 from scipy.linalg import solve_triangular, sqrtm
 
 from scipy.interpolate import RectBivariateSpline
+from pytomo.utils.math import min_fine
 
 def prepare_inputs(Tok, data, error_all, dets, tvec, Tmat, normData, G0, reg_params,boundary,regularization):
     
@@ -562,19 +563,6 @@ def MAD(x):
     return np.mean(abs(x-np.mean(x)))
     
  
-def nandot(X,Y):       
-
-    a,b = np.shape(X)
-    c,d = np.shape(Y)
-    if b != c:
-        print('wrong size',X.shape,Y.shape)
-        exit()
-    
-    Z = np.empty((a,d))
-    
-    for i in range(a):
-        Z[i,:] = np.nanmean(Y*X[i,:][:, np.newaxis],axis=0)*b
-    return Z
 
     
 def fsvd(A, k=10, i=3, usePowerMethod=False):
@@ -741,49 +729,6 @@ def fast_svd(M, k):  # random projection SVD
 
 
 
-def svd_qr(A, tol = 1e-8, N = None): #rank revealing SVD
-    #TODO test the effect of C vs F order of A on the speed
-    from  scipy.linalg import svd,qr
-
-    swap = lambda x:x
-    if np.size(A,0) < np.size(A,1):
-        swap = np.transpose
-        
-    A = swap(A)
-    #if size(A,0) < size(A,1):
-        #transpose = True
-        #A = A.T
-    #else:
-        #transpose = False
-
-    q,r = qr(A,overwrite_a=False, mode='economic', pivoting=False)  # could be done without computing Q
-    u, s, vt = svd(r,full_matrices = False, overwrite_a = True )
-
-    #r, = qr(A, overwrite_a=False,mode='r',  check_finite=False)
-    #r = r[:,:k]
-    #u,s,v = svd(r, full_matrices=False, overwrite_a=True, check_finite=False)
-    #invR = dot(v.T, u.T/s[:,None] )
-    #vt = dot(invR,A )
-    
-    
-
-    index = slice(0, N)
-    if N is None:
-        index = s/s[0] > tol
-
-
-
-    #if transpose:
-        #V = (dot(q, u)[:,index]).T
-        #U = vt[index,:].T
-    #else:
-    U = swap(np.dot(q, u)[:,index])
-    V = swap(vt[index,:])
-        
-    S = s[index]
-
-
-    return U,S,V
 
 
 def MovingAveradge(sig, n,axis=-1):
@@ -893,83 +838,6 @@ def MovingAveradgeFast(sig, n,axis=-1):
     return sig
 
 
-def denoise(img, sigma, distr= 'gauss2', boundary = False, boundary_mask= None):
-
-    N = 3*sigma
-
-    if boundary_mask is None:
-        boundary_mask = np.ones(np.shape(img))
-
-    if 'lorenz' ==  distr:
-        N= np.ceil(6*sigma)
-    
-
-    x = np.arange(-N,N)/sigma
-    [X,Y] = np.meshgrid(x,x)
-
-    if 'gauss' == distr:
-        a = np.exp(x)
-    elif 'gauss2' == distr:
-        a = np.exp( -x**2 )
-    elif 'lorenz'== distr:
-        mask = 1/np.pi / (1 + X**2 + Y**2 )
-    elif 'laplace'== distr:
-        a = np.exp( -x**2 )
-        L =  -np.ones((3,3))
-        L[1,1] = 8
-    elif 'sobel'== distr:
-        a = np.exp( -x**2 )
-        L1 = np.array([-1,0,1-2,0,2-1,0,1]) /8.
-        L2 = L1.T
-        mask = L1
-    else:
-        print('unknown smoothing')
-
-
-
-    if not 'mask' in locals():
-        [X,Y] = np.meshgrid(a,a)
-        mask = X*Y
-
-    mask = mask/np.sum(mask[:])
-
-    I_size = np.array(np.shape(img))
-    M_size = np.array(np.shape(mask))
-    outsize = M_size + I_size - 1
-
-    # figure out when to use spatial domain vs. freq domain
-    conv_time = time_conv2(I_size,M_size) # 1 conv2
-    fft_time = 3*time_fft2(outsize) # 2 fft2 + 1 ifft2
-
-
-    if (conv_time < fft_time):
-         conv = convolve
-    else:
-         conv = fftconvolve
-    
-
-    if not 'sobel' ==  distr:
-        img_new = conv(img, mask, 'same')
-    
-
-    if boundary:
-        b = conv(boundary_mask, mask, 'same')
-        img_new = img_new / b
-        img_new[boundary_mask == 0] = 0
-
-
-    if 'laplace' ==  distr:
-        img_new = conv(img_new,L, 'same')
-        b = conv(np.ones(np.shape(img)), L, 'same')
-        img_new[ abs(b) > 1e3*np.median(b[:])]  = 0
-
-
-    if 'sobel' == distr:
-        a = conv(img,L1, 'same')
-        b = conv(img,L2, 'same')
-        img_new = np.sqrt(a**2 + b**2)
-
-    return img_new
 
 
 #####x other ==================================
@@ -1067,27 +935,6 @@ def smooth(x,window_len=11,window='hanning',axis=-1):
 
 
 
-def find_crossection(lineA,lineB,extrapolate=0):
-    #find crosssection of two lines
-    #extrapolate extend the second line 
-    if extrapolate > 0:
-        lineB = np.concatenate((((lineB[0]-lineB[1])*extrapolate+lineB[0])[None,:], 
-                lineB, ((lineB[-1]-lineB[-2])*extrapolate+lineB[-1])[None,:]))
-
-    lineA_ = lineA[None,:,:]
-    lineB_ = lineB[:,None,:]
-    DA = np.diff(lineA_,axis=1)
-    DB = np.diff(lineB_,axis=0)
-    B = (lineB_-lineA_)[:-1,:-1]
-    q  = DA[:,:,0]*DB[:,:,1]-DA[:,:,1]*DB[:,:,0]
-    x1 = (DA[:,:,1]*B[:,:,0]-DA[:,:,0]*B[:,:,1])/q
-    x2 = (DB[:,:,1]*B[:,:,0]-DB[:,:,0]*B[:,:,1])/q
-    ind = np.array(np.where(((x1>=0)&(x1<=1)&(x2>=0)&(x2<=1)))).T[:,::-1]
-    crosssection = [x2[iB,iA]*DA[0,iA]+lineA[iA] for iA,iB in ind]
-    positionA = [x2[iB,iA]+iA for iA,iB in ind]
-    positionB = [x1[iB,iA]+iB for iA,iB in ind]
-
-    return crosssection,positionA,positionB
     
 
 
@@ -1148,18 +995,6 @@ from scipy.interpolate import interp1d
 def poly_min(x,dx,y): #find extrem of polynom 
     return x+(y[0]-y[2])*dx/(2*(y[0]+y[2]-2*y[1]))
 
-def min_fine(x,y): #find extrem with subpixel precision
-    i = np.argmin(y)
-    if i==0 or i == len(y)-1: return y[i],x[i]    #not working at the edge!
-    A = x[i-1:i+2]**2, x[i-1:i+2], np.ones(3)
-    a,b,c = linalg.solve(np.array(A).T,y[i-1:i+2])
-
-    if a == 0:  # the 3 points are collinear: no parabola to refine, keep the pixel minimum
-        return y[i], x[i]
-
-    ymin =  c-b**2/(4*a)
-    xmin = -b/(2*a)
-    return  ymin,xmin
 
 
     

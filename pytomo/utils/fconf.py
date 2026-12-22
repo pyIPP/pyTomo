@@ -333,22 +333,7 @@ def _fig_frac_to_cell_frac(fig_frac, subplots_frac, num_cells):
     # `sepW` in  `GridSpecBase.get_grid_positions`.
     return (fig_frac * num_cells) / (subplots_frac - fig_frac*(num_cells-1))
 
-def multipleSubplot():
-    params = {\
-                'axes.labelsize': 12,\
-                'text.fontsize': 12,\
-                'axes.titlesize': 12,\
-                'legend.fontsize': 12,\
-                'xtick.labelsize': 10,\
-                'ytick.labelsize': 10,\
-                'pdf.fonttype' : 42,
-                 }
-    plt.rcParams.update(params)
 
-def fullScreen():
-    mng = plt.get_current_fig_manager()
-    new_size = (mng.window.maxsize()[0],mng.window.maxsize()[1]-32)
-    mng.resize(*new_size)
     #mng.frame.Maximize(True)
 
 def usetex(height=0,width=372.):
@@ -563,111 +548,13 @@ def shapes(nshapes):
             'p','h','H','D','+','|','_']
     return std_shapes[:nshapes]
 
-def plt_vessel(ax, pol=True, polygon=False):
-#    
-    if polygon:
-        from matplotlib.patches import Polygon
-    if pol:
-        f = open("/afs/ipp/u/mwillens/repository/dat/pol_vessel.data",'r')
-    else:
-        f = open("/afs/ipp/u/mwillens/repository/dat/tor_vessel.data",'r')
-
-    lines = f.readlines()
-    f.close()
-    vessel = []
-    r=[]
-    z=[]
-    for line in lines:
-        if '#' in line:
-            continue
-        if line == '\n':
-            if len(r) > 0:
-                if pol:
-                    vessel.append({'r':r,'z':z})
-                else:
-                    vessel.append({'r':np.array(r)*np.cos(np.deg2rad(-22.5*3.))-np.array(z)*np.sin(np.deg2rad(-22.5*3.)),
-                                   'z':np.array(r)*np.sin(np.deg2rad(-22.5*3.))+np.array(z)*np.cos(np.deg2rad(-22.5*3.)) })
-            r=[]
-            z=[]
-            continue
-        val = line.split()
-        r.append(float(val[0]))
-        z.append(float(val[1]))
-
-    
-
-    #if pol==False:
-        
-        #rotate to new coordinate system
-    #    xnew=(np.array(r)*np.cos(np.deg2rad(-22.5*3.))-np.array(z)*np.sin(np.deg2rad(-22.5*3.))).tolist()
-    #    ynew = (np.array(r)*np.sin(np.deg2rad(-22.5*3.))+np.array(z)*np.cos(np.deg2rad(-22.5*3.))).tolist()
-        
-    #    r=xnew
-    #    z=ynew
-
-    for key in range(len(vessel)):
-        if polygon:
-            ax.add_patch(Polygon(list(zip(vessel[key]['r'],vessel[key]['z'])),facecolor='grey',edgecolor='none'))
-        else:        
-            ax.plot(vessel[key]['r'],vessel[key]['z'],'k-')
         
 
 
-def plt_eq_pol(ax,nshot,time,rhos=np.linspace(0,1,10),linewidth=1,linecolor='k',linestyleSep='solid',linestyleFlux='dashed',diag='EQI',exp='AUGD',ed=0):
-    import kk
-    kk = kk.KK()
-    out1 = kk.kkrhopto(nshot,time,rhos,diag=diag,exp=exp,ed=ed)
-    
-    jrho = 0
-    if np.size(np.squeeze(out1.pf))>1:
-        for pf in np.squeeze(out1.pf):
-            out2 = kk.kkeqpsp(nshot,time,pf,diag=diag,exp=exp,ed=ed)
-            if rhos[jrho] == 1.:
-                ax.plot(out2.r_surf,out2.z_surf,linestyle=linestyleSep,color=linecolor,linewidth=linewidth)
-            else:
-                ax.plot(out2.r_surf,out2.z_surf,linestyle=linestyleFlux,color=linecolor,linewidth=linewidth)
-            jrho += 1
-    else:
-        out2 = kk.kkeqpsp(nshot,time,out1.pf,diag=diag,exp=exp,ed=ed)
-       
-        if out2.err == 0:
-            ax.plot(out2.r_surf,out2.z_surf,linestyle=linestyleFlux,color=linecolor,linewidth=linewidth)
-        else:
-            r=[]
-            z=[]
-            for a in np.linspace(0,360,360):
-                out3 = kk.kkrhorz(nshot,time,rhos,angle=float(a),diag=diag,exp=exp,ed=ed)
-                r.append(out3.r)
-                z.append(out3.z)
-
-            ax.plot(r,z,linestyle=linestyleFlux,color=linecolor,linewidth=linewidth)
-
-def plt_eq_tor(ax,nshot,time,rhos=np.linspace(0.,1.,num=10),linewidth=1,linecolor='k',linestyleSep='solid',linestyleFlux='dashed',diag='EQI',exp='AUGD'):
-    from matplotlib.patches import Circle
-    import kk
-    kk = kk.KK()
-    out1 = kk.kkrhopto(nshot,time,rhos,diag=diag,exp=exp)
-    jrho = 0
-    if np.size(out1.pf):
-        out2 = kk.kkeqpsp(nshot,time,out1.pf,diag=diag,exp=exp)
-        ax.add_patch(Circle((0.,0.),np.max(out2.r_surf),fill=False,edgecolor='k'))
-    else:
-        for pf in out1.pf:
-            out2 = kk.kkeqpsp(nshot,time,pf,diag=diag,exp=exp)
-            if rhos[jrho] == 1.:
-                ax.add_patch(Circle((0.,0.),np.max(out2.r_surf),fill=False,edgecolor='k'))
-            else:
-                ax.add_patch(Circle((0.,0.),np.max(out2.r_surf),linestyle='dashed',fill=False,edgecolor='k'))
-            jrho += 1
 
 
-def legendTextColor(leg,colors):
-    for color,text in zip(colors,leg.get_texts()):
-        text.set_color(color)
+
         
-def legendThickLines(leg,width=10):
-    for l in leg.legend_handles:  
-        l.set_linewidth(width)
    
       
 

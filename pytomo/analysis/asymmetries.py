@@ -3,7 +3,7 @@
 import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt
-from scipy.interpolate import LSQUnivariateSpline, interp1d
+from scipy.interpolate import LSQUnivariateSpline, UnivariateSpline, interp1d
 from scipy.stats.mstats import mquantiles
 from matplotlib.colors import LogNorm
 from time import time
@@ -13,7 +13,7 @@ from matplotlib.figure import Figure
 from matplotlib import colorbar
 from matplotlib.backends.backend_agg import FigureCanvas as FigureCanvas
 
-from pytomo.make_graphs import my_cmap_
+from pytomo.utils.plots import my_cmap_
 my_cmap1 = my_cmap_
 my_cmap2 = matplotlib.colormaps['RdBu']
 my_cmap2._init()
@@ -129,12 +129,40 @@ def asymmetry_overview(state, fig):
 def _fit_signed(x, g, g_norm, n_nods):
     """Smoothing spline of g(x), x the radial coordinate signed by the side (-1..1),
     fitted in arcsinh(g / g_norm) (robust for profiles over orders of magnitude)."""
+    x, g = np.asarray(x), np.asarray(g)
+    finite = np.isfinite(x) & np.isfinite(g)
+    x, g = x[finite], g[finite]
     x, ind = np.unique(x, return_index=True)
+    g = g[ind]
     x = np.r_[-1.005, x, 1.005]
-    g = np.r_[0, g[ind], 0]
-    s = LSQUnivariateSpline(x, np.arcsinh(g / g_norm), np.linspace(-.95, .95, n_nods),
-                            bbox=[-1.01, 1.01], k=4)
-    return x, g, lambda r: np.sinh(s(r)) * g_norm
+    g = np.r_[0, g, 0]
+    data_scale = np.max(np.abs(g)) if g.size else 0.0
+    norm = max(abs(float(g_norm)) if np.isfinite(g_norm) else 0.0,
+               data_scale * 1e-6, np.finfo(float).tiny)
+    y = np.arcsinh(g / norm)
+    degree = min(4, len(x) - 1)
+
+    # LSQUnivariateSpline requires enough distinct samples for every knot and the
+    # Schoenberg-Whitney condition. Sparse single-slice sectors can need fewer knots.
+    max_knots = min(max(0, int(n_nods)), len(x) - degree - 1)
+    for n_knots in range(max_knots, -1, -1):
+        knots = np.linspace(-.95, .95, n_knots) if n_knots else []
+        try:
+            spline = LSQUnivariateSpline(x, y, knots, bbox=[-1.01, 1.01], k=degree)
+            break
+        except ValueError:
+            continue
+    else:
+        # FITPACK's automatic knot placement handles irregularly spaced radii better.
+        spline = UnivariateSpline(x, y, k=degree, s=0)
+
+    def evaluate(r):
+        # Quartic fits can overshoot between sparse radial samples. Keep predictions
+        # within the fitted data range so sinh cannot overflow on a one-slice sector.
+        pred = np.clip(spline(r), np.min(y), np.max(y))
+        return np.sinh(pred) * norm
+
+    return x, g, evaluate
 
 
 def asymmetry_analysis(results, tokamak, inputs):
@@ -176,13 +204,18 @@ def asymmetry_analysis(results, tokamak, inputs):
         hfs, lfs = (dR < -abs(dZ)) & inside, (dR > abs(dZ)) & inside
         up, down = (dZ > abs(dR)) & inside, (dZ < -abs(dR)) & inside
         r, g = rho[jt], G[:, :, jt]
-        g_norm = abs(np.median(g[hfs | lfs])) / 2 + abs(np.mean(g[hfs | lfs])) / 10.
-        sel = hfs | lfs
+        sel = (hfs | lfs) & np.isfinite(r) & np.isfinite(g)
+        mid_values = g[sel]
+        if not mid_values.size:
+            zero_points = (np.array([-1.005, 1.005]), np.array([0., 0.]))
+            points.append([zero_points, zero_points, zero_points])
+            continue
+        g_norm = abs(np.median(mid_values)) / 2 + abs(np.mean(mid_values)) / 10.
         mid = _fit_signed(np.where(hfs, -r, r)[sel], g[sel], g_norm, n_nods)
         fits['LFS'][jt], fits['HFS'][jt] = mid[2](rho_pol), mid[2](-rho_pol)
         pts = [mid[:2]]
         for side, keys in ((dR < 0, ('Up', 'Down')), (dR > 0, ('Up2', 'Down2'))):
-            sel = (up | down) & side
+            sel = (up | down) & side & np.isfinite(r) & np.isfinite(g)
             fit = _fit_signed(np.where(down, -r, r)[sel], g[sel], g_norm, n_nods)
             fits[keys[0]][jt], fits[keys[1]][jt] = fit[2](rho_pol), fit[2](-rho_pol)
             pts.append(fit[:2])

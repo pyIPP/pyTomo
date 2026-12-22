@@ -34,3 +34,8 @@ dist/
 # Compiled extensions; built from source, kept only where no source ships.
 *.so
 !pytomo/machines/DIIID/descur_idl.so
+
+# Windows "mark of the web" sidecars created on the WSL mount
+*:Zone.Identifier
+# Git bundles used to move work between machines
+*.bundle

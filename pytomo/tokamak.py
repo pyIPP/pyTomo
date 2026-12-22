@@ -92,6 +92,7 @@ class Tokamak(object):
         self.ymax = coord[3]
         self.plot_coord = coord # default expectation => coord contains whole vessel 
         self.geometry_path = os.path.normpath(path)+os.sep
+        os.makedirs(self.geometry_path, exist_ok=True)
         self.tmp_folder = input_parameters['tmp_folder']
  
         self.allow_self_calibration = False  #  use special recontruction to obtain optimal ratios of detectords
@@ -673,7 +674,13 @@ class Tokamak(object):
 
     #WARNING not defined on the magnetics axis
 
-        dtheta_star = ((magr-r0)**2+(magz-z0)**2)/(dpsi_dz*(magz-z0)+dpsi_dr*(magr-r0))/magr
+        # The magnetic-axis value (rho=0) is a coordinate singularity. Use the
+        # first off-axis value there so it cannot inject inf/nan into the integral.
+        dtheta_star = np.empty_like(magr, dtype=float)
+        dtheta_star[:, 1:] = (((magr[:, 1:]-r0)**2 + (magz[:, 1:]-z0)**2) /
+                              (dpsi_dz[:, 1:]*(magz[:, 1:]-z0) +
+                               dpsi_dr[:, 1:]*(magr[:, 1:]-r0)) / magr[:, 1:])
+        dtheta_star[:, 0] = dtheta_star[:, 1]
         theta = np.arctan2(magz-z0,-magr+r0)
 
         

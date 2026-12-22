@@ -72,25 +72,6 @@ def rnm(n,m, rho):
 
 
 
-def rnm_(n,m, rho):
-    """
-    Make radial Zernike polynomial on coordinate grid **rho**.
-    @param [in] m Radial Zernike index
-    @param [in] n Azimuthal Zernike index
-    @param [in] rho Radial coordinate grid
-    @return Radial polynomial with identical shape as **rho**
-    """
-    
-    m = abs(m)
-    if (np.mod(n-m, 2) == 1):
-        return rho*0.0
-    poly = np.zeros(n+1)
-    for k in range((n-m)/2+1):
-        poly[2*k] = (-1)**k * factorial(n-k) / ( factorial(k) * v( (n+m)/2 - k ) * factorial( (n-m)/2 - k ) )
-
-    wf = np.polyval(poly,rho)
- 
-    return wf
 
 
 
@@ -147,24 +128,6 @@ def zernike(n,m,rho,theta,N):
     return Zmn
 
 
-def i2nm(i):
-    """
-    Return the n and m orders of the i'th zernike polynomial
-
-    index      0  1  2  3  4  5  6  7  8  9 N 11 12 13 14
-    n-order    0  1  1  2  2  2  3  3  3  3  4  4  4  4  4
-    m-order    0 -1  1 -2  0  2 -3 -1  1  3 -4 -2  0  2  4
-    """
-    # Calculate the polynomial order
-    #Order      0   1   2   3   4
-    #initindex  0   1   3   6   N
-    ia=np.array(i)
-    n=(1+(np.sqrt(8*(ia)+1)-3)/2).astype(int)
-    ni=n*(n+1)/2
-    m=-n+2*(i-ni)
-    m = int(m)
-    n = int(n)
-    return n, m
 
 
 

@@ -445,8 +445,15 @@ class ASDEX(Tokamak):
  
         data_path = self.geometry_path+'/Bremsstrahlung_%d.npz'%self.shot
         
-        if os.path.isfile(data_path) or self.dd is None:
-            return 
+        if self.dd is None:
+            return
+        if os.path.isfile(data_path):
+            try:
+                with np.load(data_path, allow_pickle=True) as cached:
+                    if 'filter_table' in cached and int(cached['filter_table']) == 10:
+                        return
+            except Exception:
+                pass
         
    
     
@@ -577,14 +584,14 @@ class ASDEX(Tokamak):
         W_up = np.ones_like(Te)*np.nan
         
         ind = np.isfinite(Te)&np.isfinite(ne)
-        BR[ind] = CalcBackgroundRadiation(ne[ind],Te[ind], Zeff)
-        W[ind]  = CalcRadiation(ne[ind],Te[ind],1e-4)
+        BR[ind] = CalcBackgroundRadiation(ne[ind],Te[ind], Zeff, filt=10)
+        W[ind]  = CalcRadiation(ne[ind],Te[ind],1e-4, filt=10)
         ind = np.isfinite(Te_low)&np.isfinite(ne_low)
-        BR_low[ind] = CalcBackgroundRadiation(ne_low[ind],Te_low[ind], Zeff/1.1)
-        W_low[ind]  = CalcRadiation(ne_low[ind],Te_low[ind],1e-4)
+        BR_low[ind] = CalcBackgroundRadiation(ne_low[ind],Te_low[ind], Zeff/1.1, filt=10)
+        W_low[ind]  = CalcRadiation(ne_low[ind],Te_low[ind],1e-4, filt=10)
         ind = np.isfinite(Te_high)&np.isfinite(ne_high)
-        BR_up[ind] = CalcBackgroundRadiation(ne_high[ind],Te_high[ind], Zeff*1.3)
-        W_up[ind]  = CalcRadiation(ne_high[ind],Te_high[ind],1e-4)
+        BR_up[ind] = CalcBackgroundRadiation(ne_high[ind],Te_high[ind], Zeff*1.3, filt=10)
+        W_up[ind]  = CalcRadiation(ne_high[ind],Te_high[ind],1e-4, filt=10)
 
 
 
@@ -657,7 +664,8 @@ class ASDEX(Tokamak):
                     W=np.single(W.T),
                     W_low=np.single(W_low.T),
                     W_high=np.single(W_up.T),
-                    asym=np.single(asym.T))
+                    asym=np.single(asym.T),
+                    filter_table=np.int16(10))
             
     
         

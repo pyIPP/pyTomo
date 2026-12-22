@@ -15,6 +15,7 @@ except:
 import numpy as np
 import matplotlib.pyplot as plt
 from pytomo.shared_modules import noise_std
+from pytomo.utils.math import min_fine
 
 
 
@@ -640,12 +641,13 @@ def get_calib(shot,calib_path,cam):
 
     return Rc, Gain, pinhole, filter
 
-def get_calib_fact(shot, geometry_path,  toroidal=False):
+def get_calib_fact(shot, geometry_path,  toroidal=False, return_filter_ids=False):
     ## --------------------------
     # Get subsystem calibrations
     # --------------------------
     if verbose: print('Getting SXR Calibration Settings')
     calib_dict = {}
+    filter_ids = {}
 
     if toroidal:
         cams = '45R1',  '195R1'
@@ -660,10 +662,12 @@ def get_calib_fact(shot, geometry_path,  toroidal=False):
         try:
             resistor, gain, pinhole, filter = get_calib(shot,calib_path,cam)
         except Exception as e:
-            #raise
-            
-            #if cam == '195R1': shot = min(shot, 160000) #to prevent loading of calibration for new U45 camera
-            resistor, gain, pinhole, filter = get_calib(shot,geometry_path,cam)
+            bundled_calib_path = os.path.dirname(os.path.abspath(__file__))
+            settings_name = "SXRsettingsPA.dat" if cam in ("90RM1", "90RP1") else "SXRsettings45U.dat"
+            bundled_settings = os.path.join(bundled_calib_path, settings_name)
+            resistor, gain, pinhole, filter = get_calib(shot,bundled_calib_path,cam)
+
+        filter_ids[cam] = filter
 
         # responsivity of AXUV photodiodes [A/W] from E Hollman
         eff_resp =  0.27
@@ -767,7 +771,7 @@ def get_calib_fact(shot, geometry_path,  toroidal=False):
             calib_dict[cam] = calib[active]
 
         
-    return  calib_dict
+    return (calib_dict, filter_ids) if return_filter_ids else calib_dict
 
         
 
@@ -850,7 +854,8 @@ class loader_SXR():
 
 
         self.filter_data = True
-        self.calib = get_calib_fact(self.shot,geometry_path,toroidal )
+        self.calib, self.filter_ids = get_calib_fact(
+            self.shot, geometry_path, toroidal, return_filter_ids=True)
         self.wrong_dets_damaged = []
         # Geometry from
         # /usc-data/c/idl/source/efitviewdiagnoses/DIII-D/xraypaths.pro
@@ -987,7 +992,6 @@ class loader_SXR():
                     self.MDSconn.openTree('spectroscopy', self.shot)
                     self.tvec = MDSconn.get('dim_of(\\SX165R1F:SX165R1F05)').data()/1e3
                     self.fast_data_downsapled=True
-                    print('===============  fast downsampled data!! =======')
 
                 except:
                     ##slow diag 
@@ -1310,7 +1314,15 @@ class loader_SXR():
         else:
             out = mds_par_load(MDSserver, TDIcalls,  numTasks)
             
-        print('data loaded in %.2f'%( time.time()-t))
+        data_view = "toroidal" if self.toroidal else "poloidal"
+        if self.fast_data:
+            data_mode = "fast"
+        elif self.fast_data_downsapled:
+            data_mode = "fast downsampled"
+        else:
+            data_mode = "slow"
+        print("SXR %s %s data loaded in %.2f s" %
+              (data_view, data_mode, time.time()-t))
         
  
         data = np.zeros((nt, self.nl), dtype='single')
@@ -1623,15 +1635,6 @@ class loader_SXR():
 
     
  
-def min_fine(x,y): #find extrem with subpixel precision
-    i = np.argmin(y)
-    if i==0 or i == len(y)-1: return y[i],x[i]    #not working at the edge! 
-    A = x[i-1:i+2]**2, x[i-1:i+2], np.ones(3)
-    a,b,c = np.linalg.solve(np.array(A).T,y[i-1:i+2])
-    
-    ymin =  c-b**2/(4*a)
-    xmin = -b/(2*a) 
-    return  ymin,xmin
 
 
     

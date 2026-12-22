@@ -1019,10 +1019,13 @@ class loader_BOLO():
         from scipy.signal import butter, sosfiltfilt
         sos = butter(4, 0.02, output='sos')
         data_smooth = sosfiltfilt(sos, shot_data, axis=0)
+        init_err = data[self.tvec < 0].std(0)
    
-        #Mean absolute deviation
-        data_err = 1.22* np.exp(sosfiltfilt(sos,sosfiltfilt(sos, np.log(np.abs(shot_data-data_smooth+1e-6)), axis=0), axis=0))
-        data_err += np.abs(data_smooth) * 0.05 #5% calibration error 
+        # Estimate time-varying noise from the smoothed absolute residual and
+        # include the full pre-zero signal variation as a per-channel noise floor.
+        data_err = 1.22 * np.exp(sosfiltfilt(
+            sos, sosfiltfilt(sos, np.log(np.abs(shot_data-data_smooth) + init_err + 1e-6), axis=0),
+            axis=0))
         data_err = np.single(data_err)
   
         self.cache = data,data_err
@@ -1094,10 +1097,14 @@ class loader_BOLO():
         
         
         
-        init_err = data[self.tvec<0].std(0)/2
-        #Mean absolute deviation
-        data_err = 1.22* np.exp(sosfiltfilt(sos,sosfiltfilt(sos, np.log(np.abs(shot_data-data_smooth+1e-6)+init_err), axis=0), axis=0))
-        data_err += np.abs(data_smooth) * 0.05 #5% calibration error 
+        # Use the full pre-zero variation as the channel noise floor.
+        init_err = data[self.tvec < 0].std(0)
+        # Mean absolute deviation around the smoothed signal, with the
+        # pre-zero variation included in quadrature.
+        residual = np.abs(shot_data - data_smooth)
+        data_err = 1.22 * np.exp(sosfiltfilt(
+            sos, sosfiltfilt(sos, np.log(np.hypot(residual, init_err) + 1e-6), axis=0),
+            axis=0))
         data_err = np.single(data_err)
         
         #median absolute deviation

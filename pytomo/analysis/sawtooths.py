@@ -31,40 +31,6 @@ def win_diff(x,w=1):
 
 
 
-def inverse_radius_tcv(tokamak,rho, events,sawtooths):
-    # take the innermost one enclosing the centre, with a minimal and maximal size?
-    # plot the inversion radius in the tomogram?
-    #less sensitive to the error in equilibrium
-    import matplotlib._cntr as cntr
-    R,Z = np.meshgrid(tokamak.xgrid,tokamak.ygrid )
-    _,rc,zc = tokamak.mag_equilibrium(sawtooths, surf_slice=[0,])
-    rc = rc.mean(0)[0]
-    zc = zc.mean(0)[0]
-    
-    
-    rhop,magx, magy = tokamak.mag_equilibrium( sawtooths,surf_slice=slice(6,None,6),n_rho=11)
-    rho_inv = []
-    
-    
-    for i, t  in enumerate(sawtooths):
-        u,s,v = fsvd(events[i],2,i=0)
-
-        
-        c = cntr.Cntr(R,Z, u[:,1].reshape(tokamak.ny,tokamak.nx,order='F') )
-        nlist = c.trace(level0=0,level1=0,nchunk=0)
-        lines = nlist[:len(nlist)//2]
-        lines = [l for l in lines if len(l)>10 ]
-        dist = []
-        for l in lines:  dist.append(np.mean(np.hypot(l[:,0]-rc[i], l[:,1]-zc[i])))
-        line = lines[np.argmin(dist)]
-
-        #works also if the plasma position is not right! 
-        r_inv = np.hypot(line[:,0]-np.mean(line[:,0]), line[:,1]-np.mean(line[:,1])).mean()
-        r_rho = np.hypot(magx[:,:,i]-rc[i],magy[:,:,i]-zc[i]).mean(0)
-        rho_inv.append(np.interp(r_inv, r_rho,rhop ))
-        
-    
-    return sawtooths, rho_inv
     
     
 
@@ -214,7 +180,15 @@ def plot_sawtooths(state, fig, threshold=None):
 
     # analyze single sawtooth crashes to identify an inversion radius
     sawtooths = sawtooths[(sawtooths < tvec[-1] - 4e-3) & (sawtooths > tvec[0] + 2e-3)]
-    events_fsa = [emiss[tvec.searchsorted(s - 2e-3):tvec.searchsorted(s + 4e-3) - 1] for s in sawtooths]
+    valid_sawtooths, events_fsa = [], []
+    for sawtooth in sawtooths:
+        start = tvec.searchsorted(sawtooth - 2e-3)
+        stop = tvec.searchsorted(sawtooth + 4e-3) - 1
+        event = emiss[start:stop]
+        if event.shape[0] >= 2:
+            valid_sawtooths.append(sawtooth)
+            events_fsa.append(event)
+    sawtooths = np.asarray(valid_sawtooths)
 
     for ax in axis[0]:
         for label in ax.get_xticklabels():

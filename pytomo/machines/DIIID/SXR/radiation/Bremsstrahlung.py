@@ -230,7 +230,7 @@ def CalcRadiation(ne_data,te_data,c_imp,filt=5,element='W',version=None):
     #version '' - old
     #version 'puetti_' - new by Thomas
     #version None - by Thomas+improved SXR Lz
-    #filt 10 - axuv 
+    #filt 10 - 75 um Be SXR filter
     path = os.path.dirname(os.path.realpath(__file__))
 
     #file = 'lz.dat' if filt is None else 'lz_sxr_%d.dat'%filt  
@@ -253,7 +253,6 @@ def CalcRadiation(ne_data,te_data,c_imp,filt=5,element='W',version=None):
     Lz=np.interp(np.log10(te_data), np.log10(te),np.log10(coeff[element]))
     emiss = 10**(Lz+2*np.log10(ne_data))*c_imp #W/m^3
 
-    if filt == 10: emiss/= 0.27#A/W
 
     return emiss
     

@@ -13,7 +13,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 
 from .draggable_colorbar import DraggableColorbar
-from pytomo.make_graphs import symlogNorm
+from pytomo.utils.plots import symlogNorm
 
 
 class ScaledImage(QLabel):
@@ -78,8 +78,9 @@ class FigurePanel(QWidget):
         self.canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.canvas.setMinimumSize(150, 120)
         self.toolbar = NavigationToolbar2QT(self.canvas, self)
-        self.layout_.addWidget(self.toolbar)
-        self.layout_.addWidget(self.canvas)
+        self.toolbar.setVisible(True)
+        self.layout_.addWidget(self.toolbar, 0)
+        self.layout_.addWidget(self.canvas, 1)
         # keep references alive: mpl_connect does not keep the callback object itself alive
         self._draggable_cbars = [DraggableColorbar(ax._colorbar) for ax in fig.axes if hasattr(ax, '_colorbar')]
         for draggable in self._draggable_cbars:
@@ -256,7 +257,7 @@ class _BrightnessPanel:
         pd, fac = self.pd, self.fac
         self.cam_ind = _camera_groups(pd)
         n_row, n_col = _grid_shape(len(self.cam_ind))
-        gs = subspec.subgridspec(n_row, n_col, hspace=0.05, wspace=0.10)
+        gs = subspec.subgridspec(n_row, n_col, hspace=0.05, wspace=0.06)
         colors = 'k', 'b', 'g'
         dmin, dmax = self.limits
         self.art = []
@@ -503,7 +504,7 @@ class ReconstructionView(FigureCanvas):
     """
 
     def __init__(self, parent=None, cmap='inferno'):
-        self.figure = Figure(figsize=(9, 4.5), layout='constrained')
+        self.figure = Figure(figsize=(9, 4.5))
         super().__init__(self.figure)
         self.setParent(parent)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -583,10 +584,7 @@ class ReconstructionView(FigureCanvas):
             if self.plot_vmax_cfg is not None:
                 self.plot_vmax_cfg *= self.gfact
         self._build()
-        self.show_frame(0)        # fills the titles, so the layout solve makes room for them
-        self._freeze_layout()
-        self._background = None
-        self.draw()
+        self.show_frame(0)        # fills the titles
 
     def frame_arrays(self, frame):
         """(time, G, data, retro, error) for a slider frame."""
@@ -610,14 +608,7 @@ class ReconstructionView(FigureCanvas):
         fig = self.figure
         fig.clear()
         fig.patch.set_facecolor('white')
-        # tighter than constrained layout's default padding: this is a compact embedded
-        # panel, not a full-page figure. get_layout_engine() is matplotlib >= 3.6;
-        # set_constrained_layout_pads is the older, still-supported equivalent.
-        pads = dict(w_pad=0.02, h_pad=0.02, wspace=0.02, hspace=0.02)
-        if hasattr(fig, 'get_layout_engine'):
-            fig.get_layout_engine().set(**pads)
-        else:
-            fig.set_constrained_layout_pads(**pads)
+        fig.subplots_adjust(left=0.06, right=0.985, bottom=0.12, top=0.9, wspace=0.16)
         gs = fig.add_gridspec(1, 2, width_ratios=[1.4, 1])
         self.brightness = None
         if self.plot_rec:
