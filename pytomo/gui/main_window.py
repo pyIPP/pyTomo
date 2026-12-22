@@ -538,6 +538,7 @@ class MainWindow(QMainWindow):
         self.horizontalLayout_solver_1.addWidget(self.ratioSolversLabel)
         self.chooseRatioSolver = QComboBox(self.tab_widget_solve)
         self.chooseRatioSolver.addItem('None', 'none')
+        self.chooseRatioSolver.addItem('Joint (exact, SVD2)', 'joint')
         self.chooseRatioSolver.addItem('SVD2 decomposition', 'svd2')
         self.chooseRatioSolver.addItem('QR decomposition', 'qr')
 

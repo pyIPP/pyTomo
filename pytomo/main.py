@@ -433,6 +433,10 @@ def pre_calibrate(tokamak, inputs, solver,ifishmax, data, error,
         return [1,]
 
 
+    if solver == 'joint':
+        return joint_calibration(tokamak, inputs, data, error, data_all, error_all, tvec, dets,
+                                 Tmat, normData, progress=progress)
+
     G0,retro_fit,lam = presolve(tokamak, data, error, tvec, Tmat, dets,  normData,
                       regularization, ifishmax,inputs,solver,inputs['rapid_blocks'], progress=progress)
  
@@ -479,13 +483,79 @@ def pre_calibrate(tokamak, inputs, solver,ifishmax, data, error,
 
 
 
+def joint_calibration(tokamak, inputs, data, error, data_all, error_all, tvec, dets,
+                      Tmat, normData, progress=None):
+    """
+    Relative calibration of the cameras estimated jointly with the emissivity
+    (core.self_calibration): the factors minimize the regularized misfit of the SVD2
+    presolve summed over all time slices, with the emissivity eliminated exactly.
+    A few outer iterations update lambda and the minimum-Fisher weights for the corrected
+    data. data, error, data_all and error_all are corrected in place.
+
+    Options (inputs): calib_iter (outer iterations, default 3), calib_prior (expected
+    relative spread of the calibration, default 0.3, inf for no prior).
+
+    :return array: calibration factors of all cameras, nominal calibration included
+    """
+    from pytomo.core.self_calibration import camera_of_channel, solve_calibration
+
+    Ndets = tokamak.Ndets
+    ncam = len(tokamak.dets_index)
+    cam = camera_of_channel(tokamak.dets_index, dets)
+    active = np.zeros(ncam + 1, bool)                     # last index: channels in no camera
+    active[np.unique(cam[cam >= 0])] = True
+    names = list(tokamak.detectors_dict.keys())
+    n_iter = int(inputs.get('calib_iter', 3))
+    prior = float(inputs.get('calib_prior', 0.3))
+
+    s = np.ones(ncam + 1)
+    sigma = np.zeros(ncam + 1)
+    for it in range(n_iter):
+        row = s[np.where(cam < 0, ncam, cam)][:, None]
+        stats = {'cam': cam, 'ncam': ncam}
+        presolve(tokamak, data*row, error*row, tvec, Tmat, dets, normData, inputs['regularization'],
+                 inputs['ifishmax'], inputs, 'svd2', inputs['rapid_blocks'],
+                 progress=progress if it == 0 else None, calib_stats=stats)
+        ds, sigma, chi2 = solve_calibration(stats['K'], active, s, prior, stats['ndata'])
+        s *= ds
+        s[active] /= np.exp(np.mean(np.log(np.abs(s[active]))))   # geometric mean 1
+        print('Self-calibration, iteration %d: misfit/ndata = %.3g, max change %.2f%%'
+              % (it + 1, chi2, 100*np.abs(ds[active] - 1).max()))
+        if np.abs(ds[active] - 1).max() < 1e-3:
+            break
+
+    for k in np.where(active[:ncam])[0]:
+        name = names[k] if k < len(names) else str(k)
+        print('   %-12s %.3f +- %.3f' % (name, s[k], s[k]*sigma[k]))
+
+    calib = s[:ncam]
+    new_calib = np.ones(Ndets)
+    new_calib[:ncam] = calib
+    if len(new_calib) == len(tokamak.get_calb()):
+        new_calib *= tokamak.get_calb()
+
+    for k in np.where(active[:ncam])[0]:
+        ind = tokamak.dets_index[k]
+        dind = np.isin(dets, ind)
+        data[dind] *= calib[k]
+        error[dind] *= calib[k]
+        data_all[ind] *= calib[k]
+        error_all[ind] *= calib[k]
+
+    return new_calib
+
+
+
 def presolve(tokamak, data, error, tvec, Tmat, dets,  normData,
-             regularization,ifishmax, inputs, solver,rapid_blocks,G0=None, progress=None):
+             regularization,ifishmax, inputs, solver,rapid_blocks,G0=None, progress=None,
+             calib_stats=None):
     """
     Initial guess of the emissivity (for background removal and rotation tomography).
 
     :param str solver:  presolver, 'none' (scaled initial profile), 'svd2' or 'qr'
     :param object progress: optional GUI IterateProgress, moved by run_parallel while it solves
+    :param dict calib_stats: if given ('cam', 'ncam' as in core.self_calibration), the
+        camera self-calibration terms of all blocks are summed into it (K, ndata)
 
     :param array data:      Measured data
     :param array error:     Expected errors of data
@@ -501,6 +571,9 @@ def presolve(tokamak, data, error, tvec, Tmat, dets,  normData,
     inputs = inputs.copy()
     inputs['regularization'] = regularization
     inputs['postprocessing'] = False
+    inputs['calib_cam'] = inputs['calib_ncam'] = None
+    if calib_stats is not None:
+        inputs['calib_cam'], inputs['calib_ncam'] = calib_stats['cam'], calib_stats['ncam']
     nx = tokamak.nx
     ny = tokamak.ny
     tsteps = len(tvec)
@@ -541,6 +614,9 @@ def presolve(tokamak, data, error, tvec, Tmat, dets,  normData,
             G0 = np.concatenate([d['g'] for d in out],0).T
         lam0 = np.concatenate([d['lam0'] for d in out],0)
         retro = np.concatenate([d['retro'] for d in out],0)
+        if calib_stats is not None:
+            for key in ('K', 'ndata'):
+                calib_stats[key] = sum(d['calib'][key] for d in out)
 
         gc.collect()
         sys.stdout.write("\r PRESOLVE DONE\n")
@@ -611,11 +687,15 @@ def main_cycle(input):
     lam0 = np.median(lam0)
     output = {}
 
+    calib_stats = None
+    if inputs.get('calib_cam') is not None:   # camera self-calibration (pre_calibrate)
+        calib_stats = {'cam': inputs['calib_cam'], 'ncam': inputs['calib_ncam']}
+
     if solver in ('svd2', 'qr'):
         from pytomo.core.linear_methods import linear_methods
         tvec, g , chi2, lam0,retro,bnd,SigmaGsample  =  linear_methods(tokamak,inputs,
                 data, error, tvec, Tmat,dets, normData, G0,  reg_params, boundary,regularization,
-                solver,  True,_ifishmax, _postprocessing)
+                solver,  True,_ifishmax, _postprocessing, calib_stats=calib_stats)
     elif solver == 'phantom':  # no inversion, return the phantom (testing of the postprocessing)
         if (G0.shape[-1] == 1 and  len(tvec)!= 1) or G0.ndim == 1:
             g = np.tile(G0, (1,len(tvec)))
@@ -637,6 +717,8 @@ def main_cycle(input):
         if SigmaGsample is not None:
             SigmaGsample = tokamak.Transform*SigmaGsample
 
+    if calib_stats is not None and 'K' in calib_stats:
+        output['calib'] = {k: calib_stats[k] for k in ('K', 'ndata')}
     output['g'] = g.T
     if SigmaGsample is not None:
         output['g_samples'] = SigmaGsample.T[None]

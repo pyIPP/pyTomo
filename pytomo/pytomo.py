@@ -117,9 +117,9 @@ def loadSetting( Reload = False):
     :var bool gui:       Start graphical interface
     :var bool reconstruct:  Perform tomographic reconstruction
     :var int solver: Used main solver for tomography, 0 - MFI, 1 - Rapid MFI, 2 - Fast SVD,3 -Faster SVD, 4 - QR, 5 - GEV, 6 - GSVD, 7 - None
-    :var int ratiosolver: Used abel like solver for determination of ratio of dets, 0 - None, 1 - Rapid MFI, 2 - Fast SVD, 3 - Faster SVD, 4 - Faster SVD, 5 - QR, 6 - GEV,  7 - small resolution
+    :var str ratiosolver: Self-calibration of the camera ratios: 'none' (default: nominal or nearest stored calibration), 'joint' (factors solved jointly with the emissivity), 'svd2' or 'qr' (one-pass regression on the presolve retrofit)
     :var bool rem_back: Remove "background" -- the first timeslices of the reconstruction
-    :var bool positive_constrain:  exact non-negative solution inside the boundary
+    :var bool positive_constrain:  non-negative solution inside the boundary (penalty on negative values in the SVD2 subspace)
     """
 
 

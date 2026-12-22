@@ -12,7 +12,7 @@ wrong_dets_defined = []
 # Descriptive names of the algorithm options. Configs and command lines must use these
 # names; the old positional numeric codes are no longer accepted (see option_name below).
 SOLVERS = ('svd2', 'qr', 'phantom')  # 'phantom': no inversion, returns the phantom (testing)
-RATIOSOLVERS = ('none', 'svd2', 'qr')
+RATIOSOLVERS = ('none', 'joint', 'svd2', 'qr')  # 'joint': core.self_calibration
 REGULARIZATIONS = ('mfi_iso', 'mfi_aniso', 'mdiff_iso', 'mdiff_aniso',
                    'max_entropy', 'mngr_iso', 'mngr_aniso', 'imgesson')
 REGULARIZATION_LABELS = ('Isotropic MFI', 'Anisotropic MFI', 'Isotropic MDIFF', 'Anisotropic MDIFF',

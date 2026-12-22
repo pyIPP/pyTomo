@@ -1322,11 +1322,27 @@ class _ProgressMeter:
         sys.stderr.write('\r')
 
 
+def _terminate_pool(pool, timeout=10.):
+    """pool.terminate(), but never blocking the caller for more than `timeout` seconds.
+    Terminating can hang inside CPython's Pool (it joins a task-feeder thread that may be
+    blocked writing into a pipe no worker reads any more); a GUI Stop must still return.
+    terminate() kills the workers before that join, so a pool given up on here has no
+    process left running, only a stuck thread. terminate() is also the pool's exit
+    finalizer, which runs only once, so interpreter shutdown does not hang on it again."""
+    import threading
+    t = threading.Thread(target=pool.terminate, name='pool-terminate', daemon=True)
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        print('Warning: the worker pool did not shut down cleanly within %gs; '
+              'its worker processes were killed, continuing' % timeout)
+
+
 def run_parallel(func, tasks, n_workers=1, progress=None, desc='', weight=1):
     """Apply `func` to every task, in a pool of `n_workers` processes (in this process if
     `n_workers` <= 1), with a progress meter that moves while the tasks run.
 
-    Every task is dispatched on its own, at most 2*n_workers at a time, and completed tasks
+    Every task is dispatched on its own, at most one per worker at a time, and completed tasks
     are collected as they finish; a task reports progress from inside itself with
     `report_progress` (linear_methods does so after every minimum-Fisher iteration). So
     progress advances gradually, not only once all of the tasks are done. Both the
@@ -1376,13 +1392,20 @@ def run_parallel(func, tasks, n_workers=1, progress=None, desc='', weight=1):
             return results
 
         counter = multiprocessing.Value('d', 0.0)
-        pool = multiprocessing.Pool(min(n_workers, n_tasks), initializer=_init_worker, initargs=(counter,))
+        n_workers = min(n_workers, n_tasks)
+        pool = multiprocessing.Pool(n_workers, initializer=_init_worker, initargs=(counter,))
+        terminated = False
         try:
             todo = iter(range(n_tasks))
             pending = {}
+            # At most one task per worker: a task is handed over only when a worker is free
+            # to read it. A task carries the whole geometry matrix, so any extra queued one
+            # filled the pipe and blocked the pool's task-feeder thread mid-write; once Stop
+            # killed the workers nothing read that pipe again, and Pool.terminate(), which
+            # joins the feeder, hung forever (GUI stuck at STOPPING...).
             for i in todo:
                 pending[i] = pool.apply_async(func, (tasks[i],))
-                if len(pending) >= 2 * n_workers:
+                if len(pending) >= n_workers:
                     break
             n_done = 0
             while pending:
@@ -1400,10 +1423,12 @@ def run_parallel(func, tasks, n_workers=1, progress=None, desc='', weight=1):
                 meter.update(max(counter.value, n_done))
             pool.close()
         except BaseException:
-            pool.terminate()     # Stop or a failed task: do not leave workers running
+            _terminate_pool(pool)   # Stop or a failed task: do not leave workers running
+            terminated = True
             raise
         finally:
-            pool.join()
+            if not terminated:
+                pool.join()
         return results
     finally:
         meter.close()

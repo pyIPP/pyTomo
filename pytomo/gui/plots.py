@@ -325,17 +325,13 @@ class _BrightnessPanel:
         ax.xaxis.set_major_locator(MaxNLocator(10))
         ax.yaxis.set_minor_locator(AutoMinorLocator())
         ax.xaxis.set_minor_locator(AutoMinorLocator())
-        # one colour per camera, so a bolometer's ~100 channels stay readable
         cam_ind = _camera_groups(pd)
-        colors = ['C%d' % (i % 10) for i in range(max(len(cam_ind), 1))]
         self.cam_bands = []
         for i, (cam, inds) in enumerate(cam_ind.items()):
             lo, hi = np.min(np.hstack(inds)) - .5, np.max(np.hstack(inds)) + .5
             if i:
                 ax.axvline(x=lo, ls='--', c='0.7', lw=.8, zorder=0)
-            if i % 2:
-                ax.axvspan(lo, hi, color='0.93', zorder=-1)   # alternate shading per camera
-            self.cam_bands.append((cam, np.hstack(inds), colors[i]))
+            self.cam_bands.append((cam, np.hstack(inds), 'b'))
 
         self.errorbar_good, self.errorbar_bad, self.retro_points = [], [], []
         for cam, inds, color in self.cam_bands:
@@ -541,6 +537,9 @@ class ReconstructionView(FigureCanvas):
         # chi2 is already reduced (main.py: norm((retro-data)/error)**2 / n_finite), so this
         # is chi2/n, not the raw sum
         self.chi2 = np.asarray(results['chi2']) if 'chi2' in results else None
+        # normalised regularisation coefficient, one per time slice (main.py)
+        self.lam = np.atleast_1d(np.asarray(results['lam0'], dtype=float)) \
+            if results.get('lam0') is not None else None
         plot_rec = results.get('plot_rec', {})
         self.plot_rec = plot_rec
         if plot_rec:
@@ -689,7 +688,7 @@ class ReconstructionView(FigureCanvas):
         # the brightness side is either _BrightnessPanel's grid of camera axes or, without
         # plot_rec, the single overview axes: title whichever is at the top left
         self.data_title = (self.brightness.axes[0] if self.brightness is not None else ax_b) \
-            .set_title('', animated=True, loc='left', fontsize=9)
+            .set_title('', animated=True, loc='left', fontsize=12)
 
         self._artists = [self.im, self.l_vessel, self.l_bnd, self.l_core, self.l_sol, self.title,
                          self.data_title, self.cbar.ax]
@@ -767,7 +766,12 @@ class ReconstructionView(FigureCanvas):
         self.title.set_text('%s  %s' % (self.tokamak_name, label))
         if self.chi2 is not None:
             chi2n = np.nanmean(self.chi2) if frame == 0 else self.chi2[self._contour_index(frame)]
-            self.data_title.set_text(r'#%s, %s, $\chi^2$/n=%.3g' % (self.shot, label, chi2n))
+            txt = r'#%s, %s, $\chi^2$/n=%.3g' % (self.shot, label, chi2n)
+            if self.lam is not None:
+                lam = np.nanmean(self.lam) if frame == 0 or self.lam.size == 1 \
+                    else self.lam[min(self._contour_index(frame), self.lam.size - 1)]
+                txt += r', $\lambda$=%.3g' % lam
+            self.data_title.set_text(txt)
         return stale
 
     def show_frame(self, frame):

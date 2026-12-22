@@ -157,20 +157,23 @@ np.sqrt(max(data))
                          name, norm, sigma, min_error, path,t_name)
 
         #if self.mds_server is string, connect to it, else assume that a MDS connection was provided
+        # self.MDSconn is never None after this point: fail here, with the reason, instead of
+        # letting the loaders crash later on a None connection
         if isinstance(self.mds_server,str):
-            try:
-                import threading
-                P = threading.Thread(target=self.connect_mdsplus )
-                P.start()
-                P.join(timeout=2)
-                if self.MDSconn is None:
-                    raise TimeoutError
-                print('MDSplus connected')
-            except TimeoutError:
-                print('MDS connection with server "%s" was not established'%self.mds_server) 
-                self.MDSconn = None
+            import threading
+            self._mds_error = None
+            P = threading.Thread(target=self.connect_mdsplus, daemon=True)
+            P.start()
+            P.join(timeout=2)
+            if self.MDSconn is None:
+                reason = repr(self._mds_error) if self._mds_error is not None else 'timed out after 2 s'
+                raise ConnectionError('MDSplus connection to "%s" failed (%s); DIII-D %s data cannot be loaded'
+                                      % (self.mds_server, reason, input_diagn))
+            print('MDSplus connected')
         else:
             self.MDSconn = self.mds_server
+        if self.MDSconn is None:
+            raise ConnectionError('No MDSplus connection was provided for DIII-D %s data' % input_diagn)
 
         if input_diagn == 'SXR':
             self.SXR(fast_data,toroidal=False)
@@ -213,7 +216,10 @@ np.sqrt(max(data))
     def connect_mdsplus(self):
         import MDSplus as mds
         self.MDSconn = None
-        self.MDSconn = mds.Connection(self.mds_server ) 
+        try:
+            self.MDSconn = mds.Connection(self.mds_server)
+        except Exception as e:  # reported by __init__ in the main thread
+            self._mds_error = e
     
     def SXR(self, fast_data=False,toroidal=False):
         
