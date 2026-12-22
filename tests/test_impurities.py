@@ -50,7 +50,7 @@ def test_plots_and_outputs(case):
     GUI draws its own from the returned state."""
     tok, results = case
     inputs = default_inputs(plot_all=True)
-    s = imp_analysis((inputs, tok, None, results))
+    s = imp_analysis(dict(inputs=inputs, tokamak=tok, progress=None, results=results))
     fig = Figure()
     impurity_slice(s, fig, 3)
     assert len(fig.axes) == 3 and 'time %.3fs' % s['tvec'][3] in fig.axes[1].texts[0].get_text()
@@ -62,7 +62,7 @@ def test_plots_and_outputs(case):
         assert not os.path.exists(os.path.join(tok.tmp_folder, f)), f
 
     inputs = default_inputs(plot_all=True, enable_output=True, output_type='png')
-    imp_analysis((inputs, tok, None, results))
+    imp_analysis(dict(inputs=inputs, tokamak=tok, progress=None, results=results))
     out = inputs['output_path']
     for f in ('impurities_0011_%d.png' % tok.shot, 'impurities_2D_%d.png' % tok.shot):
         assert os.path.exists(os.path.join(out, f)), f
@@ -73,7 +73,7 @@ def test_exported_slices_differ(case):
     stale artist would silently export the same profile n times."""
     tok, results = case
     inputs = default_inputs(plot_all=True, enable_output=True, output_type='png')
-    imp_analysis((inputs, tok, None, results))
+    imp_analysis(dict(inputs=inputs, tokamak=tok, progress=None, results=results))
     out = inputs['output_path']
     sizes = {os.path.getsize(os.path.join(out, 'impurities_%.4d_%d.png' % (it, tok.shot)))
              for it in range(len(results['tvec']))}

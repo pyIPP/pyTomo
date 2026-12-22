@@ -312,7 +312,10 @@ def imp_analysis(input_data):
     """Impurity analysis after a reconstruction with postprocessing: saves the profiles
     (tmp folder) and the plots (all slices with plot_all); returns the state for the GUI."""
     print('Impurity analysis...')
-    inputs, tokamak, progress, results = input_data
+    inputs = input_data['inputs']
+    tokamak = input_data['tokamak']
+    progress = input_data['progress']
+    results = input_data['results']
     state = impurity_analysis(results, tokamak, inputs)
     if state is None:
         return None

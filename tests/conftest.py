@@ -114,7 +114,7 @@ def reconstruct(tok, inputs=None, **kw):
     inputs['tokamak_tmp'] = tok
     config.wrong_dets_pref = np.array([], dtype=int)
     np.random.seed(0)
-    _, _, _, output = tomography(inputs, tok)
+    output = tomography(inputs, tok)['results']
     return inputs, output
 
 

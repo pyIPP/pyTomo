@@ -231,9 +231,9 @@ class pytomo_class:
         tok.prepare_tokamak()
          
         from pytomo.main import tomography
-        inputs, tokamak, progress, output = tomography(self.inputs, tok)
+        run_data = tomography(self.inputs, tok)
 
-        return  tokamak, output
+        return run_data['tokamak'], run_data['results']
     
     def fast_plot(self, output, output_path = None):
         from make_graphs import make_graphs
@@ -646,7 +646,7 @@ def startCUI(inputs, tok):
         
         if inputs['plot_svd'] :
             from pytomo.make_graphs import make_svd
-            make_svd(*output)
+            make_svd(output)
         
         if inputs['asymmetry']:
             from pytomo.analysis.asymmetries import EvalAsymmetry

@@ -399,7 +399,7 @@ def tomography(inputs, tokamak, progress = None):
         f.write('%d %d %.5f %.5f %.5f %.5f\n'%(tokamak.nx,tokamak.ny, dif ,dif2, dif3,dif4  ))
         
 
-    return inputs, tokamak, progress,output
+    return {'inputs': inputs, 'tokamak': tokamak, 'progress': progress, 'results': output}
 
 
 

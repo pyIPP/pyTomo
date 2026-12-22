@@ -305,7 +305,10 @@ def EvalAsymmetry(input_data):
     """Asymmetry analysis after a reconstruction: saves the profiles (tmp folder) and, with
     plot_all, the plots; returns the state for the GUI (asymmetry_slice / asymmetry_overview)."""
     print('EvalAsymmetry')
-    inputs, tokamak, progress, results = input_data
+    inputs = input_data['inputs']
+    tokamak = input_data['tokamak']
+    progress = input_data['progress']
+    results = input_data['results']
     state = asymmetry_analysis(results, tokamak, inputs)
     tvec, tmp = state['tvec'], tokamak.tmp_folder
     np.savez_compressed(tmp + '/asym_data_%d_%.3f' % (tokamak.shot, np.mean(tvec)), tvec=tvec,

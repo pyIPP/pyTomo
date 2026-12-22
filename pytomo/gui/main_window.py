@@ -1402,7 +1402,7 @@ class MainWindow(QMainWindow):
         except RuntimeError as e:
             QMessageBox.warning(self, "Can't save movie", str(e), QMessageBox.StandardButton.Ok)
 
-    def updateUi(self, output_list = []):
+    def updateUi(self, output_list = None):
         """
         Refresh previews in GUI
         """
@@ -1410,24 +1410,24 @@ class MainWindow(QMainWindow):
         self.progress = self.thread.progress   # used to control progressBar !!!
         self.actual_frame = 0
         tsteps = self.setting.get('tsteps', 2)
-        if len(output_list):
-            self.results = output_list[3]
+        if output_list:
+            self.results = output_list['results']
             self.rec_view.set_results(self.results, self.tokamak)
             self.enable_outputs(True)
             tsteps = self.rec_view.n_frames - 1
 
         # the embedded canvas shows every time slice, not only with plot_all
-        show = self.reconstruct and len(output_list) > 0 and tsteps > 1
+        show = self.reconstruct and output_list is not None and tsteps > 1
         for w in (self.slider_rec, self.slider_rec_spin):
             w.setMaximum(tsteps)
             w.setValue(0)
             w.setVisible(show)
         self.changeImage_rec(0)
 
-        svd = self.plot_svd and self.reconstruct and len(output_list) > 0 and tsteps > 1
+        svd = self.plot_svd and self.reconstruct and output_list is not None and tsteps > 1
         if svd:
             try:
-                make_svd(*output_list)
+                make_svd(output_list)
                 self.svd_view.set_results(svd_residual(self.results, self.tokamak), self.tokamak,
                                           symmetric=True)
             except Exception as e:
@@ -1690,7 +1690,7 @@ class MainThread(QThread):
     """
     newValue = Signal(int)
     failed = Signal(int)
-    output = Signal(tuple)
+    output = Signal(dict)
 
     
     
@@ -1741,7 +1741,7 @@ class MainThread(QThread):
             make_graphs(output_list, False)        # gnuplot can plot in separated thread
             self.progress.iterateStep()
             if self.parent.plot_svd:
-                make_graphs(list(output_list), True)
+                make_graphs(output_list, True)
                 self.progress.iterateStep()
 
 

@@ -191,7 +191,7 @@ def test_saved_profiles_file(d3d_sxr):
     tmp = inp['tmp_folder']
     for f in glob.glob(os.path.join(tmp, 'Emissivity_*.npz')):
         os.remove(f)
-    make_graphs((inp, tok, None, out))
+    make_graphs(dict(inputs=inp, tokamak=tok, progress=None, results=out))
     files = glob.glob(os.path.join(tmp, 'Emissivity_*%d.npz' % tok.shot))
     assert len(files) == 1
     d = np.load(files[0], allow_pickle=True)

@@ -123,7 +123,10 @@ def make_graphs(input_data, plot_svd = False):
      
     global inputs, tokamak, plot_details, my_cmap
 
-    inputs, tokamak, progress,results = input_data
+    inputs = input_data['inputs']
+    tokamak = input_data['tokamak']
+    progress = input_data['progress']
+    results = input_data['results']
     output_path = inputs['output_path']
 
     tmp_folder = inputs['tmp_folder']
@@ -1569,7 +1572,11 @@ def matplotlib_image(params):
         pass
 
 
-def make_svd(inputs, tokamak,progress,results ):
+def make_svd(run_data):
+    inputs = run_data['inputs']
+    tokamak = run_data['tokamak']
+    progress = run_data['progress']
+    results = run_data['results']
     """
     Create subplots from first N modes of SVD and its time evolution
     """
@@ -1890,7 +1897,10 @@ def postprocessing_plot(input_data):
     global inputs, tokamak, plot_details, my_cmap
     
 
-    inputs, tokamak, progress,results = input_data
+    inputs = input_data['inputs']
+    tokamak = input_data['tokamak']
+    progress = input_data['progress']
+    results = input_data['results']
 
     print('PLOTTING postprocessing ..')
     tmp_folder = inputs['tmp_folder']
@@ -2384,7 +2394,10 @@ def CalcPoloidalModeSpectrum(input_data):
     #-m number spectrogram
 
 
-    inputs, tokamak,progress,results = input_data
+    inputs = input_data['inputs']
+    tokamak = input_data['tokamak']
+    progress = input_data['progress']
+    results = input_data['results']
     
     global plot_details 
 

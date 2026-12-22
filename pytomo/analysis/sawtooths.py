@@ -241,7 +241,10 @@ def sawtooths_detection(input_data, threshold=None):
     and the crash times / inversion radii. Returns the analysis state, which can be
     re-plotted with another threshold by `plot_sawtooths` (GUI slider)."""
     print('============== Sawtooths detection ===========')
-    inputs, tokamak, progress, results = input_data
+    inputs = input_data['inputs']
+    tokamak = input_data['tokamak']
+    progress = input_data['progress']
+    results = input_data['results']
     tmp_folder = inputs['tmp_folder']
     state = sawtooth_analysis(results, tokamak, sawtooth_parameters(inputs))
     if threshold is not None:
