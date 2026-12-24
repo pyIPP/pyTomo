@@ -7,7 +7,7 @@ import numpy as np
 from scipy.ndimage import map_coordinates
 from scipy.interpolate import (UnivariateSpline, interp1d, InterpolatedUnivariateSpline,
                                LinearNDInterpolator)
-import sys,os
+import os
 from scipy import integrate
 
 
@@ -89,17 +89,9 @@ class equ_map:
 
     def Open(self, shot=None, diag='EQDSK', exp='DIII-D',ed=0):
 
-        """
-        Input
-        ---------
-        shot: int
-            shot number
-        diag: str
-            diagnsotics used for mapping (EQI, EQH, ...)
-        exp: str
-            experiment (AUGD)
-        ed:  int
-            edition
+        """Initialize the equilibrium mapping from the loaded EQDSK data.
+
+        Set the time and spatial grids and return the equilibrium-open status.
         """
         self.system = diag
         try:
@@ -271,27 +263,10 @@ class equ_map:
     def rho2rho(self, rho_in, t_in=None, \
                coord_in='rho_pol', coord_out='rho_tor', extrapolate=False):
 
-        """Mapping from/to rho_pol, rho_tor, r_V, rho_V, Psi, r_a
-        r_V is the STRAHL-like radial coordinate
+        """Convert radial coordinates from coord_in to coord_out at times t_in.
 
-        Input
-        ----------
-        t_in : float or 1darray
-            time
-        rho_in : float, ndarray
-            radial coordinates, 1D (time constant) or 2D+ (time variable) of size (nt,nx,...)
-        coord_in:  str ['rho_pol', 'rho_tor' ,'rho_V', 'r_V', 'Psi','r_a','Psi_N']
-            input coordinate label
-        coord_out: str ['rho_pol', 'rho_tor' ,'rho_V', 'r_V', 'Psi','r_a','Psi_N']
-            output coordinate label
-        extrapolate: bool
-            extrapolate rho_tor, r_V outside the separatrix
-
-        Output
-        -------
-        rho : 2d+ array (nt, nr, ...)
-        converted radial coordinate
-
+        Accept a shared radial grid or time-dependent coordinates. Set extrapolate
+        to allow supported mappings beyond the separatrix.
         """
 
         if not self.eq_open:
@@ -440,28 +415,9 @@ class equ_map:
         return rho_output
     def rz2brzt(self, r_in, z_in, t_in=None):
 
-        """calculates Br, Bz, Bt profiles
+        """Interpolate the radial, vertical and toroidal magnetic field at R and Z.
 
-        Input
-        ----------
-        r_in : ndarray
-            R coordinates
-            1D, size(nr_in) or 2D, size (nt, nr_in)
-        z_in : ndarray
-            Z coordinates
-            1D, size(nz_in) or 2D, size (nt, nz_in)
-        t_in : float or 1darray
-            time
-
-        Output
-        -------
-        interpBr : ndarray
-            profile of Br on the grid
-        interpBz : ndarray
-            profile of Bz on the grid
-        interpBt : ndarray
-            profile of Bt on the grid
-
+        Return (Br, Bz, Bt) at times t_in.
         """
 
         if not self.eq_open:
@@ -532,29 +488,10 @@ class equ_map:
 
     def rz2rho(self, r_in, z_in, t_in=None, coord_out='rho_pol', extrapolate=True):
 
-        """Equilibrium mapping routine, map from R,Z -> rho (pol,tor,r_V,...)
-           Fast for a large number of points
+        """Map R and Z points to the radial coordinate named by coord_out.
 
-        Input
-        ----------
-        t_in : float or 1darray
-            time
-        r_in : ndarray
-            R coordinates
-            1D (time constant) or 2D+ (time variable) of size (nt,nx,...)
-        z_in : ndarray
-            Z coordinates
-            1D (time constant) or 2D+ (time variable) of size (nt,nx,...)
-        coord_out: str
-            mapped coordinates - rho_pol,  rho_tor, r_V, rho_V, Psi
-        extrapolate: bool
-            extrapolate coordinates (like rho_tor) for values larger than 1
-
-        Output
-        -------
-        rho : 2D+ array (nt,nx,...)
-        Magnetics flux coordinates of the points
-
+        Use t_in for the evaluation times. Set extrapolate to allow supported
+        coordinate mappings outside the separatrix.
         """
 
         if not self.eq_open:
@@ -612,130 +549,10 @@ class equ_map:
 
     def rho2rz(self, rho_in, t_in=None, coord_in='rho_pol', all_lines=False):
 
-        """Get R, Z coordinates of a flux surfaces contours
+        """Return R and Z contours for the requested radial surfaces and times.
 
-        Input
-        ----------
-
-        t_in : float or 1darray
-            time
-        rho_in : 1darray,float
-            rho coordinates of the searched flux surfaces
-        coord_in: str
-            mapped coordinates - rho_pol or rho_tor
-        all_lines: bool:
-            True - return all countours , False - return longest contour
-
-        Output
-        -------
-        rho : array of lists of arrays [npoinst,2]
-            list of times containg list of surfaces for different rho 
-            and every surface is decribed by 2d array [R,Z]
-
-        """
-
-        if not self.eq_open:
-            return
-
-        if t_in is None:
-            t_in = self.t_eq
-
-        tarr  = np.atleast_1d(t_in)
-        rhoin = np.atleast_1d(rho_in)
-
-        self._read_pfm()
-        self._read_scalars()
-
-        rho_in = self.rho2rho(rhoin, t_in=t_in, \
-                 coord_in=coord_in, coord_out='Psi', extrapolate=True )
-        
-        try:
-            import matplotlib._cntr as cntr
-        except: #slower option        
-            import matplotlib._contour as _contour
- 
-        nr = len(self.Rmesh)
-        nz = len(self.Zmesh)
-
-        R, Z = np.meshgrid(self.Rmesh, self.Zmesh)
-        Rsurf = np.empty(len(tarr), dtype='object')
-        zsurf = np.empty(len(tarr), dtype='object')
-   
-        unique_idx, idx =  self._get_nearest_index(tarr)
-        for i in unique_idx:
-            jt = np.where(idx == i)[0]
-
-            Flux = rho_in[jt[0]]
-
-# matplotlib's contour creation
- 
-            try: 
-                c = cntr.Cntr(R, Z, self.pfm[:nr, :nz, i].T)
-            except: #slower option  
-                gen = _contour.QuadContourGenerator(R, Z, self.pfm[:nr, :nz, i].T,np.bool_(Z*0), False, 0)
- 
-            Rs_t = []
-            zs_t = []
-
-            for jfl, fl in enumerate(Flux):
-                try:
-                    nlist = c.trace(level0=fl, level1=fl, nchunk=0)
-                    nlist = nlist[:len(nlist)/2]
-                except: #slower option  
-                    nlist = gen.create_contour(fl)
-
-                j_ctrs = len(nlist)
-                if j_ctrs == 0:
-                    if fl == self.psi0[i]:
-                        Rs_t.append(np.atleast_1d(self.ssq['Rmag'][i]))
-                        zs_t.append(np.atleast_1d(self.ssq['Zmag'][i]))
-                    else:
-                        Rs_t.append(np.zeros(1))
-                        zs_t.append(np.zeros(1))
-                    continue
-                elif all_lines: # for open field lines
-                    line = np.vstack([np.vstack(((np.nan,)*2, l)) for l in nlist[:j_ctrs]])[1:]
-                    
-                else:  #longest filed line 
-                    line = []
-                    for l in nlist[:j_ctrs]:
-                        if len(l) > len(line):
-                            line = l
-       
-                R_surf, z_surf = list(zip(*line))
-                R_surf = np.array(R_surf, dtype = np.float32)
-                z_surf = np.array(z_surf, dtype = np.float32)
-                if not all_lines:
-                    ind = (z_surf >= self.ssq['Zunt'][i])
-                    if len(ind) > 1:
-                        R_surf = R_surf[ind]
-                        z_surf = z_surf[ind]
-                Rs_t.append(R_surf)
-                zs_t.append(z_surf)
-   
-            for j in jt:f
-    def rho2rz(self, rho_in, t_in=None, coord_in='rho_pol', all_lines=False):
-
-        """Get R, Z coordinates of a flux surfaces contours
-
-        Input
-        ----------
-
-        t_in : float or 1darray
-            time
-        rho_in : 1darray,float
-            rho coordinates of the searched flux surfaces
-        coord_in: str
-            mapped coordinates - rho_pol or rho_tor
-        all_lines: bool:
-            True - return all countours , False - return longest contour
-
-        Output
-        -------
-        rho : array of lists of arrays [npoinst,2]
-            list of times containg list of surfaces for different rho 
-            and every surface is decribed by 2d array [R,Z]
-
+        Interpret rho_in in coord_in. With all_lines, include all contour segments
+        separated by NaNs. Otherwise use the longest contour. Return (Rsurf, zsurf).
         """
 
         if not self.eq_open:
@@ -826,53 +643,9 @@ class equ_map:
 
     def getQuantity(self, rho,var_name, t_in=None, coord_in='rho_pol'):
 
-        """Fast evaluation of any PFL quantity from in the equilibrium shotfile
+        """Interpolate equilibrium profile var_name at rho and times t_in.
 
-        Input
-        ----------
-        rho : ndarray
-            rho coordinates (rho_pol or rho_tor),
-            1D (time constant) or 2D+ (time variable) of size (nt,nx,...)
-        var_name: str\
-            name of the quantity, like
-
-            DIII-D
-                FFPRIM
-                PPRIME
-                PRES
-                FPOL
-                QPSI
-                QPSI_RT
-                RHOVN
-
-
-            AUG
-                Qpsi       q_value vs PFL
-                Bave       <B>vac
-                B2ave      <B^2>vac
-                Jpol       poloidal current,
-                dJpol      dJpol/dpsi
-                Pres       pressure
-                dPres      dPres/dpsi
-                Vol        plasma Volume
-                dVol       dVol/dpsi
-                Area       plasma Area
-                dArea      dArea/dpsi
-                FFP        ff'
-                Rinv       <1/R>
-                R2inv      <1/R^2>
-                FTRA       fraction of the trapped particles
-
-        t_in : 1darray
-            T coordinates, float, 1D (time constant)
-
-        coord_in:str
-            choose 'rho_tor',  'rho_pol', 'rho_V','Psi', 'r_V','r_a'
-
-        Output
-        -------
-        Quantity : 2d array
-         profile at times tin and positions rho
+        Interpret rho in coord_in and return the values on the requested grid.
         """
 
         if not self.eq_open:
@@ -886,7 +659,7 @@ class equ_map:
                           coord_out='Psi', extrapolate=True)
         nt = np.size(self.t_eq)
 
-        Qpsi = array([self.eqdsk[t][var_name] for t in self.times]).T
+        Qpsi = np.array([self.eqdsk[t][var_name] for t in self.times]).T
 
 
         var_out = np.zeros_like(Psi,dtype='single')
@@ -906,30 +679,10 @@ class equ_map:
 
 
     def cross_surf(self, rho=1, r_in=1.65, z_in=0, theta_in=0, t_in=None, coord_in='rho_pol'):
-        """
-        Computes intersections of a line with any flux surface.
+        """Find intersections of a line with the requested flux surfaces.
 
-        Input:
-        ----------
-        rho: float or 1d array, size(nx)
-            coordinate of the desired flux surface
-        t_in: float or 1darray
-            time point/array for the evaluation
-        r_in: float
-            R position of the point
-        z_in: float
-            z position of the point
-        theta_in: float
-            angle of the straight line with respect to horizontal-outward
-        coord_in:  str ['rho_pol', 'rho_tor' ,'rho_V', 'r_V', 'Psi','r_a']
-            input coordinate label
-
-        Output:
-        ----------
-        Rout: 3darray size(nt, nx, 2)
-            R-position of intersections
-        zout: 3darray size(nt, nx, 2)
-            z-position of intersections
+        The line passes through (r_in, z_in) at angle theta_in in radians.
+        Interpret rho in coord_in and return the R and Z intersections at t_in.
         """
 
         if not self.eq_open:
@@ -989,28 +742,10 @@ class equ_map:
 
     def rhoTheta2rz(self, rho, theta_in, t_in=None, coord_in='rho_pol', n_line=201):
 
-        """
-        This routine calculates the coordinates R, z of the intersections of
-        a ray starting at the magnetic axis with fluxsurfaces
-        at given values of some radial coordinate.
-        (slower than countours)
+        """Find R and Z on flux surfaces at angles measured from the magnetic axis.
 
-        Input:
-        ----------
-        rho: float or 1D array (nr) or nD array (nt,nr,...)
-            coordinate of the desired flux surface inside LCFS!
-        t_in: float or 1darray
-            time point/array for the evaluation
-
-        theta_in: float or 1D array n_theta
-            angle of the straight line with respect to horizontal-outward, in radians!!
-
-        coord_in:  str ['rho_pol', 'rho_tor' ,'rho_V', 'r_V', 'Psi','r_a']
-            input coordinate label
-
-        Output:
-        ----------
-        R,  z: 3d+ array size(nt, n_theta, nr,...)
+        Interpret rho in coord_in and theta_in in radians. Evaluate at t_in and
+        return (R, z). n_line controls the number of samples along each ray.
         """
 
         if not self.eq_open:
@@ -1089,25 +824,11 @@ class equ_map:
 
     def mag_theta_star(self, t_in, n_rho=400, n_theta=200, rz_grid=False ):
 
-        """
-        Computes theta star
+        """Compute the straight-field-line poloidal angle at t_in.
 
-        Input:
-        ----------
-        t_in: float
-            time point for the evaluation
-        n_rho: int
-            number of flux surfaces equaly spaced from 0 to 1 of rho_pol
-        n_theta: int
-            number of poloidal points
-        rz_grid: bool
-            evaluate theta star on the grid
-
-        Output:
-        ----------
-        R, z, theta: 3d arrays size(n_rho, n_theta)
-
-
+        Use n_rho radial surfaces and n_theta angular samples. With rz_grid, return
+        the angle on an R-Z grid; otherwise return it on the flux-surface grid.
+        Return (R, Z, theta_star).
         """
         rho = np.linspace(0, 1, n_rho+1)[1:]
         theta = np.linspace(0, 2*np.pi, n_theta, endpoint=False)
@@ -1174,7 +895,6 @@ class equ_map:
 if __name__ == "__main__":
     print('done')
 
-    from time import time
 
     import matplotlib.pylab as plt
 

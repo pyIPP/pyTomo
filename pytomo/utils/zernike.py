@@ -2,28 +2,13 @@
 Module defining the Zernike polynomials
 """
 
-import types
 import numpy as np
-from math import factorial
-from numpy.ma import masked_array
 #from pyoptools.misc.Poly2D import *
 
 def polar_array(Rmax=1.,DS=0.1, pr=1.):
-    """
-    Function that greates 2 square matrices one with rho, and the other with
-    theta, to be able to calculate functions using polar coordinates.
-    It is similar to the mgrid function.
+    """Return radius and angle arrays for a square grid.
 
-    Arguments:
-
-    Rmax
-        Limit the pupil area -Rmax<=X<=Rmax -Rmax<=Y<=Rmax
-    DS
-        Step between pixels
-    pr
-        Pupil radius. Used to normalize the pupil.
-
-    TODO: This function should be moved to a auxiliary functions module
+    Rmax sets the grid extent, DS the spacing and pr the normalization radius.
     """
 
     X,Y= np.mgrid[-Rmax:Rmax+DS:DS,-Rmax:Rmax+DS:DS]/pr
@@ -39,15 +24,9 @@ def polar_array(Rmax=1.,DS=0.1, pr=1.):
      
      
 def rnm(n,m, rho):
-    """
-    Make radial Zernike polynomial on coordinate grid **rho**.
-    @param [in] m Radial Zernike index
-    @param [in] n Azimuthal Zernike index
-    @param [in] rho Radial coordinate grid
-    @return Radial polynomial with identical shape as **rho**
-    
-    
-    http://www.univie.ac.at/nuhag-php/janssen/data/p156.pdf
+    """Evaluate the radial Zernike polynomial of order n and azimuthal index m on rho.
+
+    Return zeros when n and |m| have different parity.
     """
     m = abs(m)
     if (np.mod(n-m, 2) == 1):
@@ -81,28 +60,10 @@ def rnm(n,m, rho):
 
 
 def zernike(n,m,rho,theta,N):
-    """
-    Returns the an array with the Zernike polynomial evaluated in the rho and
-    theta
+    """Evaluate the normalized real Zernike mode at rho and theta by interpolation.
 
-    Arguments:
-
-
-    *n*
-        n order of the Zernike polynomial
-
-    *m*
-        m order of the Zernike polynomial
-
-    *rho*
-        Matrix containing the radial coordinates.
-
-    *theta*
-        Matrix containing the angular coordinates.
-
-    Note: For rho>1 the returned value is 0
-
-    Note: Values for rho<0 are silently returned as rho=0
+    Positive m uses cosine and negative m uses sine. The N argument is unused.
+    Interpolation clamps coordinates to the sampled radial and angular ranges.
     """
 
     
@@ -131,7 +92,7 @@ def zernike(n,m,rho,theta,N):
 
 
 
-from scipy.special import jn, jn_zeros, jnp_zeros, jv
+from scipy.special import jn, jn_zeros
 
 def bessel(n,m,rho,theta,N):
     #http://www.cl.cam.ac.uk/~jrh13/papers/bessel.pdf!!!!

@@ -4,8 +4,6 @@
 
 import numpy as np
 import MDSplus as mds
-from scipy.interpolate import interp1d
-from scipy.io import loadmat
 
 
 

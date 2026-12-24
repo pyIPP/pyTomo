@@ -3,12 +3,9 @@
 
 import os
 from numpy import *
-import matplotlib
 from scipy import sparse
-import sys
-from scipy.io import loadmat, savemat
+from scipy.io import loadmat
 #from matplotlib.pyplot import *
-from numpy.matlib import repmat
 from scipy.stats.mstats import mquantiles
 from pytomo import config
 from pytomo.core.phantom_generator import phantom_generator
@@ -203,8 +200,7 @@ class COMPASS(Tokamak):
                 del d
                 print("loading done")
             except:
-                from scipy import interpolate
-                from scipy.io import loadmat, savemat
+                from scipy.io import loadmat
                 d = list()
                 for i in ['SAA','SBA']:
                     print(i)
@@ -271,7 +267,6 @@ class COMPASS(Tokamak):
         self.virt_chord = 1
         self.expect_zero = True
         self.weight_power  = 4
-        self.allow_reflections = True
 
         self.boundary_full = loadtxt( self.geometry_path  +'/border_all.txt')
         self.boundary_simple = loadtxt( self.geometry_path  +'/border_simple.txt')
@@ -465,7 +460,6 @@ class COMPASS(Tokamak):
 
         center = array([-0.4491 ,  0.25]) # distorsion center
         self.cam_zoom = 1  # 4
-        self.pixel_zoom = 1 # 4
 
 
 
@@ -618,7 +612,7 @@ class COMPASS(Tokamak):
                 print("loading done")
             except:
 
-                from scipy.io import loadmat, savemat
+                from scipy.io import loadmat
                 d = list()
                 for i in ['BAC','BBN', 'BCC', 'BDN', 'BEC','BFC']:
                     print(i)

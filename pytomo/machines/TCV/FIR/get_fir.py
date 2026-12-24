@@ -12,7 +12,6 @@ import sys,os
 #print os.path.abspath('../../')
 #sys.path.append(os.path.abspath('../../'))
 #import tqdm
-from scipy.io import loadmat
 #BUG axuv_detectorpos
 #axuv_calc_los
 #axuv_get_calibration

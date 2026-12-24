@@ -10,7 +10,7 @@ parent_path = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.append(os.path.abspath(parent_path))
 sys.path.append(os.path.abspath(parent_path)+'/AXUV')
 from scipy.io import loadmat
-from pytomo.machines.TCV.AXUV.get_axuv import  axuv_calc_los,geometric_data_class,axuv_detectorpos
+from pytomo.machines.TCV.AXUV.get_axuv import  axuv_calc_los,axuv_detectorpos
 
 """
 python version of axuv_get_bolo.m

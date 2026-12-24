@@ -5,7 +5,7 @@
 
   
 
-import os,sys 
+import os 
 from collections import OrderedDict
 import numpy as np
 import matplotlib.pyplot as plt
@@ -15,7 +15,6 @@ from scipy.signal import fftconvolve, medfilt
 import time
 from multiprocessing import  cpu_count
 from multiprocessing.pool import Pool
-import numpy
 
 def savitzky_golay(y, window_size, order, deriv=0, rate=1,firstvals=None, lastvals=None):
     r"""Smooth (and optionally differentiate) data with a Savitzky-Golay filter.
@@ -94,35 +93,11 @@ def savitzky_golay(y, window_size, order, deriv=0, rate=1,firstvals=None, lastva
     return np.convolve( m[::-1], y, mode='valid')
 
 def smooth(x,window_len=11,window='hanning'):
-    """smooth the data using a window with requested size.
-    
-    This method is based on the convolution of a scaled window with the signal.
-    The signal is prepared by introducing reflected copies of the signal 
-    (with the window size) in both ends so that transient parts are minimized
-    in the begining and end part of the output signal.
-    
-    input:
-        x: the input signal 
-        window_len: the dimension of the smoothing window; should be an odd integer
-        window: the type of window from 'flat', 'hanning', 'hamming', 'bartlett', 'blackman'
-            flat window will produce a moving average smoothing.
+    """Smooth a one-dimensional array by convolving it with a normalized window.
 
-    output:
-        the smoothed signal
-        
-    example:
-
-    t=linspace(-2,2,0.1)
-    x=sin(t)+randn(len(t))*0.1
-    y=smooth(x)
-    
-    see also: 
-    
-    numpy.hanning, numpy.hamming, numpy.bartlett, numpy.blackman, numpy.convolve
-    scipy.signal.lfilter
- 
-    TODO: the window parameter could be the window itself if an array instead of a string
-    NOTE: length(output) != length(input), to correct this: return y[(window_len/2-1):-(window_len/2)] instead of just y.
+    Reflect the input at both ends. For window_len >= 3 the result has
+    len(x) + window_len - 1 samples. Use flat, hanning, hamming, bartlett
+    or blackman for window.
     """
 
     if x.ndim != 1:
@@ -189,8 +164,6 @@ def richardson_lucy(tmp):
     Performs a Richardson-Lucy deconvolution.
     """
     (img, psf, numiter,offset,relax) = tmp
-    import scipy.ndimage as nd
-    from scipy.signal import fftconvolve
     
 
     epsilon = 1e-8 
@@ -248,6 +221,8 @@ class loader_BOLO():
     dt = 0.001
     sigma = 0.00
     min_error = 0.02
+    # Select calculated or mds for the UDIV power source.
+    uvb_power_source = 'calculated'
     
     def __init__(self, shot, geometry_path, MDSconn):
         
@@ -322,6 +297,8 @@ class loader_BOLO():
         self.z_end  = {"U":ZU2,'L':ZL2}
         self.theta=   {"U":np.rad2deg(angleU),"L":np.rad2deg(angleL)}
         self.etendue = {}
+        
+        #it is actually 1/ etendue in cm^2!! without 4pi factor
         self.etendue['U'] = [3.0206e4,2.9034e4,2.8066e4,2.7273e4,2.6635e4,4.0340e4,\
         3.9855e4,3.9488e4,3.9235e4,3.9091e4,3.9055e4,3.9126e4,\
         0.7972e4,0.8170e4,0.8498e4,0.7549e4,0.7129e4,0.6854e4,\
@@ -345,14 +322,24 @@ class loader_BOLO():
             self.nl+= self.nchan
             self.all_los.append(self.detectors_dict[cam])
 
+        self.uvb_availible = self._discover_uvb_channels()
+    
+        if self.uvb_availible:
+            self.cams = self.cams + ('UVB',)
+            self.detectors_dict['UVB'] = list(self.uvb_available_channels)
+            self.cam_ind['UVB'] = self.nl + np.arange(len(self.uvb_available_channels))
+            self.nl += len(self.uvb_available_channels)
+            self.etendue['UVB'] = 1 / self._uvb_etendue( )  / 10000 * (4 * np.pi) 
+            
+        # Keep detector names flat for DIIID's np.isin damaged-channel lookup.
+        self.all_los = np.hstack(list(self.detectors_dict.values()))
+        
         self.calb_0 = np.ones(len(self.cams))
         self.dets = np.arange(self.nl)
         self.dets_index = [v for k,v in self.cam_ind.items()]
         
-        
       
         try:
-          #  ss
             self.MDSconn.openTree(self.tree,self.shot)
             TDIcall = "\\BOLOM::TOP.PRAD_01:TIME"
             self.tvec = self.MDSconn.get(TDIcall).data()/1e3
@@ -381,37 +368,185 @@ class loader_BOLO():
             
             
 
-    #def get_psi(self, tvec,xgridc, ygridc):
-        #from .. import map_equ
-        ##import map_equ
+    def _discover_uvb_channels(self):
+        channels = np.r_[0:8, 12:16]
+        valid = False
+        try:
+            self.MDSconn.openTree(self.tree, self.shot)
+            bolo_nodes = self.MDSconn.get(f'getnci("UDIV.BOL_*","FULLPATH")').data().astype(str)
 
-        #eqm = map_equ.equ_map(None)
-        #eqm.pfm   = self.PFM['pfm']
-        #eqm.t_eq  = self.PFM['pfm_tvec']
-        #eqm.Rmesh = self.PFM['pfm_R']
-        #eqm.Zmesh = self.PFM['pfm_Z']
-        #eqm.eq_open=True        
+            self.uvb_available_channels = np.array([b.split('.')[-1] for b in bolo_nodes])[channels]
+            
+            calibration_nodes = [str(n)+':'+f for n in bolo_nodes for f in ('sens','tau','gain')]
+            calibration_tdi = '[' + ','.join(calibration_nodes) + ']'
+            sens, tau, gain = self.MDSconn.get(calibration_tdi).data().reshape(-1,3).T
+            valid = (tau > 0) & (sens > 0)
+             
+            self.uvb_available_nodes = bolo_nodes[channels]
+
+            self.uvb_calibration = {'sens': sens[channels] , 'tau': tau[channels] , 'gain': gain[channels] }
+            
+        except:
+            print('No UVB data')
+            self.uvb_available_channels = None
+        finally:
+            self.MDSconn.closeTree(self.tree, self.shot)
+        
+        
+        return np.any(valid)
+        
+    def _uvb_etendue(self):
+        geometry_file = os.path.join(os.path.dirname(__file__), 'Geom_matrix_80x120-50-0.95-2.45--1.38--1.38_60_.npz')
+        etendue = np.load(geometry_file)['etendue'] # m^2 * sr
+       
+        return etendue
+        
+       
+    def _load_uvb_power(self, tvec_bolo):
+      
+        nodes = [n.split('.')[-1] for n in self.uvb_available_nodes]
+        atime = self.MDSconn.get(f'dim_of(PTDATA("{nodes[0]}a", {self.shot}))').data()
+        sens = self.uvb_calibration['sens']
+        tau  = self.uvb_calibration['tau']
+        gain = self.uvb_calibration['gain']
+
+        valid_ch = (tau > 0) & (tau < 1) & (sens > 0)
+        
  
-        #R,Z = meshgrid(xgridc,ygridc)
-        #Psi = eqm.rz2rho( R[None] , Z[None] , tvec, coord_out='Psi')  
+       #fast fetch of multiple MDS+ items at once
+        def fetch_mds(tdi_paths, templates):
+            nodes = [t % p for t in templates for p in tdi_paths]
+            data = self.MDSconn.get('['+','.join(nodes)+']').data()
+            return data.reshape((len(templates),-1)+data.shape[1:]) 
         
-        #return squeeze(sqrt(maximum(0,Psi)))
-    
-    #def get_mag_contours(self,tvec,rho):
-        ##import map_equ
-        #from .. import map_equ
+  
+        if self.uvb_power_source == 'mds':
+            mds_nodes = np.array(self.uvb_available_nodes)[valid_ch]
+            power = fetch_mds(mds_nodes,  ['%s:power'])[0] 
+            atime = atime[atime   > -45]
 
-        #eqm = map_equ.equ_map(None)
-        #eqm.pfm   = self.PFM['pfm']
-        #eqm.t_eq  = self.PFM['pfm_tvec']
-        #eqm.Rmesh = self.PFM['pfm_R']
-        #eqm.Zmesh = self.PFM['pfm_Z']
-        #eqm.psi0 = eqm.t_eq*nan
-        #eqm.eq_open=True        
+        elif self.uvb_power_source == 'calculated':
+ 
+            nodes = np.array(nodes)[valid_ch]
+            sens  = sens[valid_ch]
+            tau   = tau[valid_ch]
+            gain  = gain[valid_ch]
+         
+            ptdata_templates = [f'PTDATA("%s{s}", {self.shot})' for s in ['a', 'f']]
+            amp, phase = fetch_mds(nodes, ptdata_templates)
+            
+                
+            # create power signals
+            pinorm = np.pi / 1.6866e9 #2^29 counts per pi phase change
+            ampnorm = gain * 5.6875e-9 # counts to volts of signal #BUG why is the gain here?
+
+            phase = pinorm*phase
+            amp = ampnorm[:,None]*amp
+
+            cmplx_sig =   amp * np.exp(-1j * phase) 
+
+            #remove offset
+            ibase = (atime > -45) & (atime < -5) 
+            cmplx_sig -= cmplx_sig[:,ibase].mean(1)[:,None]
+
+            #remove some initial spike
+            cmplx_sig[:,atime  <= -45] = 0
+
+            #set mean phase to zero
+            sig_mean = cmplx_sig.mean(1)
+            cmplx_sig /= (sig_mean / abs(sig_mean))[:,None]
+ 
+            #remove spikes during ELMs. It is coorrelated with spikes in complex domain, but relation is nonlinear
+            #in the ideal case, imaginary part is just a random noise. 
+            n_filter = 21 #enought to remove the spikes
+            bolo_signal = medfilt(cmplx_sig.real, (1,21))
+ 
+            
+            # Perform Wiener filter deconvolution  
+            def wiener_deconvolution(x, kernel, noise_power):
+            
+                assert x.shape[-1]%2 == 0, 'len of x must be even!'
+                
+                # Fourier transforms of noisy signal and kernel
+                fx = np.fft.rfft(x,axis=-1)
+                H  = np.fft.rfft(kernel,axis=-1)
+            
+                # Wiener filter
+                G = np.conj(H)/(H*np.conj(H)+noise_power)
+            
+                # Deconvolution using Wiener filter    
+                return np.fft.irfft(G*fx,axis=-1)
+
+            #convolved kernel
+            dt = (atime[-1] - atime[0] ) / (len(atime) - 1 ) / 1e3 #s
+            lag = np.arange(len(atime)) * dt
+
+            a = np.exp(-dt / tau[:, None])
+            kernel = (1 - a) * np.exp(-lag[None, :] / tau[:, None])
+    
+            noise_power = .001
+            restored_signal = wiener_deconvolution(bolo_signal, kernel, noise_power)
+
+            #remove boundary effects
+            restored_signal[:,atime < 0] = 0
+            
+            power = restored_signal / sens[:,None] * gain[:,None] 
+            
+            
+            #mds_nodes = np.array(self.uvb_available_nodes)[valid_ch]
+            #power_mds = fetch_mds(mds_nodes,  ['%s:power'])[0] 
+            #atime_mds = atime[atime > -45]
+            
+            ### Assume the kernel is the same as the original signal (e.g., an impulse response)
+            #for i in range(len(tau)):
+                ##i = 5
+                ## Perform Wiener deconvolution
+                #convolved_signal = np.convolve(restored_signal[i], kernel[i], mode='full')[:len(atime)]
+                #f,ax = plt.subplots(2, sharex=True, num = i)
+            
+                #ax[0].plot(atime,  convolved_signal.real,label='convolved')
+                #ax[0].plot(atime, bolo_signal[i],'--',label='filtered')
+                #ax[0].plot(atime, cmplx_sig.real[i],':',label='raw signal')
+                #ax[0].legend(loc='best')
+                #ax[1].plot(atime, power[i],label='reconstructed')
+                #ax[1].plot(atime_mds, power_mds[i],':',label='mds:power')
+
+                #ax[1].legend(loc='best')
+                #ax[1].set_xlim(1000, 6000)
+                #ax[1].set_ylim(0, None)
+                #ax[0].set_ylim(0, None)
+            #plt.show()
+            
+                
+        else:
+            raise ValueError("uvb_power_source must be 'calculated' or 'mds'")
+
+      
+        atime /=  1e3 #s
+
+        #downsample and reinterpolate in the some timebase
+        dt1 = (atime[-1]-atime[0] ) / (len(atime) - 1 )
+        dt2 = (tvec_bolo[-1]-tvec_bolo[0] ) / (len(tvec_bolo) - 1 )
         
-        #return eqm.rho2rz(rho**2, tvec,'Psi',True)  
+        n = int(round(dt2 / dt1))
         
+         
+        power = power[:,:len(atime) // n * n].reshape(len(power), -1, n).mean(2)
+        atime = atime[:len(atime) // n * n].reshape(-1,n).mean(1)
         
+        from scipy.interpolate import interp1d
+
+        power = interp1d(atime, power, axis=1,fill_value = 0, bounds_error=False )(tvec_bolo)
+        
+        power_ = np.zeros((len(valid_ch), len(tvec_bolo)), dtype='single')
+        power_[valid_ch] = power
+        
+        #BUG power is wring by about 2 orders of magnitude
+        power_ *= 10
+        
+        return power_
+ 
+ 
     def get_total_rad(self):
         
          
@@ -555,7 +690,7 @@ class loader_BOLO():
         print('Deconvolution using %s method'%method)
         t,x = self.deconvolve_bolo(tvec, data,tau,gamma,scrfact, method, drtau=drtau )
         print('Done')
-        from pytomo.shared_modules import MovingAveradge
+        from pytomo.utils.signal import MovingAveradge
         downsample = 40
         
         self.tvec = t.reshape()
@@ -568,6 +703,7 @@ class loader_BOLO():
 
         for i in range(self.nl):
             pwr[:,i] = np.interp(self.tvec,t,x[:,i])
+    
 
         for cam, index in self.cam_ind.items():
             pwr[:,index] *= np.array(self.etendue[cam])[index-index[0]]*1e4 #W/m^2
@@ -596,7 +732,6 @@ class loader_BOLO():
         pwr_err = np.zeros((len(self.tvec), self.nl), dtype='single')
         
         
-        from pytomo.shared_modules import MovingAveradge
         downsample = round(np.mean(np.diff(self.tvec))/np.mean(np.diff(t3)))
         x3 =  MovingAveradge(np.copy(x3.T),downsample).T
         t3 =  MovingAveradge(np.copy(t3),downsample)
@@ -629,7 +764,6 @@ class loader_BOLO():
         ax[1,1].plot(t4[:len(t4)//16*16].reshape(-1,16).mean(1), x4[:len(t4)//16*16].reshape(-1, 16,self.nl).mean(1))
         ax[1,1].set_title('wiener')
         plt.show()
-        from scipy.signal import fftconvolve, medfilt
         
         plt.imshow(x1[:len(t4)//16*16].reshape(-1, 16,self.nl).mean(1), aspect='auto')
         plt.imshow(x1 , aspect='auto')
@@ -768,7 +902,6 @@ class loader_BOLO():
         
         
         
-        from skimage.restoration import denoise_tv_bregman
         
         
         #from sklearn.grid_search import GridSearchCV
@@ -1006,9 +1139,13 @@ class loader_BOLO():
                 data.append( self.MDSconn.get(TDIcall).data()) #W
                 data[i] *= self.etendue[cam][i-index[0]]*1e4 #W/m^2
         
-        data =  np.array(data).T
- 
-        
+        data = np.array(data).T
+        #if self.uvb_channels:
+            #uvb_t, uvb = self._load_uvb_power()
+            #raw_t = np.linspace(self.tvec[0], self.tvec[-1], len(data))
+            #for j in range(uvb.shape[1]):
+                #data = np.column_stack((data, np.interp(raw_t, uvb_t, uvb[:, j], left=0, right=0)))
+                #data[:, -1] /= self.etendue['UVB'][j]  # W divided by geometric etendue
         data = data[:len(data) // self.downsample * self.downsample].reshape(-1, self.downsample, data.shape[1]).mean(1)
       
         data_err = np.zeros_like(data,dtype=np.single)
@@ -1036,7 +1173,9 @@ class loader_BOLO():
         
         try:
             from pytomo import config
-            config.wrong_dets_pref = np.where(likely_invalid)[0]
+            config.wrong_dets_pref = np.unique(np.hstack((
+                np.asarray(config.wrong_dets_defined, dtype=int).ravel(),
+                np.where(likely_invalid)[0])))
         except: 
             pass
         
@@ -1052,45 +1191,41 @@ class loader_BOLO():
         imax += 1
         
         if hasattr(self,'cache'):
-            data, data_err = self.cache
-
+            data, err = self.cache
+            return self.tvec[imin:imax],data[imin:imax],err[imin:imax]
          
-            return self.tvec[imin:imax],data[imin:imax],data_err[imin:imax]
-        
-        
-
-    
-
         
         ntim = len(self.tvec)
 
-        data = np.zeros((ntim, self.nl),dtype=np.single)
-        data_err = np.zeros((ntim, self.nl),dtype=np.single)
+        data = np.zeros((ntim, self.nl), dtype=np.single)
+        err  = np.zeros((ntim, self.nl), dtype=np.single)
         
         TDIcall = "\\BOLOM::TOP.PRAD_01.POWER:"
         self.MDSconn.openTree(self.tree,self.shot)
         for cam, index in self.cam_ind.items():
+            if cam == 'UVB':
+                continue  # UDIV power is fetched from UDIV/PTDATA below.
             for i in index:
                 name = self.detectors_dict[cam][i-index[0]]
                 data[:,i] = self.MDSconn.get(TDIcall+name+'_P').data() #W
-                data[:,i] *= self.etendue[cam][i-index[0]]*1e4 #W/m^2
-
-        #kappa =  self.MDSconn.get( "\\BOLOM::TOP.PRAD_01.PRAD:KAPPA").data()  #factors to calculate total radiated power 
-
-        #data[:,0] =0
+                data[:,i] *= self.etendue[cam][i-index[0]] * 1e4 #W / m^2
+ 
      
+        if self.uvb_availible:
+            UVD_data = self._load_uvb_power(self.tvec) #W
+            idx = self.cam_ind['UVB'] 
+            data[:, idx] = UVD_data.T
+            data[:, idx] *= self.etendue['UVB']  * 1e4 #W / m^2
+        
+        
+
         self.MDSconn.closeTree(self.tree,self.shot)
 
-        #data_err += std(data[self.tvec < 0],0)*2
-        #data_err += 0.1*mean(data,1)[:,None]
-        
-        
         shot_data = data#[(self.tvec > 0)&(self.tvec < 5)]
         #data_err += np.median(np.abs(np.diff(shot_data[::10],axis=0)),0)/2
         
          
         
-        import matplotlib.pylab as plt
         from scipy.signal import butter, sosfiltfilt
         sos = butter(4, 0.02, output='sos')
         data_smooth = sosfiltfilt(sos, shot_data, axis=0)
@@ -1102,60 +1237,49 @@ class loader_BOLO():
         # Mean absolute deviation around the smoothed signal, with the
         # pre-zero variation included in quadrature.
         residual = np.abs(shot_data - data_smooth)
-        data_err = 1.22 * np.exp(sosfiltfilt(
+        err = 1.22 * np.exp(sosfiltfilt(
             sos, sosfiltfilt(sos, np.log(np.hypot(residual, init_err) + 1e-6), axis=0),
             axis=0))
-        data_err = np.single(data_err)
+        err = np.single(err)
+        # Missing/broken UDIV lines carry no measurement; infinite uncertainty
+        # keeps them out of reciprocal-weight averaging downstream.
+        #for channel in set(self.uvb_channels) - set(self.uvb_available_channels):
+            #err[:, self.cam_ind['UVB'][self.uvb_channels.index(channel)]] = np.inf
+        err[err <= 0] = np.inf
         
-        #median absolute deviation
-        #data_err += 1.22*np.mean(abs(shot_data-data_smooth), 0)
+        #remove data affected by ECH pickup
+        if self.uvb_availible:
+            try:
+                #embed()
+                self.MDSconn.openTree('RF',self.shot)
+                ech = self.MDSconn.get('_x=\\RF::TOP.ECH.TOTAL:ECHPWRC').data() #W
+                ech_time = self.MDSconn.get('dim_of(_x)').data()/1e3 #s
+                self.MDSconn.closeTree('RF',self.shot)
+                ech_on = np.interp(self.tvec, ech_time, ech) > 1e5
+                data[ech_on, idx[0]:idx[-1]+1] = 0
+                err[ech_on, idx[0]:idx[-1]+1] = np.inf
+            except:
+                pass
+            
         
-       # for i in range(50):
-        #    plt.plot(shot_data[:,i])
-         #   plt.plot(data_smooth[:,i])
-         #   plt.title(i)
-         #   plt.show()
+        self.cache = data,err
         
-        
-       # for i in range(len(data)):
-        #    plt.title(i)
-        #    plt.errorbar(self.tvec, data[:,i], data_err[:,i])
-        #    plt.plot(self.tvec[(self.tvec > 0)&(self.tvec < 5)], data_smooth[:,i])
-        #   plt.show()
  
- 
-        
-        self.cache = data,data_err
-        
-        
         mdata = np.mean((shot_data),0)
-        likely_invalid =  (data_err[0]  <1 ) |(mdata < np.median(mdata)/10)#(mdata <  data_err[0] * 3) |
-       # likely_invalid = (mdata <  data_err[0] * 3) | (data_err[0]  <1 )|(mdata < np.median(mdata)/10)
-        #np.mean(np.abs(np.diff(shot_data[::10],axis=0)),0)*2 
-        
-       # plt.plot(mdata)
-        #plt.plot( data_err[0] * 3)
-        #plt.plot(np.arange(len(mdata))[likely_invalid], mdata[likely_invalid],'o')
-        
-       # plt.plot(np.median(np.abs(np.diff(shot_data[::10],0)),0), '--'  )
-        #plt.plot(  np.mean(np.abs(np.diff(shot_data[::10],axis=0)),0)   , '--'  )
-        
-       # plt.show()
-        
+        likely_invalid =  (err[0]  < .1 ) |(mdata < np.median(mdata)/10)#(mdata <  data_err[0] * 3) |
+ 
         try:
             from pytomo import config
-            config.wrong_dets_pref = np.where(likely_invalid)[0]
+            config.wrong_dets_pref = np.unique(np.hstack((
+                np.asarray(config.wrong_dets_defined, dtype=int).ravel(),
+                np.where(likely_invalid)[0])))
         except: 
             pass
         
-        #import config
-        #config.wrong_dets_pref = np.where(likely_invalid)[0]
+        #embed()
         
-        #print(config.wrong_dets_pref)
-       # data_err[:,likely_invalid] = np.inf
- 
-        
-        return self.tvec[imin:imax],data[imin:imax],data_err[imin:imax]
+     
+        return self.tvec[imin:imax],data[imin:imax],err[imin:imax]
 
     
    
@@ -1175,7 +1299,9 @@ class loader_BOLO():
         #from matplotlib.collections import PolyCollection
         ###prepare files with cordinates
 
-        for i,det in enumerate(self.cams):
+        # UDIV sightlines are stored in the 60-channel geometry matrix;
+        # only the legacy U/L coordinates are generated from detector endpoints.
+        for i,det in enumerate(("U", "L")):
 
             R1 = self.R_start[det]
             Z1 = self.z_start[det]
@@ -1257,8 +1383,6 @@ class loader_BOLO():
  
 
 def main():
-    import os
-    import os,sys
     #, shot, geometry_path,MDSconn
    # c = mds.Connection('localhost' )
     c = mds.Connection('atlas.gat.com' )

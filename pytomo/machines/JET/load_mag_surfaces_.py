@@ -2,7 +2,6 @@
 # -*- coding: utf-8 -*-
 import pmds
 from numpy import *
-import matplotlib
 #from  matplotlib.pyplot import *
 #matplotlib.rcParams['backend'] = 'Qt4Agg' 
 

@@ -1,8 +1,17 @@
 """TCV XTOMO (SXR) and BOLO workflows on a synthetic shot (fake MDSplus nodes, tests/fake_tcv.py)."""
+import os
+
 import numpy as np
 import pytest
 
 from conftest import TCV_INPUTS, get_tokamak, reconstruct, phantom_grid
+
+# Device calibration files are not version-controlled (commit d8e6886), so on a checkout
+# without them these workflows cannot load their data; skip instead of erroring.
+TCV_CALIBRATION = os.path.join(os.path.dirname(__file__), '..', 'pytomo', 'machines',
+                               'TCV', 'XTOMO', 'new_xtomo_calibration_2008.res')
+pytestmark = pytest.mark.skipif(not os.path.exists(TCV_CALIBRATION),
+                               reason='TCV device data not in this checkout')
 
 T0 = 0.8           # flat top of the synthetic TCV shot
 TRACE = dict(t_on=0.2, t_off=1.6)

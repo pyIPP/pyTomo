@@ -4,20 +4,16 @@ import os,sys
 import numpy as np
 import time
 from pytomo import config
-from collections import OrderedDict
 from scipy.interpolate import interp1d
-from scipy.stats.mstats import mquantiles
-import threading
 from shutil import copyfile
 
 
 from pytomo.tokamak import Tokamak
-from pytomo.shared_modules import in1d, fast_svd, read_config, warning
+from pytomo.utils.logger import warning
 
 
 sys.path.append('/afs/ipp/aug/ads-diags/common/python/lib/')
 
-global loader
 
 
 class ASDEX(Tokamak):
@@ -250,25 +246,24 @@ class ASDEX(Tokamak):
         
 
         from pytomo.machines.ASDEX.SXR.get_sxr import loader_SXR
-        global loader
 
         fast_data = self.input_diagn == 'SXR_fast'
-        loader = loader_SXR(self.shot,self.geometry_path, self.dd, fast_data, 
+        self._loader = loader_SXR(self.shot,self.geometry_path, self.dd, fast_data, 
                                  experiment='AUGD',edition=0)
 
         
-        self.detectors_dict= loader.detectors_dict
+        self.detectors_dict= self._loader.detectors_dict
         
         
    
-        self.calb_0 = loader.calb_0
-        self.nl =  loader.nl
+        self.calb_0 = self._loader.calb_0
+        self.nl =  self._loader.nl
  
-        self.dets_index = loader.dets_index
-        self.dets = loader.dets
-        self.tvec = loader.tvec
-        self.Phi  = loader.Phi
-        self.SampFreq  = loader.SampFreq
+        self.dets_index = self._loader.dets_index
+        self.dets = self._loader.dets
+        self.tvec = self._loader.tvec
+        self.Phi  = self._loader.Phi
+        self.SampFreq  = self._loader.SampFreq
 
         if self.input_diagn == 'SXR_fast':
             self.sample_freq = 5e5
@@ -289,21 +284,20 @@ class ASDEX(Tokamak):
 
         from pytomo.machines.ASDEX.BOLO.get_bolo import loader_BOLO
         
-        global loader
 
-        loader = loader_BOLO(self.shot,self.geometry_path, self.dd, experiment='AUGD',edition=0)
+        self._loader = loader_BOLO(self.shot,self.geometry_path, self.dd, experiment='AUGD',edition=0)
                 
-        self.detectors_dict= loader.detectors_dict
+        self.detectors_dict= self._loader.detectors_dict
    
-        self.calb_0 = loader.calb_0
-        self.nl =  loader.nl
-        self.tvec = loader.tvec
+        self.calb_0 = self._loader.calb_0
+        self.nl =  self._loader.nl
+        self.tvec = self._loader.tvec
 
-        self.dets_index = loader.dets_index
-        self.dets =  loader.dets
-        self.sample_freq =  1/loader.dt
+        self.dets_index = self._loader.dets_index
+        self.dets =  self._loader.dets
+        self.sample_freq =  1/self._loader.dt
 
-        self.total_rad = loader.get_total_rad()
+        self.total_rad = self._loader.get_total_rad()
         
     def AXUV(self):
         
@@ -317,54 +311,51 @@ class ASDEX(Tokamak):
         
         
         from pytomo.machines.ASDEX.AXUV.get_axuv import loader_AXUV
-        global loader
 
         
-        loader = loader_AXUV(self.shot,self.geometry_path, self.dd, experiment='AUGD',edition=0)
+        self._loader = loader_AXUV(self.shot,self.geometry_path, self.dd, experiment='AUGD',edition=0)
                   
-        self.detectors_dict= loader.detectors_dict
+        self.detectors_dict= self._loader.detectors_dict
    
-        self.calb_0 = loader.calb_0
-        self.nl =  loader.nl
+        self.calb_0 = self._loader.calb_0
+        self.nl =  self._loader.nl
         
-        self.dets_index = loader.dets_index
-        self.dets = loader.dets
-        self.tvec = loader.tvec
-        self.tvec = np.linspace(loader.tvec[0],loader.tvec[-1], loader.tvec.size/loader.n_smooth)
-        self.sample_freq =  500e3/loader.n_smooth
+        self.dets_index = self._loader.dets_index
+        self.dets = self._loader.dets
+        self.tvec = self._loader.tvec
+        self.tvec = np.linspace(self._loader.tvec[0],self._loader.tvec[-1], self._loader.tvec.size/self._loader.n_smooth)
+        self.sample_freq =  500e3/self._loader.n_smooth
 
         
     def load_geom(self):
-        global loader
 
         try:
         #if not self.dd is None:
-            loader.load_geom(self.geometry_path_program)
+            self._loader.load_geom(self.geometry_path_program)
         except Exception as e:
         #else:
             print('Geometry could not be loaded:: ')
             
         #print loader.geometry_version
         #exit()
-        if hasattr(loader,'geometry_version'):
-            self.geometry_version =  loader.geometry_version
+        if hasattr(self._loader,'geometry_version'):
+            self.geometry_version =  self._loader.geometry_version
 
 
         
     def get_data(self, failsave = True,tmin = -np.inf,tmax = np.inf):
         
         #print( 'tmin, tmax',tmin, tmax)
-        global loader
 
         #exit()
         t = time.time()
 
-        tvec, data, error = loader.get_data(tmin,tmax)
+        tvec, data, error = self._loader.get_data(tmin,tmax)
 
 
  
         
-        wrong_dets_damaged = np.where(in1d(loader.all_los,loader.wrong_dets_damaged))[0]
+        wrong_dets_damaged = np.where(np.isin(self._loader.all_los,self._loader.wrong_dets_damaged))[0]
         
         self.wrong_dets_damaged  = np.unique(np.r_[self.wrong_dets_damaged,wrong_dets_damaged])
                 
@@ -595,7 +586,7 @@ class ASDEX(Tokamak):
 
 
 
-        from scipy.constants import e,m_p,m_u, mu_0
+        from scipy.constants import e,m_u
 
 
         m_i = Zeff*2
@@ -802,7 +793,7 @@ class ASDEX(Tokamak):
         u = 'dG9kc3RyY2k=\n'
         p = 'cGl0b21laGVzbG8=\n'
 
-        import urllib.request, urllib.error, urllib.parse,base64
+        import urllib.request, urllib.error, urllib.parse
         
         
         

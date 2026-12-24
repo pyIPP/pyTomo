@@ -3,15 +3,9 @@
 
 import os
 from numpy import *
-import matplotlib
-from scipy import sparse
-import sys
-from scipy.io import loadmat, savemat
+from scipy.io import loadmat
 from matplotlib.pyplot import *
-from numpy.matlib import repmat
 from pytomo.tokamak import Tokamak
-from pytomo import config
-from pytomo.shared_modules import blur_image  # nanmedian comes from numpy
 
 class ToreSupra(Tokamak):
 
@@ -200,7 +194,6 @@ class ToreSupra(Tokamak):
         alpha_rot =  0
         center = array([0,0]) # distorsion center
         self.cam_zoom = 1 # 4
-        self.pixel_zoom = 1 # 4
 
         a1 = arctan2(coord[1] - cam_coord[0], cam_coord[2])
         a2 = arctan2(coord[0] - cam_coord[0], cam_coord[2])
@@ -325,7 +318,6 @@ class ToreSupra(Tokamak):
         alpha_rot =  0
         center = array([0,0]) # distorsion center
         self.cam_zoom = 1 # 4
-        self.pixel_zoom = 1 # 4
 
         a1 = arctan2(coord[1] - cam_coord[0], cam_coord[2])
         a2 = arctan2(coord[0] - cam_coord[0], cam_coord[2])

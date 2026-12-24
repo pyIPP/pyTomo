@@ -2,7 +2,6 @@
 # -*- coding: utf-8 -*-
 import numpy as np
 from contextlib import contextmanager
-import pickle
 import sys
 import os
 import os.path
@@ -23,19 +22,17 @@ from pytomo.gui.qt import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, Q
 sys.path.append('../')
 from pytomo.make_graphs import CalcPoloidalModeSpectrum, make_graphs, make_svd, postprocessing_plot, svd_residual
 from pytomo.utils.plots import my_cmap_
-from pytomo.gui.plots import FigurePanel, ReconstructionView, ScaledImage, save_results
+from pytomo.gui.plots import FigurePanel, PdfFigureCanvas, ReconstructionView, save_results
 from pytomo import make_graphs as make_graphs_module
 from pytomo.analysis.sawtooths import plot_sawtooths, sawtooths_detection
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from pytomo.analysis.imp_analysis import imp_analysis
 import traceback
 from pytomo.prepare_data import loaddata
-from pytomo.main import tomography
-from pytomo import pytomo
+from pytomo.main import tomography, time_postprocessing_stage, report_post_solve_time
 import time
-from pytomo.shared_modules import debug
+from pytomo.utils.logger import debug
 import gc
 from pytomo import config
 from matplotlib import rcParams
@@ -101,10 +98,22 @@ class MainWindow(QMainWindow):
         self.verticalLayout_rec = QVBoxLayout(self.tab_widget_reconstruction)
         self.horizontalLayout_rec = QHBoxLayout()
         cmap = setting.get('cmap', 'ingesson')
-        self.rec_view = ReconstructionView(self, cmap=my_cmap_ if cmap == 'ingesson' else cmap)
+        self.rec_view = ReconstructionView(self, cmap=my_cmap_ if cmap == 'ingesson' else cmap, mode='tomogram')
+        self.data_view = ReconstructionView(self, cmap=my_cmap_ if cmap == 'ingesson' else cmap, mode='data')
         self.rec_view_toolbar = NavigationToolbar2QT(self.rec_view, self)
-        self.verticalLayout_rec.addWidget(self.rec_view_toolbar)
-        self.horizontalLayout_rec.addWidget(self.rec_view)
+        self.data_view_toolbar = NavigationToolbar2QT(self.data_view, self)
+        self.tomogram_panel = QWidget(self.tab_widget_reconstruction)
+        self.tomogram_layout = QVBoxLayout(self.tomogram_panel)
+        self.tomogram_layout.setContentsMargins(0, 0, 0, 0)
+        self.tomogram_layout.addWidget(self.rec_view_toolbar)
+        self.tomogram_layout.addWidget(self.rec_view)
+        self.data_panel = QWidget(self.tab_widget_reconstruction)
+        self.data_layout = QVBoxLayout(self.data_panel)
+        self.data_layout.setContentsMargins(0, 0, 0, 0)
+        self.data_layout.addWidget(self.data_view_toolbar)
+        self.data_layout.addWidget(self.data_view)
+        self.horizontalLayout_rec.addWidget(self.data_panel, 3)
+        self.horizontalLayout_rec.addWidget(self.tomogram_panel, 2)
         self.verticalLayout_rec.addLayout(self.horizontalLayout_rec)
         # slider
         self.slider_rec = QSlider(Qt.Orientation.Horizontal)
@@ -291,7 +300,7 @@ class MainWindow(QMainWindow):
         i_tab+=1
         
     
-        self.saw_canvas = FigureCanvas(Figure((15, 6)))
+        self.saw_canvas = PdfFigureCanvas(Figure((15, 6)))
         self.saw_canvas.setSizePolicy(self.Expand)
         self.horizontalLayout_Sawtooths.addWidget(self.saw_canvas)
         self.verticalLayout_Sawtooths.addLayout(self.horizontalLayout_Sawtooths)
@@ -469,11 +478,9 @@ class MainWindow(QMainWindow):
 
         self.verticalLayout = QVBoxLayout()
 
-        self.enableOutput = QCheckBox("Publication-quality plots", self.tab_widget_output)
         self.Background = QCheckBox("Remove background", self.tab_widget_output)
         self.loglin = QCheckBox("Plot in loglin scale", self.tab_widget_output)
 
-        self.verticalLayout.addWidget(self.enableOutput)
         self.verticalLayout.addWidget(self.Background)
         self.verticalLayout.addWidget(self.loglin)
 
@@ -690,9 +697,9 @@ class MainWindow(QMainWindow):
         self.transform_label = QLabel("Orthogonal transformation ")
         self.chooseTransform = QComboBox(self.tab_widget_transform)
         
-        self.transformations = ["None","Abel","Cormack","Fourier-Bessel"]#,"Zoom","Artificial","in-out asymm.",'polynom']
-        for t in self.transformations:
-            self.chooseTransform.addItem(t)
+        self.transformations = config.TRANSFORMS
+        for t, label in zip(self.transformations, ('None', 'Abel', 'Cormack', 'Fourier-Bessel')):
+            self.chooseTransform.addItem(label, t)
 
         self.verticalLayout_transform.addWidget(self.transform_label)
         self.verticalLayout_transform.addWidget(self.chooseTransform)
@@ -880,7 +887,6 @@ class MainWindow(QMainWindow):
         self.chooseTransform.setToolTip('Select orthogonal transformation applied on the solved matrices')
         self.Allowboundary.setToolTip('The reconstruction will be zero outside the boundary')
         self.chooseRegularization.setToolTip('Isotropic (rectangular) smoothing prefers smooth in X and Y direction\nAnisotropic smoothing prefers smooth in magnetic field direction\nMDIFF versions use second derivation instead of first\nif no magnetic data availible, falling back to the isotropic version\nFor anisotropic smoothing is better to use higher resolution >=50')
-        self.enableOutput.setToolTip('Make a high quality pdf plots, it is slow!!!')
 
         self.Background.setToolTip('Try to use the first time slices (first 10%) to remove background')
         self.loglin.setToolTip('Transfor data by arcsinh(x) before plotting')
@@ -928,10 +934,6 @@ class MainWindow(QMainWindow):
         self.chooseRegularization.currentIndexChanged.connect(self.regularizationChanged)
         self.Allowboundary.stateChanged.connect(self.Precision_label.setEnabled)
         self.Allowboundary.stateChanged.connect(self.Precision_spin.setEnabled)
-
-        self.enableOutput.stateChanged.connect(self.lineEdit_output.setEnabled)
-        self.enableOutput.stateChanged.connect(self.AdressButton_output.setEnabled)
-        self.enableOutput.stateChanged.connect(self.enableOutputChanged)
 
         self.SVD_box.stateChanged.connect(self.toggleSVD)
         self.reconstruct_box.stateChanged.connect(self.toggle_reconstruct)
@@ -1039,10 +1041,6 @@ class MainWindow(QMainWindow):
         self.boundary_width_spin.setEnabled( not value)
         
 
-    def enableOutputChanged(self, value):
-        pass
-
-
     def setCenter(self):
         center_on_screen(self)
 
@@ -1117,9 +1115,7 @@ class MainWindow(QMainWindow):
 
     def getValues(self):
         #print 'getValues',self.tokamak.index
-        """
-        Load data from GUI and save them to file
-        """
+        """Read the current GUI controls into the reconstruction settings and instance fields."""
  
 
         self.tmax = self.tmax_spin.value()
@@ -1171,13 +1167,12 @@ class MainWindow(QMainWindow):
         self.postprocessing |= self.impurities
         self.tok_index = self.chooseTokamak.currentIndex()
         self.diagnostic = config.DIAGNOSTICS[self.tok_index]
-        self.enable_output = self.enableOutput.isChecked()
+        self.enable_output = False  # GUI exports are requested through Save PDF.
         self.positive_constrain = self.Positivity.isChecked()
         self.rgmin = 10**(-self.mfi_positivity.value())
 
       
-        if self.enable_output:
-            self.output_path = str(self.lineEdit_output.text())
+        self.output_path = str(self.lineEdit_output.text())
 
         self.danis= self.Anis_spin.value()
         self.pedestal = self.Pedestal_spin.value()
@@ -1189,7 +1184,7 @@ class MainWindow(QMainWindow):
         self.transform_order_a = self.transform_spin_a.value()
         self.transform_order_r = self.transform_spin_r.value()
 
-        self.transform_index = self.chooseTransform.currentIndex()
+        self.transform_index = self.chooseTransform.currentData()
 
 
         #BUG very ugly solution!!
@@ -1203,9 +1198,7 @@ class MainWindow(QMainWindow):
 
 
     def setValues(self):
-        """
-        Load data from dictionary and set them to the GUI
-        """
+        """Populate GUI controls from the current settings and tokamak fields."""
         
         for i in self.setting:
             setattr(self,i, self.setting[i])
@@ -1261,11 +1254,6 @@ class MainWindow(QMainWindow):
         if not is_anisotropic(self.regularization):
             for w in (self.Anis_spin, self.Anis_label, self.Pedestal_spin, self.Pedestal_label):
                 w.setEnabled(False)
-        self.enableOutput.setChecked(self.enable_output)
-
-        if self.enableOutput == False:
-            self.lineEdit_output.setEnabled(False)
-            self.AdressButton_output.setEnabled(False)
     
         self.SVD_box.setChecked(self.plot_svd)
         self.post_box.setChecked(self.postprocessing)
@@ -1299,9 +1287,9 @@ class MainWindow(QMainWindow):
         self.transform_spin_a.setValue(self.transform_order_a)
 
         self.chooseTransform.setCurrentIndex(-1)
-        self.chooseTransform.setCurrentIndex(self.transform_index)
+        self.chooseTransform.setCurrentIndex(self.transformations.index(self.transform_index))
         
-        self.toggle_transform(self.transform_index)
+        self.toggle_transform(self.chooseTransform.currentIndex())
 
         self.tmin_spin.setRange(np.double(self.tokamak.min_tvec), np.double(self.tokamak.max_tvec))
         self.tmax_spin.setRange(np.double(self.tokamak.min_tvec), np.double(self.tokamak.max_tvec))
@@ -1383,22 +1371,20 @@ class MainWindow(QMainWindow):
     def exportPDF(self):
         path = self._export_path('Save figure', 'tomography_%d.pdf' % self.shot, 'PDF (*.pdf);;PNG (*.png)')
         if path:
-            # PDF: every frame, one per page; PNG: the current frame only
-            frames = range(1, self.rec_view.n_frames) if path.endswith('.pdf') else None
+            # PDF: separate tomogram and data pages for every frame
+            frames = range(self.rec_view.n_frames) if path.lower().endswith('.pdf') else None
+            extra_figures = tuple(make_graphs_module.FIGURES.values()) if path.lower().endswith('.pdf') else ()
             with busy_cursor():
-                self.rec_view.save_figure(path, frames)
+                self.rec_view.save_figure(path, frames, extra_figures=extra_figures,
+                                          companion_views=(self.data_view,))
 
     def exportMovie(self):
         path = self._export_path('Save movie', 'tomography_%d.mp4' % self.shot, 'Movie (*.mp4 *.gif)')
         if not path:
             return
-        image_only = QMessageBox.question(
-            self, "Save movie", "Include the brightness/data panel?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.Yes) == QMessageBox.StandardButton.No
         try:
             with busy_cursor():
-                self.rec_view.save_movie(path, image_only=image_only)
+                self.rec_view.save_movie(path)
         except RuntimeError as e:
             QMessageBox.warning(self, "Can't save movie", str(e), QMessageBox.StandardButton.Ok)
 
@@ -1413,6 +1399,7 @@ class MainWindow(QMainWindow):
         if output_list:
             self.results = output_list['results']
             self.rec_view.set_results(self.results, self.tokamak)
+            self.data_view.set_results(self.results, self.tokamak)
             self.enable_outputs(True)
             tsteps = self.rec_view.n_frames - 1
 
@@ -1499,6 +1486,7 @@ class MainWindow(QMainWindow):
     def changeImage_rec(self, number):
         self.actual_frame = number
         self.rec_view.show_frame(number)
+        self.data_view.show_frame(number)
 
     def change_shot(self):
         self.getValues()
@@ -1615,7 +1603,7 @@ class MainWindow(QMainWindow):
         ind_min,ind_max = self.tokamak.tvec.searchsorted([self.tmin,self.tmax])+1
         steps = int((self.tmax-self.tmin)*self.tokamak.sample_freq)//self.data_undersampling
         
-        from pytomo.shared_modules import cpu_count
+        from pytomo.utils.parallel import cpu_count
         ncpu = cpu_count()
         ncpu = min(ncpu, 8)
      
@@ -1623,9 +1611,6 @@ class MainWindow(QMainWindow):
             speed = 100*ncpu
         else:
             speed = 100
-        if self.enableOutput.isChecked():
-            speed /= 10
-            
      
         if (steps > speed) and self.plot_all and self.reconstruct:
             reply = QMessageBox.question(self, 'Message', "Are you sure that you want to plot all "+str(steps)
@@ -1661,7 +1646,7 @@ class MainWindow(QMainWindow):
         try:
             if not os.path.exists(setting['tmp_folder']):
                 os.mkdir(setting['tmp_folder'])
-        except Exception as e:
+        except Exception:
             time.sleep(0.1)
             os.mkdir(setting['tmp_folder'])
                 
@@ -1678,7 +1663,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self,"Missing action", 'Select an action on "Actions" list' ,QMessageBox.StandardButton.Ok)
 
         try:
-            from sksparse.cholmod import  cholesky
+            pass
             
         except:
             QMessageBox.warning(self,"Import Error", "Can't find Cholesky decomposition for sparse matrices (module scikit.sparse) !!! \n Falling back to slower version" ,QMessageBox.StandardButton.Ok)
@@ -1738,10 +1723,10 @@ class MainThread(QThread):
             return
         
         try:
-            make_graphs(output_list, False)        # gnuplot can plot in separated thread
+            time_postprocessing_stage('Graphs', make_graphs, output_list, False)        # gnuplot can plot in separated thread
             self.progress.iterateStep()
             if self.parent.plot_svd:
-                make_graphs(output_list, True)
+                time_postprocessing_stage('SVD graphs', make_graphs, output_list, True)
                 self.progress.iterateStep()
 
 
@@ -1767,28 +1752,28 @@ class MainThread(QThread):
             # request internally, so without a check between them a Stop only ever took
             # effect once the whole block had already finished.
             if self.setting['postprocessing'] and self.setting['reconstruct'] and self.setting['tsteps']>1 and not self.setting.get('fast_plot', False):
-                postprocessing_plot(output_list)
+                time_postprocessing_stage('Postprocessing plots', postprocessing_plot, output_list)
                 self.progress.iterateStep()
 
             if self.isInterruptionRequested():
                 raise InterruptedError('Externally interrupted!')
 
             if self.setting['sawtooths'] and self.setting['reconstruct']:
-                self.saw_state = sawtooths_detection(output_list)
+                self.saw_state = time_postprocessing_stage('Sawtooth detection', sawtooths_detection, output_list)
                 self.progress.iterateStep()
 
             if self.isInterruptionRequested():
                 raise InterruptedError('Externally interrupted!')
 
             if self.setting['impurities'] and self.setting['reconstruct']:
-                self.imp_state = imp_analysis(output_list)
+                self.imp_state = time_postprocessing_stage('Impurity analysis', imp_analysis, output_list)
                 self.progress.iterateStep()
 
             if self.isInterruptionRequested():
                 raise InterruptedError('Externally interrupted!')
 
             if self.setting['plot_poloidal_spectrum'] and self.setting['reconstruct']:
-                CalcPoloidalModeSpectrum(output_list)
+                time_postprocessing_stage('Poloidal spectrum', CalcPoloidalModeSpectrum, output_list)
                 self.progress.iterateStep()
 
             if self.isInterruptionRequested():
@@ -1796,7 +1781,7 @@ class MainThread(QThread):
 
             if self.setting['asymmetry'] and self.setting['reconstruct']:
                 from pytomo.analysis.asymmetries import EvalAsymmetry
-                self.asym_state = EvalAsymmetry(output_list)
+                self.asym_state = time_postprocessing_stage('Asymmetry analysis', EvalAsymmetry, output_list)
                 self.progress.iterateStep()
 
         except (KeyboardInterrupt, InterruptedError):
@@ -1809,6 +1794,7 @@ class MainThread(QThread):
             traceback.print_exc()
             return
    
+        report_post_solve_time(output_list)
         self.output.emit(output_list)
 
 
@@ -1878,17 +1864,7 @@ def TestData(tomography_object):
         setting['tmin']=tomography_object.tmin
         setting['tmax']=tomography_object.tmax
 
-        enable_output = tomography_object.enableOutput.isChecked()
-        if enable_output:
-            try:
-                 output_path = str(tomography_object.lineEdit_output.text())
-            except:
-                QMessageBox.warning(tomography_object,"Input error", "Output path couldn't be loaded \n Disabling output"  ,QMessageBox.StandardButton.Ok)
-                enable_output = False
-                tomography_object.enableOutput.setChecked(False)
-                tomography_object.lineEdit_output.setEnabled(False)
-                tomography_object.AdressButton_output.setEnabled(False)
-                return
+        setting['enable_output'] = False
 
     except NameError as details:
         QMessageBox.warning(tomography_object,"Input error", details.message ,QMessageBox.StandardButton.Ok)
@@ -1896,18 +1872,12 @@ def TestData(tomography_object):
     except:
         QMessageBox.warning(tomography_object,"Input error", "Check input values, shot is expected as integer"  ,QMessageBox.StandardButton.Ok)
         return None,None
-    if enable_output:
-        if not os.path.isdir( output_path):
-            os.makedirs(output_path)
-
     try:
         new_setting = setting.copy()
         new_tokamak = loaddata(setting)
         new_setting['tokamak_tmp'] = new_tokamak
         
 
-        if enable_output:
-            os.listdir(output_path)
     except IOError as details:
         QMessageBox.warning(tomography_object,"Error", "File doesn't exist: "+ str(details.filename)   ,QMessageBox.StandardButton.Ok)
         #raise
@@ -1928,7 +1898,7 @@ def TestData(tomography_object):
         QMessageBox.warning(tomography_object,"Unknown Error", "Data couldn't be loaded\nIf you changed tokamak now\ntry to remove  tomography.npy file",QMessageBox.StandardButton.Ok)
         #raise
         return None,None
-    List =  os.listdir('./')
+    os.listdir('./')
 
     return new_setting, new_tokamak   # the data are not loaded twice now
 

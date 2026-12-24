@@ -1,11 +1,8 @@
 
 
 import numpy as np
-from scipy.io import loadmat, savemat
-from scipy import sparse
 from pytomo import config
 from scipy.special import erfc
-import os 
 
 def Hamming(x, hollowness = 0.9 ,edge=0.4):
     hollowness = (1-hollowness)/2
@@ -152,7 +149,7 @@ def phantom_generator(tokamak, tvec_new, nx_new=100, ny_new=100, profile = 'Gaus
     M = np.tile(M, (np.size(tvec_new),1,1))
     rhop,magx, magy = tokamak.mag_equilibrium(np.mean(tvec_new),return_mean=True)
     
-    from scipy.interpolate import RectBivariateSpline
+    from scipy.interpolate import RectBivariateSpline, make_interp_spline
 
     
     n_mag = 100
@@ -193,13 +190,13 @@ def phantom_generator(tokamak, tvec_new, nx_new=100, ny_new=100, profile = 'Gaus
 
     if profile == "dot":
         emissivity = np.zeros((ny_new,nx_new, tsteps),dtype=np.single)
+        # one bright pixel per time slice, scanned over a raws x cols grid; the slices left
+        # over once the grid is exhausted get a dimmer dot in the centre
         raws = int(np.sqrt(tsteps))
-        cols = tsteps/raws
-        for i in range(raws):
-            for j in range(cols):
-                    emissivity[(ny_new*i)/raws,(nx_new*j)/cols , i*cols+j] = 100
-        for i in range(cols*raws, tsteps):
-            emissivity[ny_new/2, nx_new/2, i] = 10
+        cols = tsteps // raws
+        i, j = np.divmod(np.arange(raws * cols), cols)
+        emissivity[(ny_new * i) // raws, (nx_new * j) // cols, np.arange(raws * cols)] = 100
+        emissivity[ny_new // 2, nx_new // 2, raws * cols:] = 10
         emissivity+= np.sqrt(config.rgmin)
         emissivity = emissivity.reshape((nx_new * ny_new, tsteps), order="F")
 
@@ -271,7 +268,7 @@ def phantom_generator(tokamak, tvec_new, nx_new=100, ny_new=100, profile = 'Gaus
             sx,s = [0,1,2],[0,0,0]
             cx,c = [0,.2,.4,0.5,.6, 1],[0,-.2,.25,.3, .2,.0]    #asymmetry parameter
   
-        from scipy.interpolate import interp1d,UnivariateSpline
+        from scipy.interpolate import UnivariateSpline
 
         
         
@@ -435,21 +432,28 @@ def phantom_generator(tokamak, tvec_new, nx_new=100, ny_new=100, profile = 'Gaus
     emissivity*= rescale
     data*= rescale
 
-    N = np.size(data,1)
+    np.size(data,1)
     if np.isscalar(tokamak.sigma):
         error = tokamak.sigma*data+np.amax(abs(data))*tokamak.min_error
     else:
         error = data*tokamak.sigma[:,None]+np.amax(data)*tokamak.min_error
 
-    power1,power2,power3 = [],[],[]
+    _power1,_power2,_power3 = [],[],[]
     if tokamak.nx == nx_new and tokamak.ny == ny_new and False:
         emissivity_out  = emissivity
     else:
-        emissivity_out = np.zeros((tokamak.ny*tokamak.nx,emissivity.shape[1]),dtype=np.single)
-
-        for it in range(emissivity.shape[1]):
-            Rint = RectBivariateSpline(xgridc,ygridc,emissivity[:,it].reshape(ny_new, nx_new,order='F').T,kx=2,ky=2)
-            emissivity_out[:,it] = Rint(xgridc_out,ygridc_out).T.flatten(order='F')
+        # The quadratic RectBivariateSpline (s=0) is an interpolating tensor product, so
+        # resampling is linear in the data and the grids are the same for every time step:
+        # build the two 1-D operators once (by splining the identity) and apply them to the
+        # whole stack, instead of rebuilding a spline per step.
+        emiss_grid = emissivity.reshape(ny_new, nx_new, -1, order='F').swapaxes(0, 1)
+        Bx = make_interp_spline(xgridc, np.eye(nx_new), k=2, axis=0)(xgridc_out)
+        By = make_interp_spline(ygridc, np.eye(ny_new), k=2, axis=0)(ygridc_out)
+        out = np.tensordot(Bx, emiss_grid, (1, 0))          # (nx_out, ny_new, tsteps)
+        out = np.tensordot(By, out, (1, 1)).swapaxes(0, 1)  # (nx_out, ny_out, tsteps)
+        emissivity_out = np.asarray(
+            out.swapaxes(0, 1).reshape(tokamak.ny*tokamak.nx, -1, order='F'),
+            dtype=np.single)
 
     BdMat = get_bd_mat(tokamak, time=np.mean(tvec_new),nx=tokamak.nx, ny=tokamak.ny)
 

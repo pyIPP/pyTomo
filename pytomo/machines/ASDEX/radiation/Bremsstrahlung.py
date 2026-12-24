@@ -1,17 +1,11 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 import numpy as np
-from scipy import sparse
-import sys
-import time
-from scipy.stats.mstats import mquantiles
-from scipy.interpolate import interp1d,interp2d,RectBivariateSpline
-import os,sys
+import os
 #sys.path.append('/afs/ipp/home/t/todstrci/TRANSP/')
 
 #import equ_map 
 
-from scipy import constants
 #sys.path.append('/afs/ipp/home/g/git/python/repository/')
 #sys.path.append('/afs/ipp/u/transp/tr_client/SUN/test/')
 

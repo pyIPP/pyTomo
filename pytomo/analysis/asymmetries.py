@@ -8,7 +8,7 @@ from scipy.stats.mstats import mquantiles
 from matplotlib.colors import LogNorm
 from time import time
 from matplotlib.ticker import MaxNLocator, LogFormatter, ScalarFormatter, NullFormatter
-from pytomo.shared_modules import debug
+from pytomo.utils.logger import debug
 from matplotlib.figure import Figure
 from matplotlib import colorbar
 from matplotlib.backends.backend_agg import FigureCanvas as FigureCanvas
@@ -307,7 +307,7 @@ def EvalAsymmetry(input_data):
     print('EvalAsymmetry')
     inputs = input_data['inputs']
     tokamak = input_data['tokamak']
-    progress = input_data['progress']
+    input_data['progress']
     results = input_data['results']
     state = asymmetry_analysis(results, tokamak, inputs)
     tvec, tmp = state['tvec'], tokamak.tmp_folder
@@ -346,7 +346,7 @@ def CalcAsymNew(output,Tok, G,data, error,retro, tvec, dets,SigmaGsample,input_p
 
     tsteps = len(tvec)
     
-    BdMat = output['bnd'][0]
+    output['bnd'][0]
     tcalc = time()
 
     from scipy.ndimage import map_coordinates
@@ -360,7 +360,7 @@ def CalcAsymNew(output,Tok, G,data, error,retro, tvec, dets,SigmaGsample,input_p
         rhop,magx, magy = Tok.mag_equilibrium(tvec, return_mean=False)
         output['magx'] = magx.T
         output['magy'] = magy.T
-        # leading axis matches shared_modules.make_postprocessing's 'mag_rho' convention:
+        # leading axis matches postprocessing.make_postprocessing's 'mag_rho' convention:
         # main.py's tomography() always does output['mag_rho'][0] after the per-block merge
         output['mag_rho'] = rhop[None]
     
@@ -382,9 +382,9 @@ def CalcAsymNew(output,Tok, G,data, error,retro, tvec, dets,SigmaGsample,input_p
     wrong = abs(theta[0,1]- theta[-1,1]-2*np.pi) >1e-3
     theta[:,1,wrong] =  theta[:,2,wrong]  #correction in case of poor magnetic data
     G = G.reshape(Tok.ny,Tok.nx,tsteps,order='F')
-    theta0 = np.linspace(-np.pi,np.pi,n_theta, endpoint=False)
+    np.linspace(-np.pi,np.pi,n_theta, endpoint=False)
 
-    from scipy.linalg import lstsq,qr_multiply,solve_triangular
+    from scipy.linalg import lstsq
     
     
     A = np.ones((n_theta,3))

@@ -8,7 +8,7 @@ import numpy as np
 import time 
 #import numpy as np
 
-from pytomo.shared_modules import fast_svd
+from pytomo.utils.linalg import fast_svd
 #from scipy.stats import nanmedian
 
 
@@ -876,8 +876,7 @@ class loader_SXR():
  
 
 def main():
-    import os
-    import os,sys
+    import sys
     sys.path.append('/afs/ipp/home/t/todstrci/TRANSP/')
     
     sxr = loader_SXR(30382)

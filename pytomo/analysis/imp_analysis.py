@@ -314,7 +314,7 @@ def imp_analysis(input_data):
     print('Impurity analysis...')
     inputs = input_data['inputs']
     tokamak = input_data['tokamak']
-    progress = input_data['progress']
+    input_data['progress']
     results = input_data['results']
     state = impurity_analysis(results, tokamak, inputs)
     if state is None:

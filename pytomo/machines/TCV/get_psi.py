@@ -9,9 +9,7 @@ import matplotlib.pyplot as plt
 import os.path 
 import sys,os
 sys.path.append(os.path.abspath('../../'))
-from pytomo.utils import tqdm
-from scipy.io import loadmat
-from pytomo.shared_modules import inside_convex_hull
+from pytomo.utils.geometry import inside_convex_hull
 
 
 
@@ -87,7 +85,6 @@ def get_psi(connect, shotnumber,liuqenumber=None,return_contours=False):
 
 def GetRhoContours(Rmesh,Zmesh, Psi,psi_axis,lcfs, N):
     import contourpy  #matplotlib._cntr was removed from matplotlib
-    from scipy.ndimage import map_coordinates
     from scipy.ndimage import zoom
 
     contours = []

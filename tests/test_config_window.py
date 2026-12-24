@@ -6,7 +6,7 @@ import pytest
 
 from pytomo.gui.config_window import ConfigWindow, parse_config_file, write_config_file
 from pytomo.gui.qt import QCheckBox, QComboBox, QLineEdit, QSpinBox
-from pytomo.shared_modules import parse_value, read_config
+from pytomo.utils.config_io import parse_value, read_config
 
 CFG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                    'pytomo', 'tomography_D3D.cfg')

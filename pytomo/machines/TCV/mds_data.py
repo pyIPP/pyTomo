@@ -17,7 +17,6 @@ import sys,os
 parent_path = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 #print parent_path
 sys.path.append(parent_path)
-from pytomo.utils import tqdm
 
 def mds_load(connect, nodes,chns, chnfmt=None, tmin=-np.inf,tmax=np.inf,step=1,raw=True,
              remove_offset=False,offset_time_min = -np.inf, offset_time_max=0):
@@ -161,7 +160,7 @@ def mds_load(connect, nodes,chns, chnfmt=None, tmin=-np.inf,tmax=np.inf,step=1,r
     tvec = tvec[t_ind]
     #data = []
     
-    from pytomo.utils.tqdm import tqdm, trange
+    from pytomo.utils.tqdm import trange
     #print chn
     n_sigs = [len(chn) for chn in chns]
     Nch = np.sum(n_sigs)

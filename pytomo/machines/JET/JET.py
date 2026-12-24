@@ -2,15 +2,9 @@
 # -*- coding: utf-8 -*-
 import os, re
 from numpy import *
-import matplotlib
-from scipy import sparse
-import sys
-from scipy.io import loadmat, savemat
+from scipy.io import loadmat
 #from matplotlib.pyplot import *
-from numpy.matlib import repmat
-from pytomo.shared_modules import in1d, debug
 from pytomo.core.orthogonal_trans import *
-import time
 from pytomo.tokamak import Tokamak
 from scipy.stats.mstats import mquantiles
 from pytomo import config
@@ -267,7 +261,7 @@ class JET(Tokamak):
         #########################################################################################
 
 
-        d = nansum(data[~in1d(dets,config.wrong_dets_pref ),:], 0)
+        d = nansum(data[~np.isin(dets,config.wrong_dets_pref),:], 0)
         emiss_index = d > 0.01*amax(d)
         data = data[:,emiss_index]
 
@@ -304,7 +298,7 @@ class JET(Tokamak):
 
 
         from scipy import interpolate
-        from scipy.io import loadmat, savemat
+        from scipy.io import loadmat
 
         d = loadmat(path)
 
@@ -360,7 +354,6 @@ class JET(Tokamak):
         self.camera_res = res
 
         self.cam_zoom = 1 #8
-        self.pixel_zoom = 1 # 4
 
         nl = prod(res)
         dets = arange(nl)
@@ -470,10 +463,9 @@ class JET(Tokamak):
         #print shape(data[:,~in1d(dets,self.wrong_dets_pref )])
 
         # remove too low emissivity data
-        d = data[:, ~in1d(dets, config.wrong_dets_pref )]
+        d = data[:, ~np.isin(dets, config.wrong_dets_pref)]
         d = nansum(d , axis = 1)
 
-        from scipy.signal import medfilt
 
         #Nfilt = max(1,2*floor(len(d)/500.0)+1)
 

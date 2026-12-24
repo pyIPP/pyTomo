@@ -1,18 +1,16 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
+CAMERA_WIDTH = 336
+CAMERA_GAP_SIZE = 16
+CAMERA_FRAME_LENGTH = 96
+
 import os
 from numpy import *
-import matplotlib
-from scipy import sparse
-import sys
-from scipy.io import loadmat, savemat
 from matplotlib.pyplot import *
-from numpy.matlib import repmat
 from scipy.interpolate import interpolate
 from scipy.signal import medfilt, convolve
 import urllib
-from copy import deepcopy
 from pytomo.tokamak import Tokamak
 from scipy.stats.mstats import mquantiles
 
@@ -70,9 +68,7 @@ class Golem(Tokamak):
 
 
     def Bolometry(self):
-        """
-        Priprava dat pro tokamak Golem !!!!!
-        """
+        """Load Golem bolometer data from the local cache or the Golem server."""
         #self.geometry_path =  os.path.normpath(self.input_path+'geometry_golem')
 
 
@@ -144,12 +140,8 @@ class Golem(Tokamak):
         self.calb_0 = [1,1]
         #==================
 
-        global WIDTH, NUM_CAM, gap_size, frame_len
-        WIDTH = 336
         NUM_CAM=0
         # orez
-        gap_size = 16  #TODO ! zkontrolovat !!!
-        frame_len = 96
 
         tvec_all = list()
         data_all  = list()
@@ -216,9 +208,9 @@ class Golem(Tokamak):
                         +str(CAMERA)+"/CorrectedRGB.png"))
                 NUM_CAM +=1
                 if CAMERA == 1:
-                    self.dets_index.append(arange(WIDTH))
+                    self.dets_index.append(arange(CAMERA_WIDTH))
                 else:
-                    self.dets_index.append(arange(WIDTH)+amax(self.dets_index)+1)
+                    self.dets_index.append(arange(CAMERA_WIDTH)+amax(self.dets_index)+1)
 
             except:
                 #raise 
@@ -246,7 +238,6 @@ class Golem(Tokamak):
             # it should be now automatic ...
             #data *= self.calb[CAMERA-1] # !!!!!!!!!!!!!!!!!!§
 
-            from shared_modules import nanmedian
             self.emiss_colors.append( sum(data,0) )
 
             self.emiss_colors[CAMERA-1], ind_wrong = self.fix_signal(self.emiss_colors[CAMERA-1], axis = 0)
@@ -338,9 +329,9 @@ class Golem(Tokamak):
                 tvec_all[i] = tvec_all[i][ind]
                 self.emiss_colors[i] = self.emiss_colors[i][ind,:]
 
-            data = zeros((2*WIDTH, max( len(tvec_all[0]), len(tvec_all[1])) ))
-            data[:WIDTH,:len(tvec_all[0])] = data_all[0]
-            data[WIDTH:,:len(tvec_all[1])] = data_all[1]
+            data = zeros((2*CAMERA_WIDTH, max( len(tvec_all[0]), len(tvec_all[1])) ))
+            data[:CAMERA_WIDTH,:len(tvec_all[0])] = data_all[0]
+            data[CAMERA_WIDTH:,:len(tvec_all[1])] = data_all[1]
             self.tvec = tvec_all[0]
             
         else:
@@ -364,7 +355,7 @@ class Golem(Tokamak):
 
 
     def fix_signal(self,signal, axis = 0, ker = 35, ind_wrong = None):
-        """ remove damages signal from cameras """
+        """Remove or mask damaged detector signals along the selected axis."""
         
         if axis == 1:
             signal = signal.T
@@ -508,14 +499,9 @@ class Golem(Tokamak):
 
 
     def convert_mag_field(self,magnet_field, periodical = True):
-        """
-        Convert magnetic field from field separated by NaN to (M)x(N+1) field + (boundary), it is used by some tokamak classes. Interpolate field to have the same points in all surfaces
+        """Interpolate NaN-separated magnetic contours to a common number of points.
 
-        Magnet_field must end with NaN and must have no NaN at the first line
-
-        :param array mag_field: Converted magnetic field
-        :var int nsurf: Number of surfaces in final field
-        :rtype: array
+        The input must end with a NaN separator and start with a contour point.
         """
 
         from scipy.interpolate import splprep, splev
@@ -597,9 +583,8 @@ class Golem(Tokamak):
 
 
                 
-        global WIDTH, NUM_CAM, gap_size, frame_len
 
-        n_pic =  size(data,1)/(frame_len+gap_size)
+        n_pic =  size(data,1)/(CAMERA_FRAME_LENGTH+CAMERA_GAP_SIZE)
 
         pic= zeros((336,96,3,n_pic))
 
@@ -627,11 +612,11 @@ class Golem(Tokamak):
             maskRGB[:,:,i] = mask
 
         #originál pro porovnání
-        OrigRGB = zeros((336,gap_size/2,3))
-        CorrectedRGB = zeros((336,gap_size/2,3))
+        OrigRGB = zeros((336,CAMERA_GAP_SIZE/2,3))
+        CorrectedRGB = zeros((336,CAMERA_GAP_SIZE/2,3))
         for i in range(size(pic,3)):
-            OrigRGB = hstack([OrigRGB,pic[:,:,:,i],zeros((336,gap_size,3))])
-            CorrectedRGB =hstack([CorrectedRGB,pic[:,:,:,i]/maskRGB,zeros((336,gap_size,3))])
+            OrigRGB = hstack([OrigRGB,pic[:,:,:,i],zeros((336,CAMERA_GAP_SIZE,3))])
+            CorrectedRGB =hstack([CorrectedRGB,pic[:,:,:,i]/maskRGB,zeros((336,CAMERA_GAP_SIZE,3))])
 
         ## přenormování intenzity na nelineární škálu
         OrigRGB         = OrigRGB*a/(1/c+b*OrigRGB)

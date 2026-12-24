@@ -39,7 +39,7 @@ def solve(V, D, p, resid, lam, bd=None):
     E = (V.T @ (W[0] * p / D))[None]
     chi2 = np.zeros(1)
     bd = np.zeros(n, bool) if bd is None else bd
-    tok = SimpleNamespace(transform_index=0, Transform=sparse.identity(n, format='csr'))
+    tok = SimpleNamespace(transform_index='none', Transform=sparse.identity(n, format='csr'))
     E, chi2 = ForcePositivity(E, W, np.log([lam]), V, D, p[None], [resid], len(D), bd, chi2, tok)
     return E[0], chi2[0]
 

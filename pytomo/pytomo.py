@@ -11,9 +11,9 @@ for tomography and command-line interface. All functions should be fully accesib
     :Example:
             >>> start.py -r -d 5 -w 1,2,3  --reconstruct 2721
             >>> start.py -v -r -d 5 -w 1,2,3 -S4 -R 2721
-            >>> start.py --verbose --rapid --data_smooth=5 --wrong_dets=1,2,3 --regularization=4 -G 2721
+            >>> start.py --verbose --rapid --data_smooth=5 --wrong_dets=0,1,2 --regularization=4 -G 2721
 
-            ``start.py  or start.py [ options ] -G [shot]`` => start GUI
+            ``start.py [ options ] -G [shot]`` => start GUI
     :Options: ``-[adeiGDhnopPRrsvwxytb]``
 
             ``[ --help  ] [ --regularization=TYPE ] [ --danis=RATIO    ] [ --data_smooth=NBINS]``
@@ -59,67 +59,21 @@ from pytomo import config
 
 import sys,os
 import numpy as np
-import time
 import os.path
-import socket
 import matplotlib
 
 from shutil import copyfile
 
 np.set_printoptions(precision=4,linewidth=400)
 
-global cfg_file
 cfg_file = "tomography"
 
 
 def loadSetting( Reload = False):
-    """ Subroutine to load saved settings from previous run or default settings if no saved settings exist.
+    """Load and normalize ~/tomography/<cfg_file>.cfg.
 
-    :param str cfg_file+".npz":  Path to saved setting, generated automatically
-    :param bool Reload:         If ``True`` reload all values, else try to load if possible
-
-    :var int shot:      Number of recontructed shot / pulse
-
-
-    :var bool solid_parallel: Use faster parallel solve, but unbreakable and without progressbar in GUI
-    :var int nx:        Number of pixels in X axis
-    :var int ny:        Number of pixels in Y axis
-    :var str diagnostic: Diagnostic name, e.g. ``D3D_SXR``, ``D3D_SXR_fast``, ``D3D_BOLO``,
-                        ``AUG_SXR``, ``TCV_XTOMO`` (see ``config.DIAGNOSTICS``; the position in
-                        that tuple is the old numeric ``tok_index``, still accepted)
-
-    :var str regularization: ``mfi_iso``, ``mfi_aniso``, ``mdiff_iso``, ``mdiff_aniso``,
-                        ``max_entropy``, ``mngr_iso``, ``mngr_aniso``, ``imgesson``
-                        (old numeric codes 0-7 in this order are still accepted)
-
-    :var bool boundary:    Allow regularization with boundary => The reconstruction will be zero on the boundary
-    :var bool plot_all:  Plot each timeslice separately. It can be slow
-    :var str local_path: Basic path of the program, default setting is path of start.py
-    :var str input_path: Path were are searched input data/geometry for tokamaks
-    :var list wrong_dets: List of wrong detectors that are ignored, starts from 0 !
-    :var double tmin:     Beginning of reconstruction
-    :var double tmax:     End of reconstruction
-    :var int data_smooth:  Use moving average for input data over `n` bins
-    :var int data_undersampling:    Use every `n`-th snapshot
-    :var double danis:    Ratio of anisotropic matrices, B = sigmoid(-n)*Bperp+sigmoid(n)*Bpar  => The bigger number the more will reconstruction follow the field For MFI is recommended ~ 4
-    :var int virt_chord: Number of virtual chords used in geometry matrix
-    :var double boundary_prec:    Set the pressure forcing reconstruction to be zero on boundary. Precision of the virtual senzor (boundary) is min(sigma)/X. Recommended value is 50 but if it is too unsmooth use lower
-    :var double error_scale: Scale the expected errors, The higher number the smoother reconstruction. Original value is 1
-    :var bool enable_output: Create plots in printable quality (pdf)
-    :var str output_path: Path were are printable plots saved
-    :var str hostName:  Name of computer, default is `!uname -n``, is used to remove default setting if is changed
-    :var bool gnuplot:  Gnuplot is faster but the output graphs quality are worse
-    :var bool SVD:  Substract first mode of SVD from plotted results
-    :var bool Chords:   Plot chords to the final recontruction graphs
-    :var int ifishmax: Number of Minimum Fisher loops (outer loops), recommended is 3
-    :var array magfield_shift:   Artificial shift of magnetic field
-    :var bool postprocessing:   Perform postprocessing -- total emissivity, position of center of emissivity, entropy, smoothness
-    :var bool gui:       Start graphical interface
-    :var bool reconstruct:  Perform tomographic reconstruction
-    :var int solver: Used main solver for tomography, 0 - MFI, 1 - Rapid MFI, 2 - Fast SVD,3 -Faster SVD, 4 - QR, 5 - GEV, 6 - GSVD, 7 - None
-    :var str ratiosolver: Self-calibration of the camera ratios: 'none' (default: nominal or nearest stored calibration), 'joint' (factors solved jointly with the emissivity), 'svd2' or 'qr' (one-pass regression on the presolve retrofit)
-    :var bool rem_back: Remove "background" -- the first timeslices of the reconstruction
-    :var bool positive_constrain:  non-negative solution inside the boundary (penalty on negative values in the SVD2 subspace)
+    Copy a bundled machine configuration if the file does not exist. Expand output
+    and temporary paths and return the settings dictionary. Reload is currently unused.
     """
 
 
@@ -156,7 +110,7 @@ def loadSetting( Reload = False):
         copyfile(cfg_path,os.path.join(local_path,cfg_file+'.cfg'))
         
         print('Config file was copied from '+cfg_path)
-    from pytomo.shared_modules import read_config
+    from pytomo.utils.config_io import read_config
     print('Load config from: ', local_path+cfg_file+".cfg")
     inputs = read_config(local_path+cfg_file+".cfg")
     config.normalize_options(inputs)  # validate solver/ratiosolver/regularization names
@@ -183,7 +137,7 @@ Usage:
         pytomo  -d 5 -w 1,2,3  --reconstruct=1 30579
         pytomo -v  -d 5 -w 1:5  -S 4 -R 1 -G  30579
         pytomo --verbose  --data_smooth=5 --wrong_dets=1,2,3,4 --regularization=0 -G 30579
-        pytomo  or pytomo [ options ] -G [shot] => start GUI
+        pytomo -G [shot] => start GUI
 Options: -[adeiGDhnopPRrsvwxytb]
           [ --help  ] [ --regularization=TYPE ] [ --danis=RATIO    ] [ --data_smooth=NBINS]
           [ --debug ] [ --input=INPUT    ] [ --noboundary ] [ --output=OUTPUT    ] [ --sparallel ]
@@ -201,7 +155,7 @@ If an option is not defined, program will use inputs from previous run or defaul
 For more information read the source code or contact me at tomas.odstrcil@ipp.mpg.de.
 """
 
-import getopt, sys, os
+import os
 def usage():
 
     print(help)
@@ -236,8 +190,8 @@ class pytomo_class:
         return run_data['tokamak'], run_data['results']
     
     def fast_plot(self, output, output_path = None):
-        from make_graphs import make_graphs
-        global inputs
+        from pytomo.make_graphs import make_graphs
+        inputs = output['inputs']
         inputs['fast_plot'] = True
         if output_path is not None:
             inputs['tmp_folder'] = output_path
@@ -246,6 +200,34 @@ class pytomo_class:
         make_graphs(output)
  
         
+
+def apply_wrong_dets(wrong_dets):
+    """Register the channels excluded by -w/--wrong_dets in :mod:`pytomo.config`.
+
+    Accepts a list, a number or a string in numpy slice notation ('49:60, 72').
+    The channels are stored in ``config.wrong_dets_defined`` as well, because
+    ``config.wrong_dets_pref`` is overwritten by the automatic detection of
+    invalid channels of some diagnostics.
+    """
+    from pytomo.utils.config_io import parse_index_list
+
+    if wrong_dets is None:
+        wrong_dets = []
+    if isinstance(wrong_dets, str):
+        wrong_dets = [wrong_dets]
+    wrong_dets = np.atleast_1d(wrong_dets)
+    if wrong_dets.size and wrong_dets.dtype.kind in 'US':
+        wrong_dets = parse_index_list(','.join(wrong_dets))
+    wrong_dets = np.asarray(wrong_dets, dtype=int).ravel()
+
+    def _merge(current):
+        return np.unique(np.hstack((
+            np.asarray(current, dtype=int).ravel(), wrong_dets)))
+
+    config.wrong_dets_defined = _merge(config.wrong_dets_defined)
+    config.wrong_dets_pref = _merge(config.wrong_dets_pref)
+    return config.wrong_dets_defined
+
 
 def parse_command_line(inputs, argv=None):
     """Update `inputs` (from the configuration file) with the command line `argv`.
@@ -256,13 +238,13 @@ def parse_command_line(inputs, argv=None):
         pytomo -t D3D_SXR -d 5 -w 1,2,3 --reconstruct=1 163303
         pytomo -t D3D_BOLO -G 163303        (bolometer defaults of the former pytomo_bolo.sh)
         pytomo -v -t AUG_SXR -d 5 -w 1:5 -S mfi_iso -R 1 -G 30579
-        pytomo or pytomo [ options ] -G [shot] => start GUI
+        pytomo -G [shot] => start GUI
 
     If an option is not defined, program will use inputs from previous run or default options.
     For more information read the source code or contact me at odstrcilt@fusion.gat.com''')
 
 
-    parser.add_argument('shot', metavar='PULSE', help='Number of pulse', type=int, default=inputs['shot'])
+    parser.add_argument('shot', metavar='PULSE', nargs='?', help='Number of pulse', type=int, default=inputs['shot'])
     parser.add_argument("-v", "--verbose", "--debug", help=" Set up verbose output on command-line",
                         action='store_true', dest='DEBUG')
     parser.add_argument("-o", "--output", dest='output_path', default=inputs['output_path'],
@@ -303,7 +285,7 @@ def parse_command_line(inputs, argv=None):
     parser.add_argument( "-y", "--ny",  default=inputs['ny'],  type=int, help="Vertical resolution")
     parser.add_argument("--tmin", default=inputs['tmin'],  type=float, help=" Beginning of reconstruction")
     parser.add_argument("--tmax", default=inputs['tmax'], type=float, help="End of reconstruction" )
-    parser.add_argument("-w", "--wrong_dets" ,  nargs='*', default=inputs['wrong_dets'],metavar='WRONG DET',
+    parser.add_argument("-w", "--wrong_dets" ,  nargs='?', default=inputs['wrong_dets'],metavar='WRONG DET',
                         dest='wrong_dets', help="List of wrong detectors that are ignored, starts from 0 !")
     parser.add_argument("-d",  "--data_smooth", default=inputs['data_smooth'],type=float, dest='data_smooth'
                         ,help="Use moving average for input data over `n` bins" )
@@ -311,7 +293,7 @@ def parse_command_line(inputs, argv=None):
                         type=int, help='Perform tomographic reconstruction (0/1)' )
     parser.add_argument("-P", "--preview",  default=inputs['show_preview'], dest='show_preview',
                         action='store_true', help="Show preview and quit")
-    parser.add_argument("-G", "--gui", default=inputs['gui'], action='store_true' , 
+    parser.add_argument("-G", "--gui", default=False, action='store_true' , 
                         help='Start graphical interface')
     parser.add_argument("-D", "--deriv", default=inputs['deriv'], action='store_true' , 
                         help='Plot graph of derivation')
@@ -355,10 +337,8 @@ def parse_command_line(inputs, argv=None):
                         dest='transform_order_a', help="Angular order of transform basic vectors")
     parser.add_argument( '--transform_order_r', default=inputs['transform_order_r'],dest='transform_order_r',
                         help="Radial order of transform basic vectors" , type=int)
-    parser.add_argument('-T', '--transform', default=inputs['transform_index'],dest='transform_index',
-                        help="""Select orhogonal transformation - 0 - None, 1 - Abel, 2 - Cormack, 
-                        3 - Fourier-Bessel""", type=int)
-                        #, 4 - zoom, 5- artificial, 6 - in-out asymmetry, 7 - even polynom""" , type=int)
+    parser.add_argument('-T', '--transform', default=inputs['transform_index'], dest='transform_index',
+                        choices=config.TRANSFORMS, help="Select orthogonal transformation")
     parser.add_argument('--prune_dets', default=inputs['prune_dets'],dest='prune_dets',
                         help="Use only each n-th detector (for cameras)" , type=int)
     parser.add_argument('--plot_loglin', default=inputs['plot_loglin'],dest='plot_loglin',
@@ -414,7 +394,6 @@ def main():
 
 
     #try:
-    import matplotlib   #on JET must  be used Qt4Agg backend
     try:
         matplotlib.rcParams['backend'] = 'Agg'
         #matplotlib.rcParams['backend'] = 'Qt5Agg'  #choose one of GTK GTKAgg GTKCairo CocoaAgg FltkAgg MacOSX QtAgg Qt4Agg TkAgg WX WXAgg Agg Cairo GDK PS PDF SVG
@@ -455,7 +434,6 @@ def main():
 
     matplotlib.rcParams.update(params)
 
-    from pytomo import main
     from pytomo.prepare_data import loaddata
     inputs = loadSetting( )
 
@@ -466,30 +444,7 @@ def main():
         os.makedirs(f, exist_ok = True)
             
             
-    if len(sys.argv) == 1:
-        inputs['solid_parallel'] = False
-        inputs['prune_dets'] = 0
-        tok = loaddata(inputs)
-        startGUI(inputs, tok)
-        sys.exit(0)
-        
-    elif  len(sys.argv) == 2 and  sys.argv[1] in ('-v', "--verbose", "--debug"):
-        config.DEBUG = True
-
-        inputs['solid_parallel'] = False
-        inputs['prune_dets'] = 0
-        tok = loaddata(inputs)
-        startGUI(inputs, tok)
-        sys.exit(0)
-
-    
-
- 
-    
-  
     # default options !!! 
-    deriv = False
-    plot_projection = False
     
     if 'dpi' not in inputs: inputs['dpi'] = 85
     if 'img_size' not in inputs: inputs['img_size'] = 6
@@ -503,20 +458,13 @@ def main():
     config.DEBUG = inputs['DEBUG']
     
     if args.DEBUG:
-        rapid_blocks = 1
+        pass
         
         
     args.dpi = int(float(os.environ.get('QT_SCALE_FACTOR',1))*args.dpi)
 
 
-    wrong_dets =  inputs['wrong_dets']
-    if wrong_dets != [] and isinstance(wrong_dets[0],str):
-        from pytomo.shared_modules import parse_index_list
-        wrong_dets = parse_index_list(','.join(wrong_dets)) - 1
- 
-    config.wrong_dets_pref = np.hstack(( config.wrong_dets_pref , wrong_dets))
-    #config.wrong_dets_defined = wrong_dets
-    #print('config.wrong_dets_defined', config.wrong_dets_defined)
+    apply_wrong_dets(inputs['wrong_dets'])
 
     config.magfield_shift = args.sx,args.sy
   
@@ -574,10 +522,9 @@ def main():
 
 
 def startGUI(inputs, tok):
-    """   Start graphical interface: load data for choosen tokamak and open GUI.  In case of errors, try to load commandline interface
+    """Launch the GUI with the supplied settings and tokamak.
 
-    :param inputs dict:  dictionary with all setting generated by `main` and `loadSetting`
-    :raises ImportError: missing basic dependencies
+    If GUI imports fail, prepare the tokamak and fall back to the CLI.
     """
 
 
@@ -597,11 +544,7 @@ def startGUI(inputs, tok):
 
 
 def startCUI(inputs, tok):
-    """
-    Start command line user interface, load data for choosen tokamak and perform tomographic reconstruction.
-
-    :param inputs dict:  dictionary with all setting generated by `main` and `loadSetting`
-    """
+    """Prepare the tokamak and run the command-line reconstruction workflow."""
 
     
     tmp_folder   = os.path.expanduser(os.path.expandvars(inputs['tmp_folder']))
@@ -613,7 +556,7 @@ def startCUI(inputs, tok):
     if not os.path.isdir( output_path):
         os.mkdir(output_path)
 
-    from pytomo.main import tomography
+    from pytomo.main import tomography, time_postprocessing_stage, report_post_solve_time
 
     inputs['postprocessing'] |= inputs['impurities']
     
@@ -623,38 +566,37 @@ def startCUI(inputs, tok):
         output = tomography(inputs, tok)
         from pytomo.make_graphs import make_graphs
 
-        make_graphs(output)
+        time_postprocessing_stage('Graphs', make_graphs, output)
 
         if inputs['plot_svd']:
-            make_graphs(output,True)
+            time_postprocessing_stage('SVD graphs', make_graphs, output, True)
                         
         if inputs['postprocessing'] and inputs['tsteps']>1:
             from pytomo.make_graphs import postprocessing_plot
-            postprocessing_plot(output)
+            time_postprocessing_stage('Postprocessing plots', postprocessing_plot, output)
             
         if inputs['plot_poloidal_spectrum'] and inputs['tsteps']>1:
             from pytomo.make_graphs import CalcPoloidalModeSpectrum
-            CalcPoloidalModeSpectrum(output)
+            time_postprocessing_stage('Poloidal spectrum', CalcPoloidalModeSpectrum, output)
                         
         if inputs['sawtooths'] and inputs['tsteps']>1:
             from pytomo.analysis.sawtooths import sawtooths_detection
-            sawtooths_detection(output)
+            time_postprocessing_stage('Sawtooth detection', sawtooths_detection, output)
 
         if inputs['impurities'] :
             from pytomo.analysis.imp_analysis import imp_analysis
-            imp_analysis(output)
+            time_postprocessing_stage('Impurity analysis', imp_analysis, output)
         
         if inputs['plot_svd'] :
             from pytomo.make_graphs import make_svd
-            make_svd(output)
+            time_postprocessing_stage('SVD', make_svd, output)
         
         if inputs['asymmetry']:
             from pytomo.analysis.asymmetries import EvalAsymmetry
-            EvalAsymmetry(  output)
+            time_postprocessing_stage('Asymmetry analysis', EvalAsymmetry, output)
 
-            
+        report_post_solve_time(output)
 
-            
 
 if __name__ == "__main__":
     main()

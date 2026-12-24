@@ -1,14 +1,14 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-import sys, os, random
+import os
 import matplotlib
 
-from pytomo.gui.qt import (QAction, QApplication, QCheckBox, QComboBox, QDoubleSpinBox,
+from pytomo.gui.qt import (QAction, QCheckBox, QComboBox, QDoubleSpinBox,
                            QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QIcon, QLabel,
                            QLineEdit, QMainWindow, QMessageBox, QPalette, QPushButton, QSizePolicy,
                            QSlider, QSpacerItem, QSpinBox, QTabWidget, QVBoxLayout, QWidget, Qt,
                            center_on_screen)
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+from pytomo.gui.plots import PdfFigureCanvas as FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
 from matplotlib.figure import Figure
@@ -26,29 +26,21 @@ except:
     #print('pyfftw is missing')
 
 
-from matplotlib.widgets import Slider, RadioButtons,RectangleSelector
+from matplotlib.widgets import RectangleSelector
 from matplotlib.ticker import NullFormatter, ScalarFormatter
-from scipy.signal import argrelmax
-import scipy.sparse as sp
 from colorsys import hls_to_rgb
 from matplotlib.ticker import MaxNLocator
 from pytomo.utils import fconf as fconf
 
-import os
 #from matplotlib import Widget
-from scipy import sparse
-import sys
 #from matplotlib.pyplot import *
 import time
 from scipy.stats.mstats import mquantiles
-from scipy.interpolate import interp2d,RectBivariateSpline
-import os,sys
 #from BlockConv import BlockConv
-from scipy.signal import firwin2, freqz, lfilter, lfiltic,get_window,fftconvolve,firwin
+from scipy.signal import get_window,firwin
 from numpy.linalg import qr
-import scipy.signal as signal
 from scipy.fftpack import ifft,fft,fftfreq
-from matplotlib.widgets import MultiCursor,Widget
+from matplotlib.widgets import Widget   # MultiCursor below is pyTomo's own
 import traceback
 
 
@@ -534,7 +526,7 @@ class SVDFilter():
             
         print('computing time: %f'%(time.time()-t))
         #exit()
-        multi = MultiCursor(self.fig.canvas, axes.flatten(),horizontal=True, color='k', lw=1)
+        MultiCursor(self.fig.canvas, axes.flatten(),horizontal=True, color='k', lw=1)
 
         axes[0,0].set_title('Raw signal',fontsize=10)
         axes[0,1].set_title('SVD filtered',fontsize=10)
@@ -790,15 +782,15 @@ class SVDFilter():
 
         ax2.set_title('filtered',fontsize=10)
         extent=(0,self.ndets,self.tvec[0],self.tvec[-1])
-        im1 = ax2.imshow(-(self.retrofit-self.data.mean(0))/np.sqrt(self.retrofit.std(0)+1),aspect='auto'
+        ax2.imshow(-(self.retrofit-self.data.mean(0))/np.sqrt(self.retrofit.std(0)+1),aspect='auto'
                         ,vmin=-vmax,vmax=vmax,cmap='seismic',extent=extent,
                         interpolation='nearest',origin='lower');
         ax1.set_title('original',fontsize=10)
-        im2 = ax1.imshow(-(self.data[len_b:,:]-self.data.mean(0))/np.sqrt(self.retrofit.std(0)+1),
+        ax1.imshow(-(self.data[len_b:,:]-self.data.mean(0))/np.sqrt(self.retrofit.std(0)+1),
                         aspect='auto',vmin=-vmax,vmax=vmax,cmap='seismic',
                         extent=extent,interpolation='nearest',origin='lower') ;
         ax3.set_title('original-filtered',fontsize=10)
-        im3 = ax3.imshow(-(self.data[len_b:,:]-self.retrofit)/np.sqrt(self.retrofit.std(0)+1),
+        ax3.imshow(-(self.data[len_b:,:]-self.retrofit)/np.sqrt(self.retrofit.std(0)+1),
                         aspect='auto',vmin=-vmax,vmax=vmax,cmap='seismic',
                         extent=extent,interpolation='nearest',origin='lower');
         #cbar = self.fig2.colorbar(im3) 
@@ -1006,7 +998,6 @@ class SpectraViewer(object):
 
     
 
-        axcolor = 'lightgoldenrodyellow'
         self.show_raw = show_raw
         if fig is None:
             self.fig, self.ax = plt.subplots(num=fig_name)
@@ -1308,7 +1299,6 @@ class STFTImage():
         z = self.GammaTransform(self.z)
         self.im = self.ax.imshow(z, origin='lower', extent=(self.x.min(), 
             self.x.max(), self.y.min(), self.y.max()),aspect='auto',cmap=self.cmap)
-        n_harm = 10
         #tvec,fmax = find_base_freq(x[0],x[-1],y[0],y[-1],self.z)
         #self.harm_plots = self.ax.plot(tvec,(fmax*np.arange(1,n_harm)[:,None]).T,'0.5')
 
@@ -1365,7 +1355,7 @@ class DataPlot():
         dims = self.ax.axesPatch.get_window_extent().bounds
         width = int(dims[2] + 0.5)
         
-        xlim =  self.ax.get_xlim()
+        self.ax.get_xlim()
         self.xstart = max(self.x[0],xstart)
         self.xend = min(self.x[-1],xend)
         istart = self.x.searchsorted(self.xstart)
@@ -1704,6 +1694,8 @@ class DataSettingWindow(QMainWindow):
         #self.connect(self.main_tab, SIGNAL('currentChanged(int)'),self.switch_tab)
         self.main_tab.currentChanged.connect(self.switch_tab)
     def onpick_data(self,event):
+        if self.mpl_toolbar_data.mode:
+            return
         #mouse inetraction, remove corrupted channels
         thisline = event.artist
         ax = event.mouseevent.inaxes
@@ -1772,6 +1764,8 @@ class DataSettingWindow(QMainWindow):
         self.canvas_data.setSizePolicy(self.Expand)
 
         #self.horizontalLayout_data.addWidget(self.canvas )
+        self.mpl_toolbar_data = NavigationToolbar(self.canvas_data, self.tab_widget_data)
+        self.verticalLayout_data.addWidget(self.mpl_toolbar_data)
         self.verticalLayout_data.addWidget(self.canvas_data )
 
         
@@ -1938,7 +1932,7 @@ class DataSettingWindow(QMainWindow):
         dets = str(self.Edit_wrongDetectors.text())
         if len(dets.strip()) > 0:
             try:
-                from pytomo.shared_modules import parse_index_list
+                from pytomo.utils.config_io import parse_index_list
                 dets_list = parse_index_list(dets)
                 wrong_dets_pref = np.array(np.int_(dets_list)-1, ndmin=1)
             except:
@@ -1990,15 +1984,21 @@ class DataSettingWindow(QMainWindow):
 
             
         wrong_dets_pref =  self.ReadWrongDets(init)
-        wrong = self.tokamak.dets[~self.tokamak.get_correct_dets(include_pref  = False)]
-        config.wrong_dets_pref  = np.unique(np.setdiff1d( wrong_dets_pref,wrong))
+        wrong = self.tokamak.dets[~self.tokamak.get_correct_dets(include_pref  = False,
+                                                                 include_defined = False)]
+        # the content of the edit line is authoritative: a channel taken out of it must not
+        # come back from the previous selection
+        selected = np.unique(np.setdiff1d( wrong_dets_pref,wrong))
+        config.wrong_dets_defined = selected
+        config.wrong_dets_pref  = selected
         
         
                     
-        if not os.path.exists(self.tokamak.geometry_path+'wrong_channels'):
-            os.mkdir(self.tokamak.geometry_path+'wrong_channels')
+        wch_dir = os.path.join(self.tokamak.geometry_path,'wrong_channels')
+        os.makedirs(wch_dir, exist_ok = True)
 
-        np.savetxt(os.path.join(self.tokamak.geometry_path,'wrong_channels',str(self.setting['shot'])), config.wrong_dets_pref,fmt='%d')
+        # store the user selection, so that it is restored when the shot is opened again
+        np.savetxt(os.path.join(wch_dir,str(self.setting['shot'])), selected, fmt='%d')
 
         self.parent.setting = self.setting
         self.parent.tokamak = self.tokamak

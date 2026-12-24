@@ -9,11 +9,28 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from .qt import QLabel, QSizePolicy, Qt, QVBoxLayout, QWidget   # sets QT_API for matplotlib
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as _FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 
 from .draggable_colorbar import DraggableColorbar
 from pytomo.utils.plots import symlogNorm
+
+
+class PdfFigureCanvas(_FigureCanvas):
+    def get_default_filetype(self):
+        return 'pdf'
+
+    def get_default_filename(self):
+        import re
+        fig = self.figure
+        parts = [fig.get_label()]
+        if fig._suptitle is not None:
+            parts.append(fig._suptitle.get_text())
+        for ax in fig.axes:
+            parts.extend((ax.get_title(), ax.get_ylabel(), ax.get_xlabel()))
+        text = next((part.strip() for part in parts if part and part.strip()), 'plot')
+        name = re.sub(r'[^A-Za-z0-9]+', '_', text).strip('_').lower()
+        return name or 'plot'
 
 
 class ScaledImage(QLabel):
@@ -74,7 +91,7 @@ class FigurePanel(QWidget):
             # set_layout_engine itself only exists since matplotlib 3.6
             fig.set_layout_engine('constrained')
         self.figure = fig
-        self.canvas = FigureCanvas(fig)
+        self.canvas = PdfFigureCanvas(fig)
         self.canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.canvas.setMinimumSize(150, 120)
         self.toolbar = NavigationToolbar2QT(self.canvas, self)
@@ -114,6 +131,45 @@ def _nan_join_list(xs, ys):
         px.append(np.asarray(x, dtype=float)); px.append([np.nan])
         py.append(np.asarray(y, dtype=float)); py.append([np.nan])
     return np.concatenate(px), np.concatenate(py)
+
+
+def _mean_contour(xs, ys):
+    """Average corresponding contours, resampling ragged curves by arc length."""
+    curves = []
+    for x, y in zip(xs, ys):
+        xy = np.column_stack((x, y)).astype(float)
+        xy = xy[np.isfinite(xy).all(axis=1)]
+        if len(xy) < 2:
+            continue
+        distance = np.r_[0., np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))]
+        keep = np.r_[True, np.diff(distance) > 0]
+        xy, distance = xy[keep], distance[keep]
+        if len(xy) < 2 or distance[-1] == 0:
+            continue
+        curves.append((xy, distance / distance[-1]))
+    if not curves:
+        return np.array([np.nan]), np.array([np.nan])
+    samples = np.linspace(0, 1, max(len(xy) for xy, _ in curves))
+    aligned = []
+    for xy, distance in curves:
+        curve = np.column_stack([np.interp(samples, distance, xy[:, k]) for k in range(2)])
+        if aligned:
+            ref = aligned[0]
+            closed = np.allclose(ref[0], ref[-1]) and np.allclose(curve[0], curve[-1])
+            if closed:
+                curve = curve[:-1]
+                target = ref[:-1]
+                shift = np.argmin(np.linalg.norm(curve - target[0], axis=1))
+                curve = np.roll(curve, -shift, axis=0)
+                reverse = np.concatenate((curve[:1], curve[:0:-1]))
+                if np.linalg.norm(reverse - target) < np.linalg.norm(curve - target):
+                    curve = reverse
+                curve = np.vstack((curve, curve[0]))
+            elif np.linalg.norm(curve[::-1] - ref) < np.linalg.norm(curve - ref):
+                curve = curve[::-1]
+        aligned.append(curve)
+    mean = np.mean(aligned, axis=0)
+    return mean[:, 0], mean[:, 1]
 
 
 def _update_errorbar(container, x, y, yerr):
@@ -329,7 +385,7 @@ class _BrightnessPanel:
         cam_ind = _camera_groups(pd)
         self.cam_bands = []
         for i, (cam, inds) in enumerate(cam_ind.items()):
-            lo, hi = np.min(np.hstack(inds)) - .5, np.max(np.hstack(inds)) + .5
+            lo, _hi = np.min(np.hstack(inds)) - .5, np.max(np.hstack(inds)) + .5
             if i:
                 ax.axvline(x=lo, ls='--', c='0.7', lw=.8, zorder=0)
             self.cam_bands.append((cam, np.hstack(inds), 'b'))
@@ -370,14 +426,20 @@ class _BrightnessPanel:
 
     # ----------------------------------------------------------------- update
     def _tangent_coords(self, i):
-        """Tangent rho and chord coordinates of slice i. ~20 ms, so cached per slice."""
+        """Tangent coordinates for a slice, or the mean surface when i is None."""
         if i not in self._tan_cache:
-            from pytomo.shared_modules import get_rho_tan      # heavy import, GUI only
+            from pytomo.utils.geometry import get_rho_tan
             mag_field = self.ctx['mag_field']
-            self._tan_cache[i] = get_rho_tan(self.pd['mag_field_rhop'], mag_field[0][:, :, i],
-                                             mag_field[1][:, :, i], self.pd['Xchords'],
-                                             self.pd['Ychords'])
+            field = np.mean(mag_field, axis=-1) if i is None else mag_field[..., i]
+            self._tan_cache[i] = get_rho_tan(self.pd['mag_field_rhop'], field[0],
+                                             field[1], self.pd['Xchords'], self.pd['Ychords'])
         return self._tan_cache[i]
+
+    def _frame_data(self, i):
+        if i is None:
+            return (np.nanmean(self.retro, axis=0), np.nanmean(self.data, axis=0),
+                    np.nanmean(self.error, axis=0))
+        return self.retro[i], self.data[i], self.error[i]
 
     def update(self, i):
         """Draw slice i; returns True when the axis limits moved (needs a full redraw)."""
@@ -387,10 +449,11 @@ class _BrightnessPanel:
 
     def _update_tangent(self, i):
         from scipy.ndimage import map_coordinates                  # heavy import, GUI only
-        from pytomo.shared_modules import MovingAveradge, extrap1d
+        from pytomo.utils.math import extrap1d
+        from pytomo.utils.signal import MovingAveradge
         pd, fac = self.pd, self.fac
         rho_tangent, chordsx, chordsy = self._tangent_coords(i)
-        fc, data, error = self.retro[i], self.data[i], self.error[i]
+        fc, data, error = self._frame_data(i)
         scaling = np.array([pd['dx'], pd['dy']])
         offset = np.array([pd['xmin'], pd['ymin']]) + scaling / 2
         unsample = 5
@@ -410,7 +473,10 @@ class _BrightnessPanel:
                 X = extrap1d(np.arange(len(ind)), chordsx[:, ind].T)(x)
                 Y = extrap1d(np.arange(len(ind)), chordsy[:, ind].T)(x)
                 idx = (np.c_[X.ravel(), Y.ravel()] - offset) / scaling
-                interp_g = map_coordinates(self.gres[..., i].T, idx.T, order=2).reshape(X.shape)
+                if i is None and not hasattr(self, '_mean_gres'):
+                    self._mean_gres = np.mean(self.gres, axis=-1)
+                gres = self._mean_gres if i is None else self.gres[..., i]
+                interp_g = map_coordinates(gres.T, idx.T, order=2).reshape(X.shape)
                 ifc = (np.hypot(np.gradient(X)[1], np.gradient(Y)[1]) * interp_g).sum(1)
                 retro_interp = MovingAveradge(np.copy(ifc), unsample)  # finite LOS width
                 # make the spline pass exactly through the real retrofit values
@@ -461,7 +527,7 @@ class _BrightnessPanel:
     def _update_channel(self, i):
         fac = self.fac
         n_dets = self.data.shape[1]
-        data, error, fc = self.data[i], self.error[i], self.retro[i]
+        fc, data, error = self._frame_data(i)
         bad_all = ~np.isin(np.arange(n_dets), self.dets) | ~np.isfinite(error)
         for (cam, inds, color), good_bar, bad_bar, line in zip(
                 self.cam_bands, self.errorbar_good, self.errorbar_bad, self.retro_points):
@@ -493,7 +559,7 @@ class _BrightnessPanel:
         return True
 
 
-class ReconstructionView(FigureCanvas):
+class ReconstructionView(PdfFigureCanvas):
     """Brightness (left) and emissivity (right) of one reconstructed time slice.
 
     Frame 0 is the time average, frame i > 0 is time slice i-1 (the convention
@@ -503,8 +569,21 @@ class ReconstructionView(FigureCanvas):
     matplotlib_image path too slow to call live, per frame).
     """
 
-    def __init__(self, parent=None, cmap='inferno'):
-        self.figure = Figure(figsize=(9, 4.5))
+    def get_default_filetype(self):
+        return 'pdf'
+
+    def get_default_filename(self):
+        """Suggested name for the toolbar save dialog, based on this view and frame."""
+        kind = 'brightness' if self.mode == 'data' else 'emission'
+        shot = getattr(self, 'shot', 'image')
+        if hasattr(self, 'tvec'):
+            time = self.frame_arrays(self.frame)[0]
+            return '%s_%s_%06.1fms' % (kind, shot, time * 1000)
+        return '%s_%s' % (kind, shot)
+
+    def __init__(self, parent=None, cmap='inferno', mode='both'):
+        self.mode = self._mode = mode      # _mode: the view's own mode, see _set_image_only
+        self.figure = Figure(figsize=(5, 4.5) if mode != 'both' else (9, 4.5))
         super().__init__(self.figure)
         self.setParent(parent)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -543,6 +622,7 @@ class ReconstructionView(FigureCanvas):
             if results.get('lam0') is not None else None
         plot_rec = results.get('plot_rec', {})
         self.plot_rec = plot_rec
+        self._mean_contours = {}
         if plot_rec:
             # the emissivity exactly as the exported figures show it: in W/m^3 and cropped
             # to tokamak.plot_coord, which is what plot_rec's vmin/vmax refer to
@@ -595,8 +675,7 @@ class ReconstructionView(FigureCanvas):
         return self.tvec[i], self.G[i], self.data[i], self.retro[i], self.error[i]
 
     def _contour_index(self, frame):
-        """mag_field/mag_out have one set per real time slice, not a time-average: the
-        overview frame (0) falls back to the first slice's contours as an approximation."""
+        """Return the time-slice index for frames after the mean frame."""
         return max(0, min(frame, len(self.tvec)) - 1)
 
     @property
@@ -608,15 +687,38 @@ class ReconstructionView(FigureCanvas):
         fig = self.figure
         fig.clear()
         fig.patch.set_facecolor('white')
-        fig.subplots_adjust(left=0.06, right=0.985, bottom=0.12, top=0.9, wspace=0.16)
-        gs = fig.add_gridspec(1, 2, width_ratios=[1.4, 1])
+        # One panel per mode: 'data' and 'tomogram' each own a whole canvas (the Main tab
+        # puts them side by side as two widgets), 'both' splits one canvas in two. Only the
+        # panels this mode shows are created, so every axes sits in a real gridspec slot and
+        # the toolbar's "configure subplots" keeps working.
+        if self.mode == 'both':
+            fig.subplots_adjust(left=0.06, right=0.985, bottom=0.12, top=0.9, wspace=0.16)
+            gs = fig.add_gridspec(1, 2, width_ratios=[1.4, 1])
+            gs_data, gs_image = gs[0], gs[1]
+        elif self.mode == 'data':
+            fig.subplots_adjust(left=0.1, right=0.96, bottom=0.12, top=0.9)
+            gs_data, gs_image = fig.add_gridspec(1, 1)[0], None
+        else:
+            fig.subplots_adjust(left=0.08, right=0.95, bottom=0.12, top=0.9)
+            gs_data, gs_image = None, fig.add_gridspec(1, 1)[0]
         self.brightness = None
+        self.im = self.cbar = self.title = None
+        self.data_title = None
+        self._artists = []
+        if gs_data is not None:
+            self._build_data_panel(fig, gs_data)
+        if gs_image is not None:
+            self._build_image_panel(fig, gs_image)
+        self._background = None
+        self.draw()
+
+    def _build_data_panel(self, fig, subspec):
         if self.plot_rec:
-            self.brightness = _BrightnessPanel(fig, gs[0], self.plot_rec)
+            self.brightness = _BrightnessPanel(fig, subspec, self.plot_rec)
             ax_b = self.brightness.axes[0]
         else:
             # SVD tab and any caller without plot_rec: a plain data/retrofit overview
-            ax_b = fig.add_subplot(gs[0])
+            ax_b = fig.add_subplot(subspec)
             ch = np.arange(self.data.shape[1])
             finite = self.data[np.isfinite(self.data)]
             top = 1.1 * max(np.nanmax(self.retro), finite.max() if finite.size else 0, 1e-12)
@@ -628,7 +730,13 @@ class ReconstructionView(FigureCanvas):
             ax_b.set_xlabel('channel')
             ax_b.set_ylabel('brightness')
             ax_b.legend(loc='upper right')
-        ax_g = fig.add_subplot(gs[1])
+        self.data_title = ax_b.set_title('', animated=True, loc='left', fontsize=12)
+        self._artists += [self.data_title]
+        self._artists += self.brightness.artists if self.brightness is not None \
+            else [self.l_data, self.l_retro]
+
+    def _build_image_panel(self, fig, subspec):
+        ax_g = fig.add_subplot(subspec)
 
         if self.vmin0 is not None:
             vmin, vmax = self.vmin0, self.vmax0
@@ -676,30 +784,8 @@ class ReconstructionView(FigureCanvas):
         self._draggable_cbar = DraggableColorbar(self.cbar)   # kept alive: see draggable_colorbar.py
         self._draggable_cbar.connect()
         self.title = ax_g.set_title('', animated=True)
-        # the brightness side is either _BrightnessPanel's grid of camera axes or, without
-        # plot_rec, the single overview axes: title whichever is at the top left
-        self.data_title = (self.brightness.axes[0] if self.brightness is not None else ax_b) \
-            .set_title('', animated=True, loc='left', fontsize=12)
-
-        self._artists = [self.im, self.l_vessel, self.l_bnd, self.l_core, self.l_sol, self.title,
-                         self.data_title, self.cbar.ax]
-        if self.brightness is not None:
-            self._artists += self.brightness.artists
-        else:
-            self._artists += [self.l_data, self.l_retro]
-        self._background = None
-        self.draw()
-    def _freeze_layout(self):
-        """Constrained layout re-solves the whole figure on every draw, which dominates the
-        redraw that a changed axis range forces. One solve is enough: the positions it found
-        are in figure coordinates and keep working when the widget is resized. Called after
-        the first frame, so that the solve already accounts for the titles' height.
-        set_layout_engine is matplotlib >= 3.6, set_constrained_layout the older spelling."""
-        fig = self.figure
-        if hasattr(fig, 'set_layout_engine'):
-            fig.set_layout_engine('none')
-        else:
-            fig.set_constrained_layout(False)
+        self._artists += [self.im, self.l_vessel, self.l_bnd, self.l_core, self.l_sol,
+                          self.title, self.cbar.ax]
 
     def _on_draw(self, event=None):
         if event is not None and event.canvas is not self:   # savefig with another backend
@@ -727,34 +813,59 @@ class ReconstructionView(FigureCanvas):
     def _update_contours(self, frame):
         i = self._contour_index(frame)
         if self.boundary is not None:
-            bnd = np.asarray(self.boundary[i])
-            self.l_bnd.set_data(bnd[:, 0], bnd[:, 1])
+            if frame == 0:
+                if 'boundary' not in self._mean_contours:
+                    boundaries = [np.asarray(b) for b in self.boundary]
+                    self._mean_contours['boundary'] = _mean_contour(
+                        [b[:, 0] for b in boundaries], [b[:, 1] for b in boundaries])
+                self.l_bnd.set_data(*self._mean_contours['boundary'])
+            else:
+                bnd = np.asarray(self.boundary[i])
+                self.l_bnd.set_data(bnd[:, 0], bnd[:, 1])
         if self.mag_field is not None:
-            self.l_core.set_data(*_nan_join_columns(self.mag_field[0, :, :, i], self.mag_field[1, :, :, i]))
+            if frame == 0:
+                if 'core' not in self._mean_contours:
+                    field = np.mean(self.mag_field, axis=-1)
+                    self._mean_contours['core'] = _nan_join_columns(field[0], field[1])
+                self.l_core.set_data(*self._mean_contours['core'])
+            else:
+                self.l_core.set_data(*_nan_join_columns(self.mag_field[0, :, :, i],
+                                                        self.mag_field[1, :, :, i]))
         if self.mag_out is not None:
             magr_out, magz_out = self.mag_out
-            self.l_sol.set_data(*_nan_join_list(magr_out[i], magz_out[i]))
+            if frame == 0:
+                if 'outer' not in self._mean_contours:
+                    contours = [_mean_contour([r[j] for r in magr_out], [z[j] for z in magz_out])
+                                for j in range(len(magr_out[0]))]
+                    self._mean_contours['outer'] = _nan_join_list(
+                        [c[0] for c in contours], [c[1] for c in contours])
+                self.l_sol.set_data(*self._mean_contours['outer'])
+            else:
+                self.l_sol.set_data(*_nan_join_list(magr_out[i], magz_out[i]))
 
     def _update_artists(self, frame):
         """Push slice `frame` into the artists; True when something outside them (an axis
         limit, a colorbar) moved too and the cached background has to be redrawn."""
         t, g, data, retro, _ = self.frame_arrays(frame)
         stale = False
-        if self.brightness is not None:
-            stale = self.brightness.update(self._contour_index(frame))
-        else:
-            self.l_data.set_ydata(data)
-            self.l_retro.set_ydata(retro)
-        self.im.set_data(g)
-        clim = self.im.get_clim()
-        self._update_colorbar(g)
-        if self.im.get_clim() != clim:
-            self.cbar.update_normal(self.im)     # new ticks for the new scale
-            if self.cbar_ticks is not None:
-                self.cbar.set_ticks(self.cbar_ticks)   # update_normal reinstates the locator
-        self._update_contours(frame)
+        if self.mode != 'tomogram':
+            if self.brightness is not None:
+                stale = self.brightness.update(None if frame == 0 else self._contour_index(frame))
+            else:
+                self.l_data.set_ydata(data)
+                self.l_retro.set_ydata(retro)
+        if self.mode != 'data':
+            self.im.set_data(g)
+            clim = self.im.get_clim()
+            self._update_colorbar(g)
+            if self.im.get_clim() != clim:
+                self.cbar.update_normal(self.im)     # new ticks for the new scale
+                if self.cbar_ticks is not None:
+                    self.cbar.set_ticks(self.cbar_ticks)   # update_normal reinstates the locator
+            self._update_contours(frame)
         label = 'mean %.4f-%.4f s' % (self.tvec[0], self.tvec[-1]) if frame == 0 else 't = %.4f s' % t
-        self.title.set_text('%s  %s' % (self.tokamak_name, label))
+        if self.mode != 'data':
+            self.title.set_text('%s  %s' % (self.tokamak_name, label))
         if self.chi2 is not None:
             chi2n = np.nanmean(self.chi2) if frame == 0 else self.chi2[self._contour_index(frame)]
             txt = r'#%s, %s, $\chi^2$/n=%.3g' % (self.shot, label, chi2n)
@@ -762,7 +873,8 @@ class ReconstructionView(FigureCanvas):
                 lam = np.nanmean(self.lam) if frame == 0 or self.lam.size == 1 \
                     else self.lam[min(self._contour_index(frame), self.lam.size - 1)]
                 txt += r', $\lambda$=%.3g' % lam
-            self.data_title.set_text(txt)
+            if self.mode != 'tomogram':
+                self.data_title.set_text(txt)
         return stale
 
     def show_frame(self, frame):
@@ -793,54 +905,38 @@ class ReconstructionView(FigureCanvas):
         self.show_frame(self.frame)
 
     def _set_image_only(self, only):
-        """Hide the brightness/data panel and stretch the tomogram (+ its colorbar) over the
-        freed space, for an export that shows only the reconstructed image -- reversed by
-        calling this again with `only=False`. Positions are absolute (figure-fraction), so
-        this only works once the layout is frozen (_freeze_layout), which it always is here."""
-        axes = self.brightness.axes if self.brightness is not None else [self.l_data.axes]
-        # _draw_artists() force-paints every artist in self._artists directly via
-        # figure.draw_artist(), which ignores an axes' own get_visible(): hiding `axes` alone
-        # is not enough, the brightness artists (and its title) must also leave self._artists
-        hide_artists = (list(self.brightness.artists) if self.brightness is not None
-                        else [self.l_data, self.l_retro]) + [self.data_title]
-        ax_g, cax = self.im.axes, self.cbar.ax
-        if only:
-            self._saved_positions = {ax: ax.get_position() for ax in [*axes, ax_g, cax]}
-            self._saved_artists = self._artists
-            self._artists = [a for a in self._artists if a not in hide_artists]
-            left = min(ax.get_position().x0 for ax in axes)
-            img_pos, cax_pos = ax_g.get_position(), cax.get_position()
-            gap = cax_pos.x0 - img_pos.x1          # keep the image/colorbar spacing as is
-            for ax in axes:
-                ax.set_visible(False)
-            # ax_g is anchored 'E' (against its colorbar), which pins it to its right edge
-            # and ignores a wider box; anchor it centre so it actually uses the freed space
-            self._saved_anchor = ax_g.get_anchor()
-            ax_g.set_anchor('C')
-            ax_g.set_position([left, img_pos.y0, img_pos.width + (img_pos.x0 - left), img_pos.height])
-            new_img_pos = ax_g.get_position()
-            cax.set_position([new_img_pos.x1 + gap, cax_pos.y0, cax_pos.width, cax_pos.height])
-        else:
-            self._artists = self._saved_artists
-            ax_g.set_anchor(self._saved_anchor)
-            for ax, pos in self._saved_positions.items():
-                ax.set_position(pos)
-                ax.set_visible(True)
+        """Export the tomogram alone, without the brightness/data panel: rebuild the figure
+        in 'tomogram' mode, and back to the view's own mode with `only=False`. A rebuild is
+        cheap next to writing the file, and it keeps every axes in a real gridspec slot --
+        unlike moving axes around by hand, which the toolbar's subplot tool then undoes."""
+        mode = 'tomogram' if only else self._mode
+        if mode == self.mode:
+            return
+        self.mode = mode
+        self._build()
+        self.show_frame(self.frame)
 
-    def save_figure(self, path, frames=None, image_only=False):
-        """Save the current frame (or `frames`) as a PDF/PNG; multi-page for PDFs.
-        `image_only`: export the tomogram alone, without the brightness/data panel."""
+    def save_figure(self, path, frames=None, image_only=False, extra_figures=(), companion_views=()):
+        """Save reconstruction frames and any companion figures to one PDF.
+
+        PDF pages contain each requested reconstruction frame followed by the other plots
+        generated for this run. PNG export saves only the current reconstruction frame.
+        """
         from pytomo.utils.tqdm import tqdm
         frames = [self.frame] if frames is None else frames
         try:
             if image_only:
                 self._set_image_only(True)
-            if str(path).lower().endswith('.pdf') and len(frames) > 1:
+            if str(path).lower().endswith('.pdf'):
                 from matplotlib.backends.backend_pdf import PdfPages
                 with PdfPages(path) as pdf:
                     for f in tqdm(frames, desc='Saving PDF', leave=True):
-                        self._render_static(f)
-                        pdf.savefig(self.figure)
+                        for view in (self, *companion_views):
+                            view._render_static(f)
+                            pdf.savefig(view.figure)
+                    for figure in extra_figures:
+                        if figure is not self.figure:
+                            pdf.savefig(figure)
             else:
                 self._render_static(frames[0])
                 self.figure.savefig(path)
@@ -848,6 +944,8 @@ class ReconstructionView(FigureCanvas):
             if image_only:
                 self._set_image_only(False)
             self._restore_animated()
+            for view in companion_views:
+                view._restore_animated()
 
     def save_movie(self, path, fps=10, image_only=False):
         """Save all time slices as a movie: mp4 with ffmpeg, gif with pillow.

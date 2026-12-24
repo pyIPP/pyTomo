@@ -170,7 +170,7 @@ def mds_load_sxr(pulse, data_path, SOURCE,time_interval,  UPLOAD=False):
     if SOURCE == 'new_slow':
         #downsample the data
 
-        from shared_modules import MovingAveradgeFast
+        from pytomo.utils.signal import MovingAveradgeFast
         data = MovingAveradgeFast(data, 10, axis=0)
         #introduce to tvec the same shift
         tvec = MovingAveradgeFast(double(tvec), 10) 

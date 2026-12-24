@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 from scipy import sparse
 
-from conftest import D3D_SHOT
 import fake_mds
 
 T0 = 2.0
@@ -32,7 +31,7 @@ class AuxTokamak:
     norm = 1
     allow_negative = False
     allow_divertor = False
-    transform_index = 0
+    transform_index = 'none'
     camera = False
     beta = 0
     boundary = 0
@@ -74,7 +73,7 @@ def aux():
 
 def test_imported_names():
     from pytomo.core.mat_deriv_B import mat_deriv_B  # noqa: F401
-    from pytomo.shared_modules import read_config  # noqa: F401
+    from pytomo.utils.config_io import read_config  # noqa: F401
     from pytomo.core.graph_derivation import graph_derivation  # noqa: F401
     from pytomo.core.geom_mat_setting import geom_mat_setting, prune_geo_matrix  # noqa: F401
     from pytomo.core.annulus import get_bd_mat, get_rho_field_mat  # noqa: F401
@@ -87,7 +86,7 @@ def test_imported_names():
 
 
 def test_read_config_types():
-    from pytomo.shared_modules import read_config
+    from pytomo.utils.config_io import read_config
     cfg = read_config(os.path.join(os.path.dirname(fake_mds.__file__), '..', 'pytomo', 'tomography_D3D.cfg'))
     assert cfg['shot'] == 163303 and cfg['nx'] == 80
     assert cfg['danis'] == 4 and isinstance(cfg['rgmin'], float)

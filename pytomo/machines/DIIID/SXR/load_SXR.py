@@ -14,7 +14,7 @@ except:
     pass
 import numpy as np
 import matplotlib.pyplot as plt
-from pytomo.shared_modules import noise_std
+from pytomo.utils.signal import noise_std
 from pytomo.utils.math import min_fine
 
 
@@ -1349,7 +1349,6 @@ class loader_SXR():
         #except:
             #pass
                 
-        from scipy.stats.mstats import mquantiles
 
 
         #print(', '.join(['%.2f'%mquantiles(abs(d),.999) for d in data.T]))

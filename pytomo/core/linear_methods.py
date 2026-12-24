@@ -4,19 +4,18 @@
 #from matplotlib.pylab import *
 
 import numpy as np
-import matplotlib.pyplot as plt
 import time
 from scipy import sparse
-from pytomo.shared_modules import (prepare_inputs, create_derivation_matrix, make_postprocessing,
-                                   debug, report_progress)
-import scipy.ndimage as ndi
-from scipy.optimize import nnls, _nnls
-from pytomo.core.annulus import get_bd_mat
+from pytomo.utils.logger import debug
+from pytomo.utils.parallel import report_progress
+from pytomo.core.inversion_inputs import prepare_inputs
+from pytomo.core.mat_deriv_B import create_derivation_matrix
 from pytomo.core.sparse_cholesky import ldl, to_dense, CholmodError, CholmodWarning
 #from scikits.sparse.cholmod import cholesky,CholmodWarning,CholmodError
-from  scipy.linalg import qr, qr_multiply, solve_triangular, cholesky_banded,eigh,svd, inv,lstsq,pinv
-from scipy.sparse.linalg import svds, eigsh
+from  scipy.linalg import qr, solve_triangular, eigh
 import warnings
+
+
 
 
 #datatype used to represent the solution
@@ -24,42 +23,11 @@ import warnings
 def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,G0, reg_params, boundary,
                     regularization, solver, reconstruct, ifishermax, postprocessing = False,
                     calib_stats=None):
-    """
-    Pixel tomography based on SVD with anisotropic smoothing.
-    This algorithm identify boundaries and create virtual sensors on boundary,
-    prepare matrices of derivation, rescale and renormalize all its (Tmat, data, error)
-    
-    All methods are optimized for npix >> ndets! if is it not true, the algorithms
-    will not be efficients, and it is necessary to modify them. 
+    """Perform pixel tomography with regularized smoothing.
 
-
-
-    :param class tok: ``Class`` of  tokamak with all important data.
-    :var double boundary:    If non-zero allow smoothing with boundary => 
-    The reconstruction will be zero on the boundary,  Set the pressure forcing
-    reconstruction to be zero on boundary. Precision of the virtual senzors (boundary) is min(sigma)/X.
-    :param int regularization: Apriory smoothing used for minimalization
-    :param bool reconstruct: Perform tomographic reconstruction
-    :param bool postprocessing: Perform postprocessing --  entropy, smoothness
-    :param dict calib_stats: if given ('cam': camera of each row of data, 'ncam'), filled
-        with this block's terms of the camera self-calibration (core.self_calibration)
-    :var double danis:    Ratio of anisotropic matrices, B = n*Bperp+1/n*Bpar  => 
-    The smaller number the more will reconstruction follow the field For MFI is recommended 0.2, for MDIFF < 0.1
-    :var spmatrix diam,diar,dial,diao,diau: Sparse matrices of derivation (elementar directions)
-
-
-    :var spmatrix Err:  Square root of variation matrix
-    :var spmatrix fs:   Normalised data
-    :var spmatrix Ts:   Normalised geometry matrix
-
-    :var spmatrix H:    Final version of derivation matrix
-    :var list Bmat:     List of smoothing matrices
-
-
-    .. sectionauthor:: Tomáš Odstrčil <tomasodstrcil@gmail.com>
-    .. sectionauthor:: Michal Odstrčil <michalodstrcil@gmail.com>
-
-    
+    Prepare boundary constraints and derivative matrices, normalize the data and
+    geometry, and solve for emissivity. Return times, emissivity, chi-squared,
+    regularization parameters, retroprojections, boundary masks and uncertainty.
     """
    
     if np.any(np.isnan(error)):
@@ -69,10 +37,8 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
     if np.all(~np.isfinite(error)) :
         raise Exception('all errors are infinity')
     
-    global nx, ny, tokamak
     nx = Tok.nx
     ny = Tok.ny
-    tokamak  = Tok
 
 
     tsteps = len(tvec)
@@ -111,7 +77,7 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
         H = H.tocsc()
         
 
-        if Tok.transform_index == 0 and boundary > 0:
+        if Tok.transform_index == 'none' and boundary > 0:
             H =  H + sparse.spdiags(BdMat*np.sinh(np.maximum(0,boundary))/1000, 0, nx*ny, nx*ny,format='csc')
        
        
@@ -134,7 +100,6 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
             g_fract_0 = None
             
             #input_parameters
-            use_gcv = False
             lam_method = input_parameters['lambda_solver']
             positive_constrain = input_parameters['positive_constrain']
 
@@ -150,7 +115,7 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
                         fs,ndets,dets, normData/Tok.normTmat,Ts,H,BdMat, error_scale,
                         last_step,lam_method,positive_constrain,
                         g_fract_0,rapid_solver, input_parameters,estimate_sigma,
-                        input_parameters['lambda_up_lim'],input_parameters['lambda_low_lim'])
+                        input_parameters['lambda_up_lim'],input_parameters['lambda_low_lim'], tokamak=Tok)
            
    
             wrong_dets = decomposition['wrong_dets']
@@ -182,7 +147,7 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
     
     G *= normData[None,:]/Tok.normTmat   #rescaling
 
-    if Tok.transform_index in [0,4]:
+    if Tok.transform_index == 'none':
         G[BdMat] = 0  #no emissivity out of the boundary (this emissivity is not contributing to retrofits!)
         if not SigmaGsample is None: 
             SigmaGsample[BdMat] = 0 
@@ -198,7 +163,7 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
     retro = np.asarray(err*retro.T).T
     
     if np.size(ind): 
-        retro[:,ind] = (Tmat[ind]*(tokamak.Transform*G)).T
+        retro[:,ind] = (Tmat[ind]*(Tok.Transform*G)).T
 
 
     
@@ -331,15 +296,9 @@ def linear_methods(Tok,input_parameters, data, error, tvec, Tmat,dets, normData,
 
 
 def PresolveQR(L,C, nx,ny,ndets,BdMat):
-    """
-    Source:N Terasaki, Y Hosodab, M Teranishia and N Iwamaa, Linear algebraic algorithms for high speed and stable reconstruction of plasma image
-    Y. Hosoda and T. Torii, A direct method for ill-posed linear operator equations--truncated least-square least-norm solutions
+    """Compute the QR-based presolve of the geometry and smoothing matrices.
 
-    :param spmatrix L: Geometry matrix
-    :param spmatrix C: Smoothing matrix
-
-
-
+    Return the decomposition and mask of detectors with zero geometry rows.
     """
     #from scikits.sparse.cholmod import cholesky
 
@@ -450,13 +409,9 @@ def PresolveQR(L,C, nx,ny,ndets,BdMat):
 
 
 def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
-    """
-    :param spmatrix K: Geometry matrix
-    :param spamtrix B: Smoothing matrix D.T*D
-    Solve SVD by cholesky and svd decomposition. 
-    
-    BUG Slow due to some bug in cholmod :( ???????
+    """Compute an SVD-based presolve using geometry K and smoothing B.
 
+    Return the decomposition and mask of detectors with zero geometry rows.
     """
     #T = time.time()
     #print K.shape,ndets
@@ -469,7 +424,7 @@ def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
         
         
     K = K[np.where(~wrong_dets)[0],:]  #1.2ms
-    k = min(np.sum(~wrong_dets),ndets,K.shape[1] )
+    min(np.sum(~wrong_dets),ndets,K.shape[1] )
     
 
 
@@ -502,7 +457,7 @@ def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
     
     #print K.shape
     #print  'init', time.time()-T
-    T = time.time()
+    time.time()
     try:
         #assert ~singular, 'singular matrix'
         F = ldl(B) #5ms!!
@@ -513,7 +468,7 @@ def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
         
         
     #print  'cholesky',time.time()-T
-    T = time.time()
+    time.time()
 
         
     if not debug: warnings.resetwarnings()
@@ -539,7 +494,7 @@ def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
     LPK = LPK[~zero_ins].T  #.5ms
     #LPK_ = (invsqrtD*LPK_).T
     #print  'F.solve_L',time.time()-T
-    T = time.time()
+    time.time()
 
     #LPK_ = LPK.toarray()  #memory consuming 
     sqrtD = np.sqrt(F.D()[~zero_ins])
@@ -624,7 +579,7 @@ def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
             rank = np.where(np.cumprod((np.diff(np.log(s[s!=0]))>-5)|(s[s!=0][1:]>np.median(s))))[0][-1]+2
         except:
             print(np.diff(np.log(s[s!=0])))
-            for r in s: print(s)
+            for r in s: print(r)
          
     
         #rank = len(s)
@@ -745,7 +700,7 @@ def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
     #print 'Solve L'
     
     #print  'solve_Lt',time.time()-T
-    T = time.time()
+    time.time()
 
 
     #valid_ind = slice(0, np.where(s/s.max() > 1e-7)[0][-1]+1)
@@ -822,7 +777,6 @@ def PresolveSVD3(K,B,nx,ny, ndets,BdMat):
  
 def ForcePositivity(E,W,g,V,D,prod,resid,ndets,BdMat,chi2,tokamak):
     
-    from scipy.optimize import nnls
     
     #find positive solution in the subspace of solutions descrived by basis V
 
@@ -833,7 +787,7 @@ def ForcePositivity(E,W,g,V,D,prod,resid,ndets,BdMat,chi2,tokamak):
     
     for ts, iE in enumerate(E):
     
-        if tokamak.transform_index not in [0,4]:
+        if tokamak.transform_index != 'none':
             iE = tokamak.Transform*iE
             BdMat = False
             
@@ -874,27 +828,18 @@ def ForcePositivity(E,W,g,V,D,prod,resid,ndets,BdMat,chi2,tokamak):
 
 def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMat,
                       error_scale,LastCycle, lam_method,positive_constrain,
-                      g_fract_0,rapid_solver,inputs=None,estimate_sigma=True,lam_up=1,lam_low=0):
-    """
-    Algoritms that used preprocessed vectors, data and geometry matrix.
+                      g_fract_0,rapid_solver,inputs=None,estimate_sigma=True,lam_up=1,lam_low=0, tokamak=None):
+    """Reconstruct emissivity from measured data and a presolved decomposition.
 
-    Source: N Terasaki, Y Hosodab, M Teranishia and N Iwamaa
-
-    :param dict presolved_decomposition: Dictionary with presolved vectors
-    :param array S: measured data
-    :param int tsteps: Number of time steps
-    :param bool LastCycle: compute a GCV or chi2=1. In the other steps is used only guess
-    :param bool full_reconstruction: calculate the emisivity profile
-
+    Use lam_method to select the regularization parameter. Return emissivity,
+    retroprojections, chi-squared values, log parameters and sampled uncertainty.
     """
     #t = time.time()
     
     
 
     #TODO plotting as a separate class
-    global nx, ny, tokamak 
     #print 'LastCycle',LastCycle
-    from os.path import expanduser
     #if LastCycle and debug: savez_compressed(expanduser('~')+'/tomography/H.npz',H=H)
     #print ' BUG!!!!!!!!   s'
     if g_fract_0 == None:
@@ -903,15 +848,11 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
     #else:  
         #use_chi2 = False
 
-    t_total = time.time()
+    time.time()
 
     wrong_dets = presolved_decomposition['wrong_dets']
     
 
-
-    plotting=True
-    #LastCycle = True
-    plotting=False
 
     # small (ndets-sized) quantities in the solver precision, pixel-sized arrays in float32
     dtype = np.dtype((inputs or {}).get('solver_precision', 'float64'))
@@ -948,7 +889,7 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
  
     chi2 = np.zeros(tsteps)
     g = np.zeros(tsteps)
-    doF = np.zeros(tsteps)
+    np.zeros(tsteps)
     retro = np.zeros((tsteps,ndets ),dtype=dtype)
     from scipy.stats.mstats import mquantiles
 
@@ -1159,11 +1100,8 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
             
         
         
-    gcv = 0
-    g_gcv = 0
-    
     S_ = S[~wrong_dets, :]  # remove not important  LOS 
-    L_ = L[np.where(~wrong_dets)[0], :]
+    L[np.where(~wrong_dets)[0], :]
 
     #try:
         #prod = np.array(np.dot(S_.T,U))
@@ -1188,109 +1126,55 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
 
 
  
+    def chi2_lambda(ts):
+        """Regularization parameter where chi2 of this time slice reaches 1.
+
+        A secant search on log(chi2); `CHI2(..., log_out=True)` returns log(chi2), so the
+        root is where it crosses 0. Falls back to `g0` when the residual already rules a
+        root out.
+        """
+        if np.sum((R*prod[ts])**2)/ndets < 1+(.1) or resid[ts]/ndets > 1:   #no root!
+            return g0
+
+        g1, g2 = g0 - .2, g0 + .2
+        # the derivative can be expressed analytically
+        fg1 = CHI2(g1,prod[ts],resid[ts],log_out=True)
+        fg2 = CHI2(g2,prod[ts],resid[ts],log_out=True)
+
+        steps = 0
+        while np.abs(fg2) > 0.01 and steps < 100:
+            steps += 1
+            dg = -fg2*(g2-g1)/(fg2-fg1)
+            g1, fg1 = g2, fg2
+            g2 += dg
+            if g2 > g_max:
+                g2 = g_max
+                fg2 = CHI2(g_max,prod[ts],resid[ts],log_out=True)
+            else:
+                fg2 = CHI2(g2,prod[ts],resid[ts],log_out=True)
+
+        if steps == 100:
+            print('no root find')
+        return g2
+
+    # One entry per value `lambda_solver` accepts. Everything but chi2 minimizes a
+    # criterion with the same FindMin call, which is what used to be eight copies of one
+    # `if`; chi2 looks for a root instead, so it has its own search above.
+    CRITERIA = {'gcv': GCV, 'press': Press, 'aic': AIC,
+                'aicc': AICc, 'bic': BIC, 'qoptimum': QuasiOpt}
+    LAM_METHODS = tuple(CRITERIA) + ('chi2',)
+
     for ts in range(tsteps):
-        if (not LastCycle and not lam_method=='chi2') or not lam_method\
-            in ['chi2','gcv','press','aic','aicc','bic','qoptimum'] :
-            g[ts] = g0   
+        # anything but the last cycle, or a lam_method that is a plain number, keeps g0
+        if (not LastCycle and lam_method != 'chi2') or lam_method not in LAM_METHODS:
+            g[ts] = g0
+        if not LastCycle:
+            continue
+        if lam_method in CRITERIA:
+            g[ts] = FindMin(CRITERIA[lam_method], g0, 1, prod[ts], resid[ts])[0]
+        elif lam_method == 'chi2':
+            g[ts] = chi2_lambda(ts)
 
-        
-        if (lam_method=='gcv' and LastCycle) or plotting :
-            #GCV  minimum finding algorithm 
-            g_gcv, fgcv = FindMin(GCV, g0, 1,prod[ts],resid[ts])
-            g[ts]  = g_gcv
-
-
-        if (lam_method=='press' and LastCycle) or plotting :
-            #PRESS  predicted sum of squares, a little slower than GCV
-            g_press, fpress = FindMin(Press, g0,1,prod[ts],resid[ts])
-            g[ts]  = g_press     
-              
-              
-        if (lam_method=='aic' and LastCycle) or plotting :
-            #AIC
-            g_aic, faic = FindMin(AIC, g0,1,prod[ts],resid[ts])
-            g[ts]  = g_aic
-
-            
-        if (lam_method=='aicc' and LastCycle) or plotting :
-            #AICc
-            g_aicc, faicc = FindMin(AICc, g0,1,prod[ts],resid[ts])
-            g[ts]  = g_aicc
-            
-
-        if (lam_method=='bic' and LastCycle) or plotting:
-            #BIC 
-            g_bic, fbic = FindMin(BIC, g0,1,prod[ts],resid[ts])
-            g[ts]  = g_bic
-            
-        if (lam_method=='qoptimum' and LastCycle) or plotting:
-            #quasioptimum
-            g_qopt, fqopt = FindMin(QuasiOpt, g0,1,prod[ts],resid[ts])
-            g[ts]  = g_qopt 
-
-
-            
-        #g_tmp = logspace(g_min-10,g_max+10,100,base=np.e)
-        #chi2_tmp = np.zeros(100)
-        #chi2_tmp2 = np.zeros(100)
-        #GCV_tmp = np.zeros(100)
-        
-        #for i in range(100):
-                #w = 1/(1+g_tmp[i]/D**2)
-                #chi2_tmp2[i] = CHI2(np.log(g_tmp[i]),prod,resid,False)
-                #chi2_tmp[i] = CHI2(np.log(g_tmp[i]),prod,resid)
-                #GCV_tmp[i]  = GCV( np.log(g_tmp[i]),prod,resid)
-                
-        #loglog(g_tmp,chi2_tmp)
-        #loglog(g_tmp,chi2_tmp2)
-
-        #loglog(g_tmp,GCV_tmp)
-        #axhline(y=1)
-        #axvline(np.exp(g_gcv))
-        #show()
-        
-        
-        if (lam_method=='chi2' and LastCycle) or plotting:
-
-            if np.sum((R*prod[ts])**2)/ndets < 1+(.1) or resid[ts]/ndets > 1 :  #no root!
-                g_chi2, g[ts], f_chi2 = g0,g0, CHI2(g0,prod[ts],resid[ts])
-            else:   
-                    g1 = g0 - .2
-                    g2 = g0 + .2
-                    # the derivative can be expressed analytically
-                    fg1 = CHI2(g1,prod[ts],resid[ts],log_out=True)
-                    fg2 = CHI2(g2,prod[ts],resid[ts],log_out=True)
-                    
-                    # very simple searching for chi2 = 1
-                    steps = 0
-                    while np.abs(fg2)>0.01  and steps < 100:
-                        steps+= 1
-                        dg = -fg2*(g2-g1)/(fg2-fg1)
-                        g1 = g2
-                        g2 += dg
-                        fg1 = fg2
-                        #if g2 < g_min:
-                            #fg2 = np.log(ndets*np.sum((R*(prod/D**2))**2))+2*g2
-                            
-                        if g2 > g_max:
-                            g2 = g_max
-                            fg2 = CHI2(g_max,prod[ts],resid[ts],log_out=True)
-                        else:
-                            fg2 = CHI2(g2,prod[ts],resid[ts],log_out=True)
-
-                    if steps==100:
-                        print('no root find')
-                        #g2, fg2 = g0, CHI2(g0,prod[ts],resid[ts],log_out=True)
-                        
-                    g[ts] = g2
-                    g_chi2 = g2
-                    f_chi2 = fg2
-                    #chi2[ts] = np.exp(fg2)
- 
-     
-            
-   
-        
     #exit()
     #emulate a rapid solver - use only one median value fo the whole block - it is more stable, lower noise in the timeevolution
     if rapid_solver:
@@ -1392,6 +1276,8 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
         w = w_i(np.median(g))
 
         if positive_constrain :
+            if tokamak is None:
+                raise ValueError('tokamak is required for positive reconstruction')
             E,chi2 = ForcePositivity(E,W,g,V,D,prod,resid,ndets, BdMat,chi2,tokamak)
             #print retro.shape, L.shape, E.shape
             retro = np.asarray(L*E.T).T  #retrofit was affected
@@ -1554,7 +1440,6 @@ def SolveLinearMetods(presolved_decomposition,tvec, S,ndets,dets, norm,L, H,BdMa
     
     
     
-    g_ = g
     #normalize gamma as quantil of the singular values
     g = np.interp(g, np.log(D**2)[::-1], np.linspace(0,1,len(D)))
     

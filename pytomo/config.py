@@ -11,6 +11,7 @@ wrong_dets_defined = []
 
 # Descriptive names of the algorithm options. Configs and command lines must use these
 # names; the old positional numeric codes are no longer accepted (see option_name below).
+TRANSFORMS = ('none', 'abel', 'cormack', 'bessel')
 SOLVERS = ('svd2', 'qr', 'phantom')  # 'phantom': no inversion, returns the phantom (testing)
 RATIOSOLVERS = ('none', 'joint', 'svd2', 'qr')  # 'joint': core.self_calibration
 REGULARIZATIONS = ('mfi_iso', 'mfi_aniso', 'mdiff_iso', 'mdiff_aniso',
@@ -68,10 +69,16 @@ def diagnostic_name(value):
 
 
 def normalize_options(inputs):
-    """Convert solver/regularization options in `inputs` (in place) to their names."""
+    """Validate named solver, regularization and transform options in place.
+
+    Also synchronize diagnostic and tok_index when a diagnostic is specified.
+    Return the input dictionary.
+    """
     inputs['solver'] = option_name(inputs['solver'], SOLVERS, 'solver')
     inputs['ratiosolver'] = option_name(inputs['ratiosolver'], RATIOSOLVERS, 'ratiosolver')
     inputs['regularization'] = option_name(inputs['regularization'], REGULARIZATIONS, 'regularization')
+    if 'transform_index' in inputs:
+        inputs['transform_index'] = option_name(inputs['transform_index'], TRANSFORMS, 'transform_index')
     # the diagnostic: a name (D3D_SXR_fast) or the internal tok_index; both keys are kept in sync
     diag = inputs.get('diagnostic', inputs.get('tok_index'))
     if diag is not None:

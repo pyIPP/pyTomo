@@ -12,7 +12,6 @@ TCV writes caches and geometry files into its program directory, so the tests ru
 on a copy of machines/TCV (`program_copy`).
 """
 import os
-import re
 import shutil
 import tempfile
 import types

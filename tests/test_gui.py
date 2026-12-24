@@ -82,7 +82,7 @@ def test_reconstruction_in_thread(window, qtbot):
 
 def test_cancel_reconstruction(window, qtbot):
     """STOP must interrupt the worker between blocks (was a no-op: wrong Qt import)."""
-    import pytomo.shared_modules as SM   # run_parallel's interruption poll lives here, not pytomo.main
+    import pytomo.utils.parallel as SM   # run_parallel's interruption poll lives here, not pytomo.main
     calls = []
     orig = SM.interruption_requested
     def requested():
@@ -158,9 +158,37 @@ def test_data_setting_window(window, qtbot):
     qtbot.wait(200)
     wins = [w for w in window.findChildren(DataSettingWindow)]
     assert wins and wins[-1].isVisible()
+    assert wins[-1].mpl_toolbar_data.isVisible()
+    assert wins[-1].mpl_toolbar_data.canvas is wins[-1].canvas_data
     for w in wins:
         w.close()
     qtbot.wait(50)
+
+
+def test_mean_contour_resamples_and_aligns():
+    from pytomo.gui.plots import _mean_contour
+    x, y = _mean_contour([np.array([0., 1., 2.]), np.array([4., 2.])],
+                         [np.array([0., 0., 0.]), np.array([2., 2.])])
+    np.testing.assert_allclose(x, [1., 2., 3.])
+    np.testing.assert_allclose(y, [1., 1., 1.])
+
+
+def test_mean_frame_uses_average_data_and_contours(window):
+    view = window.rec_view
+    view.show_frame(0)
+    np.testing.assert_allclose(view.im.get_array(), view.G.mean(0))
+    if view.brightness is not None:
+        retro, data, error = view.brightness._frame_data(None)
+        np.testing.assert_allclose(retro, np.nanmean(view.brightness.retro, axis=0))
+        np.testing.assert_allclose(data, np.nanmean(view.brightness.data, axis=0))
+        np.testing.assert_allclose(error, np.nanmean(view.brightness.error, axis=0))
+    if view.mag_field is not None:
+        field = view.mag_field.mean(axis=-1)
+        x, y = view.l_core.get_data()
+        np.testing.assert_allclose(np.asarray(x)[np.isfinite(x)],
+                                   field[0].T.ravel(), equal_nan=True)
+    view.show_frame(1)
+    view.show_frame(0)
 
 
 def test_slider_updates_embedded_plot(window, qtbot):
@@ -324,7 +352,7 @@ def test_asymmetry_tab_is_live(window, qtbot):
 def test_config_window_apply_and_save(window, qtbot):
     """Settings window generated from the configuration file: Apply updates the GUI and the
     tokamak object, Save writes the file (restored afterwards)."""
-    from pytomo.shared_modules import read_config
+    from pytomo.utils.config_io import read_config
     path = os.path.join(window.setting['local_path'], 'tomography.cfg')
     saved = open(path).read()
     window.getValues()
@@ -444,27 +472,28 @@ def test_impurity_tab_is_live(window, qtbot):
 
 
 def test_save_movie_image_only(window, qtbot, tmp_path):
-    """exportMovie's "only the tomogram" option: the brightness/data panel is hidden and its
-    artists leave the blit list, the image widens into the freed space, and both revert after."""
+    """exportMovie's "only the tomogram" option. rec_view is already a tomogram-only view,
+    so image_only changes nothing there; on a combined view it rebuilds without the data
+    panel and reverts afterwards."""
     window.actionStart()
     qtbot.waitUntil(lambda: not window.thread.isRunning(), timeout=180_000)
     qtbot.wait(200)
     view = window.rec_view
-    before_x0 = view.im.axes.get_position().x0
     before_n_artists = len(view._artists)
 
     path = str(tmp_path / 'movie.gif')
     view.save_movie(path, image_only=True)
     assert os.path.exists(path) and os.path.getsize(path) > 0
-
-    # image_only is reverted once save_movie returns: the normal view (data panel + image)
+    assert view.mode == 'tomogram'
     assert len(view._artists) == before_n_artists
-    assert abs(view.im.axes.get_position().x0 - before_x0) < 1e-9
-    assert view.brightness is None or all(ax.get_visible() for ax in view.brightness.axes)
 
+    both = window.data_view          # a view that does carry the data panel
+    before_n_artists = len(both._artists)
     try:
-        view._set_image_only(True)
-        assert len(view._artists) < before_n_artists         # brightness artists excluded
-        assert view.im.axes.get_position().x0 < before_x0    # recentred into the freed space
+        both._set_image_only(True)
+        assert both.im is not None and both.brightness is None
+        assert len(both._artists) != before_n_artists   # data artists gone, image ones in
     finally:
-        view._set_image_only(False)
+        both._set_image_only(False)
+        assert both.mode == 'data'
+        assert len(both._artists) == before_n_artists

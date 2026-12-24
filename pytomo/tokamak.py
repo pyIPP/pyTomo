@@ -1,14 +1,14 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-import os,sys
+import os
 import numpy as np
-import matplotlib
 from scipy import sparse
-from pytomo.shared_modules import debug, MovingAveradge, smooth, mean_noise_factor
+from pytomo.utils.logger import debug
+from pytomo.utils.signal import MovingAveradge, mean_noise_factor
 from pytomo.core.orthogonal_trans import generalized_abel_transform, global_basis_transform
 import time
 from scipy.stats.mstats import mquantiles
-from scipy.signal import medfilt
+from scipy.ndimage import median_filter
 #from copy import deepcopy
 from pytomo import config
 from pytomo.core.annulus import get_bd_mat
@@ -18,6 +18,42 @@ from scipy.interpolate import interp1d
 
 #AUTOR: Tomas Odstrcil  tomas.odstrcil@ipp.mpg.de
 
+
+def _time_slice(tvec, tmin, tmax, undersampling):
+    """Select the nearest sample for a single requested time."""
+    if tmin == tmax:
+        i = int(np.argmin(np.abs(tvec - tmin)))
+        return slice(i, i + 1)
+    imin, imax = tvec.searchsorted((tmin, tmax))
+    return slice(imin, imax + 1, undersampling)
+
+
+def _interp_per_slice(x, y, xq):
+    """Linear interpolation along the radial axis when every time slice has its own grid.
+
+    :param array x:  (n_rho, n_t) radial grids, increasing down each column
+    :param array y:  (n_theta, n_rho, n_t) values on those grids
+    :param array xq: (n_q, n_t) query points, one column per time slice
+    :return: (n_theta, n_q, n_t)
+
+    Replaces one `interp1d` per time slice. The per-column searches are done by a single
+    `searchsorted`: shifting column `c` by `c*width` puts each grid in its own interval of
+    one globally increasing array, so the global position minus `c*n_rho` is the local one.
+    Query points outside a column's grid are extrapolated from its end interval, where
+    `interp1d` would have raised (its `bounds_error` default); both grids here start at the
+    magnetic axis, where the radial coordinate is 0, so that case does not arise.
+    """
+    n_rho, n_t = x.shape
+    lo, width = x.min(), x.max() - x.min() + 1.
+    shift = np.arange(n_t)*width - lo
+    k = np.searchsorted((x+shift).ravel(order='F'), (xq+shift).ravel(order='F'))
+    k -= np.repeat(np.arange(n_t)*n_rho, xq.shape[0])
+    k = np.clip(k, 1, n_rho-1).reshape(xq.shape, order='F')
+
+    cols = np.arange(n_t)
+    x0, x1 = x[k-1, cols], x[k, cols]
+    w = (xq-x0)/(x1-x0)
+    return y[:, k-1, cols]*(1-w) + y[:, k, cols]*w
 
 
 class Tokamak(object):
@@ -54,7 +90,7 @@ class Tokamak(object):
     :var array BdMat: Matrix that is nonzero inside the tokamak
     :var array boundary: Coordinates of points on boundary of tokamak
     :var array emiss_0: First guess of plasma emissivity, improve convergence
-    :var bool error_is_noise: get_data returns the white noise of one sample (shared_modules.noise_std)
+    :var bool error_is_noise: get_data returns the white noise of one sample (pytomo.utils.signal.noise_std)
         without systematic errors; prepare_data averages it, see _average_noise
     """
 
@@ -62,6 +98,20 @@ class Tokamak(object):
 
 
         
+    def __getstate__(self):
+        """Serialize reconstruction data without live diagnostic connections.
+
+        Loaders and connections remain available on the original instance.
+        A deserialized tokamak can be used for reconstruction but cannot
+        access the diagnostic server until its connection is re-established.
+        """
+        state = self.__dict__.copy()
+        for name in ('_loader', '_loader2', 'MDSconn', 'dd'):
+            state.pop(name, None)
+        if 'mds_server' in state and not isinstance(state['mds_server'], (str, type(None))):
+            state.pop('mds_server')
+        return state
+
     def __init__(self, input_parameters,  input_diagn, coord,  name, norm, sigma, min_error, path,t_name):
         """ Initialize new tokamak and set default values.
 
@@ -124,7 +174,6 @@ class Tokamak(object):
         
         
         self.expect_zero = False
-        self.allow_reflections = False # use modeling of background reflections for 2D cameras 
         self.impur_inject_t = None   #times of laser blow off or other kinds of impurity innjections
         self.shift = 10    #initial guess of the MFI method    (non necessery for linear-like methods)
         self.geometry_version=None #if more different version of geometry was avalible (due to diagnostics changes etc..)
@@ -150,10 +199,17 @@ class Tokamak(object):
         """
         self.Ndets = len(self.dets_index)   #  number of standalone detectors 
         
-        if os.path.isfile(os.path.join(self.geometry_path,'wrong_channels',str(self.shot))):
-            with open(os.path.join(self.geometry_path,'wrong_channels',str(self.shot)),'r') as file:
-                wrong_dets_stored = [int(a) for a in file]
-                config.wrong_dets_pref  = np.unique(np.r_[wrong_dets_stored,config.wrong_dets_pref])
+        wrong_dets_file = os.path.join(self.geometry_path,'wrong_channels',str(self.shot))
+        if os.path.isfile(wrong_dets_file):
+            with open(wrong_dets_file,'r') as file:
+                wrong_dets_stored = [int(float(a)) for a in file if a.strip()]
+            # the channels the user removed when this shot was opened before. They go to
+            # "wrong_dets_defined" as well, because "wrong_dets_pref" is overwritten later
+            # by the automatic detection of invalid channels of some diagnostics.
+            config.wrong_dets_defined = np.unique(np.r_[
+                wrong_dets_stored, np.asarray(config.wrong_dets_defined, dtype=int).ravel()])
+            config.wrong_dets_pref = np.unique(np.r_[
+                wrong_dets_stored, np.asarray(config.wrong_dets_pref, dtype=int).ravel()])
  
 
         
@@ -184,17 +240,17 @@ class Tokamak(object):
         params = [self,tvec, self.transform_order_r,self.transform_order_a,
                          self.cos_com, self.sin_com]
         
-        if   self.transform_index == 0: # None
+        if   self.transform_index == 'none': # None
             Transform = sparse.eye(self.npix,self.npix)
-        elif self.transform_index == 1: # Abel
+        elif self.transform_index == 'abel': # Abel
             Transform= generalized_abel_transform(*params)
             self.wide_boundary = True
             
-        elif self.transform_index == 2: # Cormack
+        elif self.transform_index == 'cormack': # Cormack
             Transform = global_basis_transform('zernike',*params)
             self.wide_boundary = True
             
-        elif self.transform_index == 3: # Fourier-Bessel
+        elif self.transform_index == 'bessel': # Fourier-Bessel
             Transform = global_basis_transform('bessel',*params)
             self.wide_boundary = True
         else:
@@ -242,8 +298,6 @@ class Tokamak(object):
             from pytomo.core.geom_mat_setting import geom_mat_setting
             self.Tmat , self.Xchords, self.Ychords = geom_mat_setting(self,self.nx,  self.ny, self.virt_chord)
         
-        self.correction_matrix = np.ones(self.npix)  # correction of artifacts in creation of the weigthing matrix 
-
         # First guess of emissivity, can improve first step and convergence ??
         print("===========create tokamak===========")
             
@@ -269,7 +323,7 @@ class Tokamak(object):
             if d['shot'] != self.shot:
                 raise  Exception('wrong shot number')
            
-            dets_pruned = d['dets_pruned']
+            d['dets_pruned']
 
             if return_err:
            
@@ -574,7 +628,7 @@ class Tokamak(object):
                 magx = np.mean(magx[:,:,ind],2)   #take mean field during tvec and omitted the center of field [:,0]
                 magy = np.mean(magy[:,:,ind],2)
         
-            from pytomo.shared_modules import read_config
+            from pytomo.utils.config_io import read_config
 
             input_parameters = read_config(os.path.expanduser(os.path.join('~','tomography','tomography.cfg')))
         
@@ -621,9 +675,9 @@ class Tokamak(object):
             magx[:] = interp1d(r_a, magx,axis=1,assume_sorted=True)(np.minimum(rho, r_a[-1]))
             magy[:] = interp1d(r_a, magy,axis=1,assume_sorted=True)(np.minimum(rho, r_a[-1]))
         else:
-            for it in range(magx.shape[2]): #slowest
-                magx[:,:,it] = interp1d(r_a[:,it], magx[:,:,it],axis=1,assume_sorted=True)(np.minimum(rho, r_a[-1,it]))
-                magy[:,:,it] = interp1d(r_a[:,it], magy[:,:,it],axis=1,assume_sorted=True)(np.minimum(rho, r_a[-1,it]))
+            rho_q = np.minimum(rho[:,None], r_a[-1])
+            magx[:], magy[:] = (_interp_per_slice(r_a, magx, rho_q),
+                                _interp_per_slice(r_a, magy, rho_q))
   
     def convert_rho_2_r_V(self,rho, magx,magy, ):
         #convert from rho_pol to r_V
@@ -636,9 +690,9 @@ class Tokamak(object):
             magx[:] = interp1d(r_V, magx,axis=1,assume_sorted=True)(np.minimum(rho, r_V[-1]))
             magy[:] = interp1d(r_V, magy,axis=1,assume_sorted=True)(np.minimum(rho, r_V[-1]))
         else:
-            for it in range(magx.shape[2]): #slowest
-                magx[:,:,it] = interp1d(r_V[:,it], magx[:,:,it],axis=1,assume_sorted=True)(np.minimum(rho, r_V[-1,it]))
-                magy[:,:,it] = interp1d(r_V[:,it], magy[:,:,it],axis=1,assume_sorted=True)(np.minimum(rho, r_V[-1,it]))
+            rho_q = np.minimum(rho[:,None], r_V[-1])
+            magx[:], magy[:] = (_interp_per_slice(r_V, magx, rho_q),
+                                _interp_per_slice(r_V, magy, rho_q))
 
 
 
@@ -679,7 +733,7 @@ class Tokamak(object):
         dtheta_star = np.empty_like(magr, dtype=float)
         dtheta_star[:, 1:] = (((magr[:, 1:]-r0)**2 + (magz[:, 1:]-z0)**2) /
                               (dpsi_dz[:, 1:]*(magz[:, 1:]-z0) +
-                               dpsi_dr[:, 1:]*(magr[:, 1:]-r0)) / magr[:, 1:])
+                               dpsi_dr[:, 1:]*(magr[:, 1:]-r0)) / magr[:, 1:] + 1e-12)
         dtheta_star[:, 0] = dtheta_star[:, 1]
         theta = np.arctan2(magz-z0,-magr+r0)
 
@@ -790,7 +844,7 @@ class Tokamak(object):
         """
 
    
-        errorSmooth = max(data_smooth * data_undersampling, 10)  # errobars should be always smoothed
+        max(data_smooth * data_undersampling, 10)  # errobars should be always smoothed
         
         dt = data_smooth/self.sample_freq/2*1.1
         if self.error_is_noise:  # noise_std needs a few of its 1000-sample segments
@@ -818,27 +872,33 @@ class Tokamak(object):
             
     
         self.nl = len(dets)  #number of LOS
-        mean_data = np.mean(data)
+        np.mean(data)
         
      
+        dets = np.asarray(dets)
+
         if self.use_median_filter and data_smooth < 1000:
             debug('Median filter of data ')
-            for j in dets:   
-                data[j]    = medfilt(data[j], (data_smooth//2)*2+1)
-                if not np.all(np.isfinite(error[j])):   continue
-                error[j] = 1/medfilt(1/error[j], (data_smooth//2)*2+1)
+            # ndimage's median filter takes every channel in one call; mode='constant' with
+            # cval=0 is the zero padding signal.medfilt did, so the result is unchanged
+            width = (data_smooth//2)*2+1
+            data[dets] = median_filter(data[dets], size=(1,width), mode='constant', cval=0.)
+            # channels with a non-finite error bar are left alone, as before
+            finite = np.isfinite(error[dets]).all(1)
+            error[dets[finite]] = 1/median_filter(1/error[dets[finite]], size=(1,width),
+                                                  mode='constant', cval=0.)
 
-                
         elif np.size(data,1) > 1 and data_smooth > 1:
-            for i in dets: 
+            data[dets] = MovingAveradge(data[dets], data_smooth, -1)
+            # the error bars are averaged only over the samples that have one, so the number
+            # of samples differs per channel and this part stays a loop
+            for i in dets:
                 ind = (np.isfinite(error[i])) & (error[i] > 0)
                 if np.sum(ind) > data_smooth:
                     error[i,ind] =  1./MovingAveradge(1./error[i,ind],data_smooth,-1)
                 error[i,~ind] = np.inf
-                data[i] = MovingAveradge(np.copy(data[i]),data_smooth)
         
-        imin,imax = tvec.searchsorted((tmin,tmax))
-        t_ind = slice(imin,imax+1, data_undersampling)
+        t_ind = _time_slice(tvec, tmin, tmax, data_undersampling)
 
         if self.error_is_noise:
             data, error, tvec = self._average_noise(data, error, tvec, t_ind, data_smooth, noise_factor)
@@ -853,13 +913,19 @@ class Tokamak(object):
   
         
         if not np.all(self.calb==1):
+            # both branches end up with one factor per line of sight: either it is given per
+            # LOS already, or a detector's factor is spread over the lines of sight it owns
+            calb_los = None
             if len(self.calb) == self.Ndets:
-                for i in range(self.Ndets):
-                    data[dets_index[i], :] *= np.mean(self.calb[i])   # if case of different time vector
-                    error[dets_index[i], :] *= np.mean(self.calb[i]) 
+                calb_los = np.ones(len(data))
+                for ind, c in zip(dets_index, self.calb):
+                    calb_los[ind] = np.mean(c)   # in case of a different time vector
             elif len(self.calb) == self.nl:
-                data*= self.calb[:,None]
-                error*= self.calb[:,None]
+                calb_los = self.calb
+
+            if calb_los is not None:
+                data *= calb_los[:,None]
+                error *= calb_los[:,None]
                 
      
 
@@ -1022,11 +1088,18 @@ class Tokamak(object):
    
         return calb
 
-    def get_correct_dets(self, data = None, wrong_dets = [] , include_pref  = True):
+    def get_correct_dets(self, data = None, wrong_dets = [] , include_pref  = True,
+                         include_defined = True):
 
         ind_correct = np.ones_like(self.dets, dtype=bool)
         if include_pref:
             ind_correct &= ~np.isin(self.dets, config.wrong_dets_pref)         # is in "wrong_dets_pref"
+
+        if include_defined:
+            # channels removed by the user: -w/--wrong_dets, the GUI, or the selection
+            # stored for this shot. They are kept apart from "wrong_dets_pref", which is
+            # overwritten by the automatic detection of invalid channels.
+            ind_correct &= ~np.isin(self.dets, config.wrong_dets_defined)
 
         ind_correct &= ~np.isin(self.dets, self.wrong_dets_damaged)         # is in damaged detectors,
         ind_correct &= ~np.isin(self.dets, wrong_dets)

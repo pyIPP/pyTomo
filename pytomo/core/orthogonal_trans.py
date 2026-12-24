@@ -5,12 +5,8 @@ import numpy as np
 #from  matplotlib.pyplot import *
 from  scipy import sparse
 from pytomo.core.annulus import get_rho_field_mat
-from pytomo.core.mat_deriv_B import calculate_theta_angle, get_coord
 from scipy.linalg import qr, solve_triangular
-from scipy import sparse
-from pytomo.shared_modules import delete_sparse, blur_image, debug
-from scipy.interpolate import interp2d
-import time
+from pytomo.utils.logger import debug
 
 class QR_sparseT():  # it is much faster than to evaluate it directly 
         def __init__(self,A,B):

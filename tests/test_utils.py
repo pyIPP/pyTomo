@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from pytomo.shared_modules import parse_index_list
+from pytomo.utils.config_io import parse_index_list
 
 
 @pytest.mark.parametrize('text,expected', [
@@ -65,7 +65,7 @@ def test_pedestal_weight():
 def test_noise_std_follows_noise_not_signal():
     """Sawteeth and a slow ramp are signal; the white noise level, which steps in time and
     grows with the signal, is what noise_std has to return."""
-    from pytomo.shared_modules import noise_std
+    from pytomo.utils.signal import noise_std
     rng = np.random.default_rng(0)
     nt = 40000
     t = np.arange(nt)
@@ -82,7 +82,7 @@ def test_noise_std_follows_noise_not_signal():
 
 
 def test_noise_std_dead_channel_is_inf():
-    from pytomo.shared_modules import noise_std
+    from pytomo.utils.signal import noise_std
     data = np.c_[np.ones(1000), np.random.default_rng(1).standard_normal(1000)]
     estimate = noise_std(data)
     assert np.all(np.isinf(estimate[:, 0])) and np.all(np.isfinite(estimate[:, 1]))
@@ -92,7 +92,7 @@ def test_mean_noise_factor_matches_averaged_noise():
     """White noise plus 50-150 Hz pickup, as in the DIII-D SXR, the pickup only in the second half:
     the std of means of n samples, computed directly, against noise_std * mean_noise_factor."""
     from scipy import signal
-    from pytomo.shared_modules import noise_std, mean_noise_factor
+    from pytomo.utils.signal import noise_std, mean_noise_factor
     rng = np.random.default_rng(2)
     fs, nt = 1e4, 200000
     t = np.arange(nt)
@@ -112,3 +112,17 @@ def test_mean_noise_factor_matches_averaged_noise():
                 assert means.std() == pytest.approx(expected, rel=0.15), (n, half.start)
             else:  # the pickup averages out faster than the conservative block/n assumed
                 assert means.std() * 0.95 < expected < 2.5 * means.std(), (n, half.start)
+
+
+def test_noise_std_single_segment_is_constant():
+    from pytomo.utils.signal import noise_std
+
+    rng = np.random.default_rng(42)
+    data = rng.normal(size=(512, 3)).astype(np.float32)
+    data[:, 0] = 0
+    estimate = noise_std(data)
+    assert estimate.shape == data.shape and estimate.dtype == np.float32
+    assert np.isinf(estimate[:, 0]).all()
+    np.testing.assert_array_equal(estimate, np.broadcast_to(estimate[0], data.shape))
+    estimate[0, 1] = 0  # output remains writable
+    assert estimate[1, 1] != 0

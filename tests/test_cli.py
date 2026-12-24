@@ -72,3 +72,64 @@ def test_cli_rejects_unknown_diagnostic(d3d_server, capsys):
     with pytest.raises(SystemExit):
         _parse(['-t', 'D3D_HXR'])
     assert 'unknown diagnostic' in capsys.readouterr().err
+
+
+def test_gui_requires_explicit_flag():
+    from pytomo import pytomo
+
+    for argv, expected in (([], False), (['-v'], False), (['123'], False),
+                           (['-G'], True), (['123', '--gui'], True)):
+        inputs = default_inputs(gui=True)
+        args = pytomo.parse_command_line(inputs, argv)
+        assert inputs['gui'] is expected
+        assert args.shot == (123 if '123' in argv else D3D_SHOT)
+
+
+def test_wrong_dets_option_removes_channels(d3d_server):
+    """-w 49:60 must reach the detector mask, also when the loader finds its own bad ones."""
+    from pytomo import config, pytomo
+    inputs = _parse(['-w', '49:60'])
+    config.wrong_dets_pref = np.array([], dtype=int)
+    config.wrong_dets_defined = []
+    assert list(pytomo.apply_wrong_dets(inputs['wrong_dets'])) == list(range(49, 60))
+    assert list(config.wrong_dets_pref) == list(range(49, 60))
+
+    # a diagnostic that overwrites wrong_dets_pref must not resurrect the channels
+    config.wrong_dets_pref = np.array([3], dtype=int)
+    from pytomo.tokamak import Tokamak
+    tok = Tokamak.__new__(Tokamak)
+    tok.dets = np.arange(64)
+    tok.wrong_dets_damaged = []
+    assert not np.any(np.isin(np.arange(49, 60), tok.dets[tok.get_correct_dets()]))
+    assert 3 not in tok.dets[tok.get_correct_dets()]
+    config.wrong_dets_defined = []
+    config.wrong_dets_pref = np.array([], dtype=int)
+
+
+def test_stored_wrong_channels_are_reused(d3d_server, tmp_path):
+    """The per-shot selection saved by the GUI is restored and survives the loader."""
+    from pytomo import config
+    from pytomo.tokamak import Tokamak
+
+    wch = tmp_path / 'wrong_channels'
+    wch.mkdir()
+    (wch / str(D3D_SHOT)).write_text('49\n50\n51\n')
+
+    tok = Tokamak.__new__(Tokamak)
+    tok.geometry_path = str(tmp_path) + os.sep
+    tok.shot = D3D_SHOT
+    tok.dets = np.arange(64)
+    tok.dets_index = [np.arange(64)]
+    tok.wrong_dets_damaged = []
+    config.wrong_dets_pref = np.array([], dtype=int)
+    config.wrong_dets_defined = []
+    tok._post_init()
+    assert list(config.wrong_dets_defined) == [49, 50, 51]
+
+    # a loader that overwrites the automatically detected channels must not lose them
+    config.wrong_dets_pref = np.array([7], dtype=int)
+    correct = tok.dets[tok.get_correct_dets()]
+    assert not np.any(np.isin([49, 50, 51, 7], correct))
+
+    config.wrong_dets_defined = []
+    config.wrong_dets_pref = np.array([], dtype=int)

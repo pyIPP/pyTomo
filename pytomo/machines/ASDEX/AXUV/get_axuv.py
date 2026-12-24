@@ -267,8 +267,7 @@ class loader_AXUV():
  
 
 def main():
-    import os
-    import os,sys
+    import sys
     sys.path.append('/afs/ipp/home/t/todstrci/TRANSP/')
     
     axuv = loader_AXUV(30382)

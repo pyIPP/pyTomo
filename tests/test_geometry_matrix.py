@@ -1,6 +1,5 @@
 """Line-of-sight geometry matrix generator (pytomo/core/geom_mat_numba.py) against analytic cases."""
 import numpy as np
-import pytest
 from scipy import sparse
 
 from pytomo.core.geom_mat_numba import geom_mat_gen

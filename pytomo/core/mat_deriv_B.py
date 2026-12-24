@@ -2,11 +2,12 @@
 # -*- coding: utf-8 -*-
 import numpy as np
 #from matplotlib.pyplot import *
-from pytomo.shared_modules import debug, sigmoid, blur_image
+from pytomo.utils.logger import debug
+from pytomo.utils.math import sigmoid
+from pytomo.utils.signal import blur_image
 from scipy.sparse import spdiags, eye
 import time
 from pytomo.core.annulus import get_rho_field_mat, get_rho_pol_field_mat, get_bd_mat
-from pytomo import config
 
 class coord():
     pass
@@ -14,18 +15,10 @@ class coord():
 
 
 def mat_deriv_B(Tok, tvec, regularization,reg_params, nx=None, ny=None):
-    """
-    Prepare  matrix of derivation for unisotropic smoothing. Load magnetic field, prepare angles and determine directions of derivations. The result can be 1. or 2. derivation.
+    """Build derivative matrices for the selected regularization.
 
-    :param class Tok: ``Class`` of  tokamak with all important data.
-    :param array tvec: time vector of selected time range, matrix uses mean field during this time
-    :param str regularization: name from config.REGULARIZATIONS
-    :var array magx,magy: Coordinater of magnetic field contours
-    :var array atan2: Arctan of magnetic lines, "main result", slowest step
-    :var spmatrix Bper, Bpar: Matrices of derivation
-    :var dict reg_params  parameters of the regularisation methods
-    :param int nx,ny: horizontal, verticaůl resolution
-
+    Use the magnetic field over tvec to determine smoothing directions. Grid
+    sizes default to the tokamak settings.
     """
 
 
@@ -37,7 +30,7 @@ def mat_deriv_B(Tok, tvec, regularization,reg_params, nx=None, ny=None):
     
     
     
-    t = time.time()
+    time.time()
     
 
 
@@ -53,13 +46,13 @@ def mat_deriv_B(Tok, tvec, regularization,reg_params, nx=None, ny=None):
     diag_mat = diam, diar, dial, diao, diau
     
     Bmat = None
-    danis = reg_params.get('danis',4)
+    reg_params.get('danis',4)
     
 
     if regularization in ('mfi_aniso', 'mdiff_aniso', 'mngr_aniso'):
         try:
     
-            t = time.time()
+            time.time()
             debug('This is MFR Anisotropic. Set smoothing along the flux surfaces...')
 
             rhop,magx, magy = Tok.mag_equilibrium(tvec, return_mean = True)
@@ -195,29 +188,14 @@ def calculate_theta_angle(Tok,time, magx, magy, coord, extrapolate = 10):
     Y = np.r_[yt[1:,1:].ravel(),yt[1,0]]
     Z = np.r_[cos1[1:,1:].ravel(),cos1[1,0]]
 
-    try:
-        assert config.safe_interpolation, 'safe_interpolation'
-
-
-        import delaunay  #oroginaly library from matplolib, but they have depricated it
-        tri = delaunay.Triangulation(X,Y)
-        interp = tri.linear_interpolator(Z)
-        cos_grid = interp[coord.ygrid[0]:coord.ygrid[-1]:complex(0,coord.ny),
-                    coord.xgrid[0]:coord.xgrid[-1]:complex(0,coord.nx)]
-    
-        Z = np.r_[sin1[1:,1:].ravel(),sin1[1,0]]
-        interp = tri.linear_interpolator(Z)
-        sin_grid = interp[coord.ygrid[0]:coord.ygrid[-1]:complex(0,coord.ny),
-                    coord.xgrid[0]:coord.xgrid[-1]:complex(0,coord.nx)]
-
-    except:
-        #slow but stable
-        xi,yi = np.meshgrid(coord.xgrid,coord.ygrid)  #centers of pixels
-        Linterp = LinearNDInterpolator(np.c_[X.ravel(),Y.ravel()], Z.ravel())
-        cos_grid = Linterp(np.c_[xi.ravel(),yi.ravel()]).reshape(coord.ny,coord.nx)
-        Z = np.r_[sin1[1:,1:].ravel(),sin1[1,0]]
-        Linterp.values[:,0] = Z.ravel()#trick save a some  computing time        
-        sin_grid = Linterp(np.c_[xi.ravel(),yi.ravel()]).reshape(coord.ny,coord.nx)  
+    # A faster path over matplotlib's `delaunay` used to sit here; that module was removed
+    # from matplotlib in 1.3, so only this branch has ever run.
+    xi,yi = np.meshgrid(coord.xgrid,coord.ygrid)  #centers of pixels
+    Linterp = LinearNDInterpolator(np.c_[X.ravel(),Y.ravel()], Z.ravel())
+    cos_grid = Linterp(np.c_[xi.ravel(),yi.ravel()]).reshape(coord.ny,coord.nx)
+    Z = np.r_[sin1[1:,1:].ravel(),sin1[1,0]]
+    Linterp.values[:,0] = Z.ravel()  #trick saves some computing time
+    sin_grid = Linterp(np.c_[xi.ravel(),yi.ravel()]).reshape(coord.ny,coord.nx)
 
     atan2 = np.array(np.arctan2(coord.dx*sin_grid,coord.dy*cos_grid))
     return atan2
@@ -236,20 +214,11 @@ def pedestal_weight(rho, pedestal, factor=0.03, width=0.02, separatrix=1.02):
 
 
 def generate_aniso_matrix(coord, atan2,rho,weight, derivation, weight_par=None):
-    """
-    Write prepared directions atan2 into the derivation matrix. Main magic 
-    of this algorithm. Rewrite arctan into the directions 
-    and decompose directions to parallel and oblique direction.
+    """Build anisotropic derivative matrices from local magnetic-field angles.
 
-    :var array atan2: Arctan of magnetic lines, "main result", slowest step
-    :param int derivation: Type of derivation that will be returned
-        1. 2 are forward and backward derivatives
-    :param weight: weight of the smoothing (scalar or per pixel, Fortran order);
-        `weight_par` overrides it for the parallel direction
-    
+    weight scales smoothing and weight_par can override it in the parallel direction.
     """
 
-    nx = coord.nx
     ny = coord.ny
     npix = coord.npix
 
@@ -353,7 +322,6 @@ def generate_aniso_imgesson(coord, rho, BdMat,  danis, in_out_frac = 1, pfx_weig
     deltay= coord.dy
     xmesh = coord.xgrid
     ymesh = coord.ygrid
-    n_diag = 9  #result will by nona-diagonal matrix 
 
     #---finding the inidces of edges, corners, borders---
 
@@ -377,7 +345,7 @@ def generate_aniso_imgesson(coord, rho, BdMat,  danis, in_out_frac = 1, pfx_weig
     #weight pushing emissivity in far sol (Psi > 1.3) to zero
 
     #---creating differential operators---
-    D = eye(npix,format='csr')
+    eye(npix,format='csr')
     
 
     
@@ -565,3 +533,75 @@ def generate_aniso_imgesson(coord, rho, BdMat,  danis, in_out_frac = 1, pfx_weig
 
 
 
+
+
+def create_derivation_matrix(g, Bmat,BdMat, regularization, danis, Tok, compute_2nd_deriv = True ):
+    """Build the regularization matrix from the current emissivity estimate.
+
+    Weight derivative operators by the profile and selected regularization.
+    Transform the matrix to the solver basis when required.
+    """
+ 
+
+    # prefere stability , robusness        
+    g_tmp = np.mean(np.asarray(g),1)
+    g_tmp = g_tmp if Tok.transform_index == 'none' else Tok.Transform * g_tmp
+    
+    npix = len(g_tmp)
+    max_g = np.nanmax(abs(g_tmp))
+
+    g_tmp /= max_g
+    
+
+    g_tmp[g_tmp < Tok.rgmin] = Tok.rgmin
+    
+
+    if Tok.boundary and Tok.transform_index == 'none':
+        g_tmp[BdMat] = 1e-2
+
+
+
+    g_tmp_inv = 1/g_tmp #**Tok.weight_power
+
+    W=spdiags(g_tmp_inv,0, npix,npix,format='csr')
+
+    if regularization in ('mfi_iso', 'mngr_iso'):
+        H = Bmat[0].T*(W*Bmat[0]) +  Bmat[1].T*(W*Bmat[1])
+        
+    elif regularization in ('mfi_aniso', 'mngr_aniso'):
+        H = sigmoid(-danis)*( Bmat[0].T*(W*Bmat[0]) + Bmat[2].T*(W*Bmat[2]))\
+            +sigmoid(danis) *(Bmat[1].T*(W*Bmat[1]) +Bmat[3].T*(W*Bmat[3]))
+        
+
+    elif regularization == 'mdiff_iso':
+        if compute_2nd_deriv:
+            Bmat = [b.T*b for b in Bmat]
+        H = Bmat[0].T*(W*Bmat[0]) +  Bmat[1].T*(W*Bmat[1])
+
+    elif regularization == 'mdiff_aniso':
+        if compute_2nd_deriv:
+            Bmat = [b.T*b for b in Bmat]
+        H = sigmoid(-danis)*( Bmat[0].T*(W*Bmat[0]) + Bmat[2].T*(W*Bmat[2]))\
+            +sigmoid(danis) *(Bmat[1].T*(W*Bmat[1]) + Bmat[3].T*(W*Bmat[3]))
+
+    elif regularization == 'max_entropy':
+        H = Bmat[0]
+        
+    elif regularization == 'imgesson':  # anisotropic, Ingesson
+        H = Bmat[0].T*(W*Bmat[0])+Bmat[1]
+        
+    else:
+        raise ValueError('unknown regularization %r' % (regularization,))
+    
+    if regularization in ('mngr_iso', 'mngr_aniso'):  # squared
+        H = H.T*H
+
+    if Tok.beta!= 0 :  # press reconstruction to zero 
+        H = H + Tok.beta* spdiags(np.ones(npix),0, npix,npix)* W.data.min()
+        
+
+    if Tok.transform_index == 'none':
+        return H
+    else:
+        #slow!!
+        return (Tok.Transform.T*(Tok.Transform.T * H).T).T

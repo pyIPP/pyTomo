@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 import numpy as np
 import matplotlib.pyplot as plt
-import sys,os
+import os
 from pytomo.tokamak import Tokamak
 from collections import OrderedDict
 from pytomo import config

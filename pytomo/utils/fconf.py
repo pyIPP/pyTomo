@@ -1,10 +1,5 @@
-from pylab import arange,pi,sin,cos,sqrt
+from pylab import sqrt
 import matplotlib.pylab as plt
-from matplotlib.font_manager import FontProperties
-import numpy as np
-from matplotlib.ticker import ScalarFormatter,MaxNLocator
-from math import log10, floor
-from pylab import get_cmap
 import numpy as np
 #import matplotlib.pyplot as plt
 from matplotlib.transforms import TransformedBbox, Affine2D
@@ -498,7 +493,6 @@ class AxZoom():
         Usage: fig.canvas.mpl_connect('button_press_event', fconf.on_click)
         """
         ax = event.inaxes
-        full_screen_pos = (0.1, 0.1, 0.85, 0.85)
 
         if ax is None:
             # Occurs when a region not in an axis is clicked...

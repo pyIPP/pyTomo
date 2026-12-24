@@ -536,8 +536,6 @@ class loader_BOLO():
  
 
 def main():
-    import os
-    import os,sys
     sys.path.append('/afs/ipp/home/t/todstrci/TRANSP/')
     
     bolo = loader_BOLO(30287)

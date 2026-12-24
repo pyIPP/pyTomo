@@ -2,17 +2,14 @@
 # -*- coding: utf-8 -*-
 
 import numpy as np
-from scipy.signal import argrelmin, find_peaks_cwt, medfilt, argrelmax
+from scipy.signal import argrelmin, argrelmax
 
-from scipy.interpolate import InterpolatedUnivariateSpline
-from scipy.interpolate import interp1d
 from scipy.stats.mstats import mquantiles ,skew
 from pytomo.utils.tqdm import trange
-from pytomo.shared_modules import fsvd, poly_min
+from pytomo.utils.linalg import fsvd
+from pytomo.utils.math import poly_min
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvas as FigureCanvas
-from matplotlib.ticker import MaxNLocator,NullFormatter
-from multiprocessing import Process
 
 # 29460: bad detection, nothing identified
 # identify sawteeth from the profile and compute FSA only in their vicinity?
@@ -227,7 +224,7 @@ def plot_sawtooths(state, fig, threshold=None):
 
 def sawtooth_parameters(inputs):
     """[Sawtooths] section of tomography.cfg, overridden by values present in `inputs`."""
-    from pytomo.shared_modules import read_config
+    from pytomo.utils.config_io import read_config
     params = read_config(inputs['local_path'] + '/tomography.cfg')
     params.setdefault('min_dt', 1e-3)
     for key in ('min_dt', 'max_dt', 'crash_time', 'threshold'):
@@ -243,9 +240,9 @@ def sawtooths_detection(input_data, threshold=None):
     print('============== Sawtooths detection ===========')
     inputs = input_data['inputs']
     tokamak = input_data['tokamak']
-    progress = input_data['progress']
+    input_data['progress']
     results = input_data['results']
-    tmp_folder = inputs['tmp_folder']
+    inputs['tmp_folder']
     state = sawtooth_analysis(results, tokamak, sawtooth_parameters(inputs))
     if threshold is not None:
         state['threshold'] = threshold

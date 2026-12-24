@@ -13,7 +13,7 @@ def ShotOverview(shotnum):
     u = 'dG9kc3RyY2k=\n'
     p = 'bWVnYWhlc2xv\n'
 
-    import urllib.request, urllib.error, urllib.parse,base64
+    import urllib.request, urllib.error, urllib.parse
 
 
     password_mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()

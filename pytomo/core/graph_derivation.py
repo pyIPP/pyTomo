@@ -13,7 +13,7 @@ def graph_derivation(time, tok, smoothing_matrix=None):
     ygrid = tok.ygrid
     ny = tok.ny
     nx = tok.nx
-    npix = nx*ny
+    nx*ny
 
     dx=tok.dx
     dy=tok.dy

@@ -110,18 +110,29 @@ class FluxEquilibrium:
         """Contours psin = levels found along rays from the magnetic axis.
 
         Returns R, Z of shape (n_theta, n_levels), theta from -pi to pi (closed curve).
-        Along each ray only the part where psin increases monotonically from the axis is
-        used, so the private flux region and the outer separatrix legs are not followed;
-        levels not reached on a ray are placed at its last monotonic point.
+        Use the first outward crossing of each level. Small decreases near the
+        axis or from interpolation noise must not terminate the entire ray.
+        Levels not reached on a ray are placed at its maximum sampled flux.
         """
         R0, Z0, r, c, s, psi = self.rays(t0, t1, n_theta, n_ray)
         levels = np.atleast_1d(np.asarray(levels, dtype=np.float64))
         rl = np.empty((n_theta, levels.size))
         for k in range(n_theta):
             p = psi[k] - psi[k, 0]
-            stop = np.flatnonzero(np.diff(p) <= 0)
-            n = stop[0] + 1 if stop.size else n_ray
-            rl[k] = np.interp(levels - psi[k, 0], p[:n], r[k, :n])
+            # The running maximum locates the first crossing even if the
+            # sampled profile has small decreases. Interpolate on the original
+            # adjacent samples so a dip cannot create a fictitious crossing.
+            envelope = np.maximum.accumulate(p)
+            target = levels - psi[k, 0]  # levels are absolute normalized flux
+            hi = np.searchsorted(envelope, target, side='left')
+            hi = np.clip(hi, 1, n_ray - 1)
+            lo = hi - 1
+            delta = p[hi] - p[lo]
+            fraction = np.divide(target - p[lo], delta,
+                                 out=np.zeros_like(levels), where=delta > 0)
+            rl[k] = r[k, lo] + np.clip(fraction, 0, 1) * (r[k, hi] - r[k, lo])
+            rl[k, levels <= 0] = 0
+            rl[k, target > envelope[-1]] = r[k, np.argmax(p)]
         return R0 + rl * c[:, None], Z0 + rl * s[:, None]
 
 

@@ -118,9 +118,7 @@ def loader(dets,pulse ):
 
 def mds_load_bolo(pulse, data_path, SOURCE,time_interval,  UPLOAD=False):
 
-    """
-    Beta version allowing to read SXR data for JET tokamak class
-    """
+    """Load JET bolometer signals for the selected source and pulse."""
 
     #TODO zařidat načítání neutronu + mag pole
     #zkusit savez na ukladani

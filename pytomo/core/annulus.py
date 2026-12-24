@@ -1,24 +1,13 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 import numpy as np
-from pytomo import config
-import time
 from  scipy.interpolate import griddata as sc_interpolate
-from scipy.ndimage import binary_dilation, binary_closing,binary_opening
-import traceback
 
 def get_bd_mat(tokamak, nx=None, ny=None, boundary=None,time=None, bbox=None):
-    """
-    Find pixels of the main grid inside and outside of boundary. 
-    :param array boundary:  array of coordinates point on boundary.
-    :param class tokamak: ``Class`` of  tokamak with all important data.
-    :param double time: time when the boundary should be calculated
-    :param int nx: horizontal pixel resolutin of the grid 
-    :param int ny: vertical pixel resolutin of the grid 
+    """Return a flattened mask of pixels outside the boundary.
 
-     This submodule is used to identify area with no emissivity
-     Boundary do not have to be convex 
-
+    Use the supplied boundary or obtain it from the tokamak at time. Grid
+    sizes and bounds default to the tokamak values. The mask uses Fortran order.
     """
 
     if nx is None or ny is None:
@@ -48,36 +37,35 @@ def get_bd_mat(tokamak, nx=None, ny=None, boundary=None,time=None, bbox=None):
     if not np.all(bd[0,:]==bd[-1,:]):   
         bd = np.r_[bd[(-1,),:],bd]
 
-    BdMat = np.zeros((ny,nx),dtype=int)
     dx = (xmax-xmin)/float(nx)
-    dy = (ymax-ymin)/float(ny)
     ygridc = np.linspace(ymin,ymax,ny)#+dy/2 
 
-
-    # algorithm based on Jordan curve theorem 
-    bd_left  = np.minimum(bd[:-1,0],bd[1:,0])
-    bd_right = np.maximum(bd[:-1,0],bd[1:,0])
-    bd_down  = np.minimum(bd[:-1,1],bd[1:,1])
-    bd_up    = np.maximum(bd[:-1,1],bd[1:,1])
+    # algorithm based on Jordan curve theorem: count the boundary crossings to the left of
+    # every pixel; an even count means the pixel is outside. All grid rows are done at once,
+    # the row index being the leading axis of the (ny, n_edges) arrays below.
     x0, x1 = bd[:-1,0], bd[1:,0]
     y0s, y1s = bd[:-1,1], bd[1:,1]
-    for iy in range(ny):
-        y0 = ygridc[iy]
-        # Half-open vertical intervals count each vertex once and exclude
-        # horizontal segments. This also handles vertical edges without slopes.
-        ind = (y0s > y0) != (y1s > y0)
-        # Filter degenerate/non-finite edges before dividing. For a valid
-        # crossing the endpoint heights must differ.
-        ind &= np.isfinite(y0s) & np.isfinite(y1s) & np.isfinite(x0) & np.isfinite(x1)
-        ind &= y1s != y0s
-        denom = y1s[ind] - y0s[ind]
-        x_cross = x0[ind] + (y0-y0s[ind]) * (x1[ind]-x0[ind]) / denom
+    yrow = ygridc[:,None]
 
-        n_cross = np.maximum(0,np.around((x_cross-xmin)/dx))
-        n_cross = n_cross[n_cross<nx]
-        #main idea of Jordan curve theorem 
-        n_cross,count = np.unique(np.int_(n_cross), return_counts=True) #if a single pixel is crossed more times
-        BdMat[iy,n_cross]+= count
+    # Degenerate and non-finite edges are dropped before dividing. For a valid crossing the
+    # endpoint heights must differ.
+    usable = (np.isfinite(y0s) & np.isfinite(y1s) & np.isfinite(x0) & np.isfinite(x1)
+              & (y1s != y0s))
+    # Half-open vertical intervals count each vertex once and exclude horizontal segments.
+    # This also handles vertical edges without slopes.
+    ind = ((y0s > yrow) != (y1s > yrow)) & usable
+
+    # A row meets only a couple of edges, so locate the crossings first and interpolate just
+    # those; the (ny, n_edges) array above stays boolean and never becomes a float temporary.
+    row, edge = np.nonzero(ind)
+    x_cross = (x0[edge] + (ygridc[row]-y0s[edge]) * (x1[edge]-x0[edge])
+               / (y1s[edge]-y0s[edge]))
+
+    n_cross = np.maximum(0, np.around((x_cross-xmin)/dx))
+    keep = n_cross < nx                     # crossings right of the grid add nothing
+    # one flat bin per pixel; a pixel crossed several times is counted as often
+    BdMat = np.bincount(row[keep]*nx + n_cross[keep].astype(int),
+                        minlength=ny*nx).reshape(ny, nx)
 
     #main idea of Jordan curve theorem 
     np.cumsum(BdMat, out=BdMat,axis=1)
@@ -167,7 +155,7 @@ def get_rho_field_mat(tokamak, tvec, nx=None, ny=None, extrapolate=0, boundary=N
         xch0 = np.single(np.outer(bdx-np.mean(bdx),extrapolate)+np.mean(bdx)) 
         ych0 = np.single(np.outer(bdy-np.mean(bdy),extrapolate)+np.mean(bdy))
 
-        n_bor = len(xch0)
+        len(xch0)
 
         fieldx = np.append(fieldx, np.tile(xch0[:,None], n_tvec),axis=1)
         fieldy = np.append(fieldy, np.tile(ych0[:,None], n_tvec),axis=1)
@@ -188,18 +176,10 @@ def get_rho_field_mat(tokamak, tvec, nx=None, ny=None, extrapolate=0, boundary=N
         X = np.hstack((fieldx[1:,1:,i].ravel(),fieldx[0,0,i]))
         Y = np.hstack((fieldy[1:,1:,i].ravel(),fieldy[0,0,i]))
    
-        try:
-            #it is working only for very carefuly prepared equilibrium, but it is much faster
-            assert config.safe_interpolation, 'safe_interpolation'
-            #this grid data is fast but often failures
-            import delaunay  #originaly library from matplolib, but they have depricated it
-
-            tri = delaunay.Triangulation(X,Y) #6.5ms 
-            interp = tri.linear_interpolator(NUM)
-            M[i] =  interp[ygridc[0]:ygridc[-1]:complex(0,ny),xgridc[0]:xgridc[-1]:complex(0,nx)]#5ms 
-            
-        except:
-            M[i]= sc_interpolate(np.c_[X,Y],NUM,np.c_[Xgrid.ravel(),Ygrid.ravel()],fill_value=1.05).reshape(ny,nx)
+        # A faster path over matplotlib's `delaunay` used to sit here; that module was
+        # removed from matplotlib in 1.3, so only this branch has ever run.
+        M[i] = sc_interpolate(np.c_[X,Y], NUM, np.c_[Xgrid.ravel(),Ygrid.ravel()],
+                              fill_value=1.05).reshape(ny,nx)
 
     M[np.isnan(M)] = 1.0+extrapolate
  

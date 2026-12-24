@@ -5,18 +5,15 @@
 import numpy as np
 import sys,os
 from pytomo.tokamak import Tokamak
-from collections import OrderedDict
 from pytomo import config
 from shutil import copyfile
 from scipy.interpolate import interp1d
-from pytomo.shared_modules import read_config, warning, debug
+from pytomo.utils.logger import warning
 
 import time 
 #from matplotlib.pylab import *
 
 
-global loader
-global loader2
  
  
 class DIIID(Tokamak):
@@ -233,38 +230,37 @@ np.sqrt(max(data))
         self.error_is_noise = True  # the loader's errors are the white noise of one sample
 
 
-        global loader
-        loader = loader_SXR(self.shot,self.geometry_path,self.MDSconn, fast_data, toroidal)
+        self._loader = loader_SXR(self.shot,self.geometry_path,self.MDSconn, fast_data, toroidal)
+        self._loader2 = None
         
         from copy import deepcopy
-        self.detectors_dict = deepcopy(loader.detectors_dict)
+        self.detectors_dict = deepcopy(self._loader.detectors_dict)
 
-        self.calb_0 = loader.calb_0
-        self.sxr_filter_ids = loader.filter_ids
-        self.nl =  loader.nl
+        self.calb_0 = self._loader.calb_0
+        self.sxr_filter_ids = self._loader.filter_ids
+        self.nl =  self._loader.nl
         
-        self.dets_index = loader.dets_index
-        self.dets = loader.dets
-        self.tvec = loader.tvec
-        self.Phi = [loader.Phi[k] for k in list(self.detectors_dict.keys())]
+        self.dets_index = self._loader.dets_index
+        self.dets = self._loader.dets
+        self.tvec = self._loader.tvec
+        self.Phi = [self._loader.Phi[k] for k in list(self.detectors_dict.keys())]
     
         if self.input_diagn in ['SXR', 'SXR fast'] :
-            global loader2
             try:
-                loader2 = loader_SXR(self.shot,self.geometry_path,self.MDSconn, fast_data, not toroidal)
-                for k, i in loader2.detectors_dict.items():
+                self._loader2 = loader_SXR(self.shot,self.geometry_path,self.MDSconn, fast_data, not toroidal)
+                for k, i in self._loader2.detectors_dict.items():
                     self.detectors_dict[k] = i
                 
-                self.calb_0 = np.r_[self.calb_0,loader2.calb_0]
+                self.calb_0 = np.r_[self.calb_0,self._loader2.calb_0]
                 
-                self.dets_index+=[ind+self.nl for ind in  loader2.dets_index]
-                self.Phi += [loader2.Phi[k] for k in list(loader2.detectors_dict.keys())]
+                self.dets_index+=[ind+self.nl for ind in  self._loader2.dets_index]
+                self.Phi += [self._loader2.Phi[k] for k in list(self._loader2.detectors_dict.keys())]
               
-                self.dets = np.r_[ self.dets, self.nl+loader2.dets]
-                self.tvec2 = loader2.tvec
-                self.nl +=  loader2.nl
+                self.dets = np.r_[ self.dets, self.nl+self._loader2.dets]
+                self.tvec2 = self._loader2.tvec
+                self.nl +=  self._loader2.nl
             except:
-                loader2 = None
+                self._loader2 = None
             
 
         self.sample_freq = len(self.tvec)/(self.tvec[-1]-self.tvec[0])
@@ -285,26 +281,25 @@ np.sqrt(max(data))
         self.sigma = 0.05
         self.min_error = 0.0
         self.error_is_noise = True  # average statistical noise, then add the systematic floor
-        global loader
 
         from pytomo.machines.DIIID.BOLO.BOLO import loader_BOLO
         
-        loader = loader_BOLO(self.shot,self.geometry_path,self.MDSconn)
+        self._loader = loader_BOLO(self.shot,self.geometry_path,self.MDSconn)
         
-        self.detectors_dict= loader.detectors_dict
+        self.detectors_dict= self._loader.detectors_dict
 
-        self.calb_0 = loader.calb_0
-        self.nl =  loader.nl
+        self.calb_0 = self._loader.calb_0
+        self.nl =  self._loader.nl
         
-        self.dets_index = loader.dets_index
-        self.dets = loader.dets
-        self.tvec = loader.tvec
+        self.dets_index = self._loader.dets_index
+        self.dets = self._loader.dets
+        self.tvec = self._loader.tvec
         
         self.sample_freq = len(self.tvec)/(self.tvec[-1]-self.tvec[0])
     
         
         if self.load_power:
-            self.total_rad = loader.get_total_rad()
+            self.total_rad = self._loader.get_total_rad()
             
 
 
@@ -338,40 +333,36 @@ np.sqrt(max(data))
 
     def load_geom(self):
  
-        global loader
 
-        loader.load_geom(self.geometry_path_program)
+        self._loader.load_geom(self.geometry_path_program)
         if self.input_diagn in ['SXR', 'SXR fast'] :
-            global loader2
-            if loader2 is not None:
-                loader2.load_geom(self.geometry_path_program)
+            if self._loader2 is not None:
+                self._loader2.load_geom(self.geometry_path_program)
 
   
             
     def get_data(self, failsave = True,tmin = -np.inf,tmax = np.inf):
 
         t = time.time()
-        global loader
 
     
-        tvec, data, error = loader.get_data(tmin,tmax)
-        wrong_dets_damaged = np.where(np.isin(loader.all_los,loader.wrong_dets_damaged))[0]
+        tvec, data, error = self._loader.get_data(tmin,tmax)
+        wrong_dets_damaged = np.where(np.isin(self._loader.all_los,self._loader.wrong_dets_damaged))[0]
       
 
         if self.input_diagn in ['SXR', 'SXR fast']:
-            global loader2
-            if loader2 is not None:
-                tvec2, data2, error2 = loader2.get_data(tmin,tmax)
+            if self._loader2 is not None:
+                tvec2, data2, error2 = self._loader2.get_data(tmin,tmax)
                 nt = min(tvec.size, tvec2.size)
                 data = np.hstack((data[:nt], data2[:nt]))
                 error = np.hstack((error[:nt],error2[:nt]))
                 tvec = tvec[:nt]
                 #BUG funguje to i pro rychla data?
 
-                wrong_dets_damaged2 = np.where(np.isin(loader2.all_los,loader2.wrong_dets_damaged))[0]
-                wrong_dets_damaged = np.r_[wrong_dets_damaged,wrong_dets_damaged2+loader.nl]
+                wrong_dets_damaged2 = np.where(np.isin(self._loader2.all_los,self._loader2.wrong_dets_damaged))[0]
+                wrong_dets_damaged = np.r_[wrong_dets_damaged,wrong_dets_damaged2+self._loader.nl]
              
-                O = np.zeros((loader.nl,loader2.nl))
+                O = np.zeros((self._loader.nl,self._loader2.nl))
               
             
         self.wrong_dets_damaged  = np.unique(np.r_[self.wrong_dets_damaged,wrong_dets_damaged])
@@ -410,27 +401,11 @@ np.sqrt(max(data))
 
        
     def bremsstrahlung_power(self,n_e, T_e,Zeff):
-        '''
-        Calculate the radiation power density from bremsstrahlung radiation.
-        This calcuation uses the popular formula in cgs/eV/A units giving power in W/cm**3
-        or equivalently MW/m**3
-        power = [1.89e-28 * gff * n_e**2 * Zeff / (np.sqrt(T_e)*lambda**2)] * exp[-hc/(T_e*lambda)]
-        here gff = 1.35 T_e**0.15 and n_e in (cm**-3), T_e in (eV) and lambda in (A).
-        for these units hc=1.2400e4
-        Total bremsstrahlung (NRL Formulary) power in W/cm**3 is
-        power = 1.69e-32 ne**2 np.sqrt(Te) Zeff
+        """Calculate filter-weighted bremsstrahlung power density in MW/m^3.
 
-        inputs
-        (none) : Returns total bremsstrahlung radiation.
-        wavelength: scalar or array where scalar used for a VB filterscope system
-            and array used for SXR or other system with wavelength dependent response.
-            Must be ascending in wavelength.
-        transmission: Filter transmisson function of (ascending) wavelength.
-        outputs
-        Radiated power in (time,space) for total bremsstrahlung power (W/cm**3 or MW/m**3)
-        visible bremsstrahlung at wavelength (W/cm**3/A) or filtered,
-        wavelength integrated emissivity for SXR (W/cm**3)
-        '''
+        Use electron density n_e, temperature T_e in eV and effective charge Zeff.
+        Integrate over the response loaded from the geometry directory.
+        """
         
         h = 6.6261e-34
         c = 2.9979e8
@@ -545,7 +520,8 @@ np.sqrt(max(data))
                         return
             except Exception:
                 pass
-        print('Loading radiation data ')
+        radiation_start = time.perf_counter()
+        print('Loading radiation data ', flush=True)
 
         try:
 
@@ -683,8 +659,7 @@ np.sqrt(max(data))
 
         sys.path.append( self.geometry_path)
         from pytomo.machines.DIIID.SXR.radiation.Bremsstrahlung import (CalcBackgroundRadiation,
-                                                                        CalcRadiation, CalcZ,
-                                                                        LoadAtomData, LoadFile)
+                                                                        CalcRadiation, CalcZ)
         
         
         BR = np.ones_like(Te)*np.nan
@@ -707,7 +682,7 @@ np.sqrt(max(data))
         W_up[ind]   = CalcRadiation((ne+ne_err)[ind],(Te+Te_err)[ind],1e-4,filt=filt)
 
 
-        from scipy.constants import e,m_p,m_u, mu_0
+        from scipy.constants import e,m_u
 
 
         m_i = 2
@@ -741,4 +716,5 @@ np.sqrt(max(data))
                     W_high=np.single(W_up),
                     asym=np.single(asym),
                     filter_table=np.int16(filt))
+        print('Loading radiation data took %.2f s' % (time.perf_counter() - radiation_start))
          

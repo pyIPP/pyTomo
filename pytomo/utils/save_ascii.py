@@ -1,5 +1,5 @@
 import numpy as np
-import sys,os
+import os
 
 tmp_path = os.path.expanduser('~/tomography/tmp/')
 files = os.listdir(tmp_path)

@@ -557,7 +557,7 @@ class shotfile:
       return None
 
    def GetArray(self, fmt, ind):
-      """dd.shotfile.GetArray(fmt, ind, typin=None)\n\nCreates a ct array with the type specified in typ and the format specified in ind."""
+      """Read an array from the shotfile using format fmt and index ind."""
       if ind[0] > 0:
          length = 1
          for i in ind:
@@ -599,7 +599,7 @@ class shotfile:
       return None
 
    def GetObjectData(self, obj_name):
-      """dd.shotfile.GetObjectData(ObjectName, fmt=ct.c_float)\n\nReturns the data part of the specified object and interpretes it as an array of the datatype specified in fmt."""
+      """Read the data part of the named shotfile object."""
       if self.__status:
          length = self.GetObjectValue(obj_name, 'length') 
          nsize  = self.GetObjectValue(obj_name, 'size')
